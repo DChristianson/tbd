@@ -390,7 +390,7 @@ facts grid at 1.1-1.5 h on one pod.
   volume mounted at `/workspace` (this survives termination, but it's tied
   to one region) and any other mounted directory. `--sync-command` runs any
   copy program, so S3-compatible storage (an S3 or R2 bucket) works with
-  e.g. `'aws s3 sync {src} s3://BUCKET/experiments/{name}'` or `rclone`.
+  e.g. `'aws s3 sync {src} s3://BUCKET/experiments/{name}/{run}'` or `rclone`.
   Neither tool is in the image, so adding one is part of choosing it, and
   its keys come from RunPod secrets. A results branch in git is the third
   option from the bead. It isn't built, because it needs push credentials

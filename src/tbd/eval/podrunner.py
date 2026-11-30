@@ -15,8 +15,13 @@ in the same container, so there is no laptop and no network hop involved.
    left needs a model, it removes it before pulling the next (PodModels).
    Jobs run grouped by model, so the disk holds about one model at a time:
    the T1 baseline's largest is 19 GB, and all six together are 74 GB.
-3. It records the machine for case0: TBD_GPU (nvidia-smi's GPU name; unset
-   if there is no GPU) and TBD_HOST_ID (RUNPOD_POD_ID, else the hostname).
+3. It picks a run code for this launch, e.g. 20261120T1930Z-a3f9c1 (the UTC
+   time to the minute, then six random hex digits), unless --run-code or
+   TBD_RUN_CODE gives one. It sets TBD_RUN_CODE, and case0 records it in
+   each job's config.json and in the experiment's manifest.json as
+   `run_code`. It also records the machine for case0: TBD_GPU (nvidia-smi's
+   GPU name; unset if there is no GPU) and TBD_HOST_ID (RUNPOD_POD_ID, else
+   the hostname).
    case0 copies both into each job's config.json as `compute`. With
    --serve-ollama it also sets TBD_NUM_THREAD, unless it is set already, to
    the container's CPU quota (cpu_quota), which case0 sends as Ollama's
@@ -24,11 +29,17 @@ in the same container, so there is no laptop and no network hop involved.
 4. It runs the definitions in the order given, each with tbd.eval.experiment
    as it is (parallel, gate and resume unchanged).
 5. After every job, and after every definition, it copies experiments/<name>/
-   to the sync target, so results survive the machine stopping. Targets:
-   --sync DIR (a local or mounted directory), or --sync-command TEMPLATE (any
-   copy program, e.g. `aws s3 sync {src} s3://bucket/experiments/{name}`).
+   to <name>/<run code>/ at the sync target, so results survive the machine
+   stopping. Targets: --sync DIR (a local or mounted directory), or
+   --sync-command TEMPLATE (any copy program, e.g.
+   `aws s3 sync {src} s3://bucket/experiments/{name}/{run}`).
    --no-sync must be given to run without one. Nothing at the target is
    deleted.
+
+   The run code keeps launches apart. A pod starts with an empty
+   experiments/, so its resume can't see what an earlier launch synced, and
+   it runs every job again under the same names. Without the run code, those
+   copies would land on top of the earlier launch's files at the target.
 6. It stops when the queue is empty, or when --max-lifetime runs out. At
    that point the running jobs get SIGTERM and mark themselves "interrupted",
    and no further job starts. If they haven't stopped after --grace, it
@@ -39,7 +50,7 @@ in the same container, so there is no laptop and no network hop involved.
 
 Settings can also come from the environment, which suits a pod template:
 TBD_DEFINITIONS (space-separated paths, when none are given as arguments),
-TBD_SYNC, TBD_SYNC_COMMAND, TBD_MAX_LIFETIME, TBD_ON_EXIT.
+TBD_SYNC, TBD_SYNC_COMMAND, TBD_RUN_CODE, TBD_MAX_LIFETIME, TBD_ON_EXIT.
 
 Exit status: 0 every definition finished with every job done, 1 something not
 done (failed, incomplete, or a sync that failed), 124 the lifetime ran out,
@@ -52,6 +63,7 @@ import argparse
 import functools
 import os
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -62,6 +74,7 @@ import threading
 import time
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from tbd.eval import experiment
@@ -83,6 +96,26 @@ def parse_duration(text: str) -> float:
     if not m:
         raise ValueError(f"not a duration: {text!r} (e.g. 3600, 45m, 6h)")
     return float(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[m.group(2)]
+
+
+# ---------------------------------------------------------------- the launch
+
+RUN_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def new_run_code(now: datetime | None = None) -> str:
+    """e.g. 20261120T1930Z-a3f9c1: the UTC time to the minute, so codes sort by
+    launch, then six random hex digits, so two launches in one minute differ."""
+    now = now or datetime.now(timezone.utc)
+    return f"{now.astimezone(timezone.utc):%Y%m%dT%H%MZ}-{secrets.token_hex(3)}"
+
+
+def check_run_code(code: str) -> str:
+    """A given run code becomes a folder name at the target: one path segment."""
+    if not RUN_CODE.fullmatch(code):
+        raise ValueError(f"run code {code!r}: use letters, digits, '.', '_' and '-' only, "
+                         "starting with a letter or digit")
+    return code
 
 
 # ---------------------------------------------------------------- the machine
@@ -125,7 +158,7 @@ def host_id(env=os.environ) -> str:
 # ---------------------------------------------------------------- sync targets
 
 class LocalDirSink:
-    """Copies experiments/<name>/ to DEST/<name>/: new and changed files only,
+    """Copies experiments/<name>/ to DEST/<name>/<run>/: new and changed files only,
     each written beside its final name and then renamed, so a reader never
     sees half a file. Deletes nothing.
 
@@ -142,15 +175,15 @@ class LocalDirSink:
     destination for good. It also skips a file that is gone by the time it
     gets to it, for the same reason."""
 
-    def __init__(self, dest: Path):
-        self.dest = Path(dest)
+    def __init__(self, dest: Path, run: str):
+        self.dest, self.run = Path(dest), run
         self.copied: dict[Path, tuple[int, int]] = {}
 
     def __str__(self):
-        return f"directory {self.dest}"
+        return f"directory {self.dest}/<experiment>/{self.run}"
 
     def sync(self, exp_dir: Path) -> None:
-        target = self.dest / exp_dir.name
+        target = self.dest / exp_dir.name / self.run
         for src in sorted(exp_dir.rglob("*")):
             dst = target / src.relative_to(exp_dir)
             if src.is_dir():
@@ -179,22 +212,24 @@ class LocalDirSink:
 
 class CommandSink:
     """Runs a copy program for the experiment folder. The template is split
-    like a shell command line (no shell runs it); {src} becomes the folder
-    and {name} the experiment name. For S3-compatible storage, e.g.
-    `aws s3 sync {src} s3://BUCKET/experiments/{name}` or
-    `rclone copy {src} r2:BUCKET/experiments/{name}` (neither tool is in the
-    image; add the one chosen, and its credentials as pod secrets)."""
+    like a shell command line (no shell runs it); {src} becomes the folder,
+    {name} the experiment name and {run} the run code. For S3-compatible
+    storage, e.g. `aws s3 sync {src} s3://BUCKET/experiments/{name}/{run}` or
+    `rclone copy {src} r2:BUCKET/experiments/{name}/{run}` (neither tool is in
+    the image; add the one chosen, and its credentials as pod secrets).
+    {run} is required, so that one launch can't copy over another's files."""
 
-    def __init__(self, template: str):
-        self.argv = shlex.split(template)
-        if not self.argv or not any("{src}" in a for a in self.argv):
-            raise ValueError(f"--sync-command needs {{src}} in it: {template!r}")
+    def __init__(self, template: str, run: str):
+        self.argv, self.run = shlex.split(template), run
+        for field in ("{src}", "{run}"):
+            if not any(field in a for a in self.argv):
+                raise ValueError(f"--sync-command needs {field} in it: {template!r}")
 
     def __str__(self):
         return f"command {shlex.join(self.argv)}"
 
     def sync(self, exp_dir: Path) -> None:
-        argv = [a.format(src=str(exp_dir), name=exp_dir.name) for a in self.argv]
+        argv = [a.format(src=str(exp_dir), name=exp_dir.name, run=self.run) for a in self.argv]
         subprocess.run(argv, check=True, stdin=subprocess.DEVNULL)
 
 
@@ -206,18 +241,18 @@ class NoSink:
         pass
 
 
-def make_sink(sync: str | None, sync_command: str | None, no_sync: bool):
+def make_sink(sync: str | None, sync_command: str | None, no_sync: bool, run: str):
     chosen = [x for x in (sync, sync_command, no_sync or None) if x]
     if len(chosen) != 1:
         raise ValueError("pick one: --sync DIR, --sync-command TEMPLATE or --no-sync")
     if no_sync:
         return NoSink()
     if sync_command:
-        return CommandSink(sync_command)
+        return CommandSink(sync_command, run)
     if re.match(r"^[a-z0-9]+://", sync) and not sync.startswith("file://"):
         raise ValueError(f"--sync {sync}: only a directory is built in; for object storage use "
-                         "--sync-command, e.g. 'aws s3 sync {src} s3://BUCKET/experiments/{name}'")
-    return LocalDirSink(Path(sync.removeprefix("file://")))
+                         "--sync-command, e.g. 'aws s3 sync {src} s3://BUCKET/experiments/{name}/{run}'")
+    return LocalDirSink(Path(sync.removeprefix("file://")), run)
 
 
 class Syncer:
@@ -461,9 +496,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="experiment YAML files, run in this order (default: TBD_DEFINITIONS)")
     p.add_argument("--out", type=Path, default=ROOT / "experiments")
     p.add_argument("--sync", default=env("TBD_SYNC"), metavar="DIR",
-                   help="copy each experiment folder to DIR/<name>/ as jobs finish")
+                   help="copy each experiment folder to DIR/<name>/<run code>/ as jobs finish")
     p.add_argument("--sync-command", default=env("TBD_SYNC_COMMAND"), metavar="TEMPLATE",
-                   help="or run this copy command, with {src} and {name} filled in")
+                   help="or run this copy command, with {src}, {name} and {run} filled in")
+    p.add_argument("--run-code", default=env("TBD_RUN_CODE"), metavar="CODE",
+                   help="this launch's run code (default: a new one, e.g. 20261120T1930Z-a3f9c1)")
     p.add_argument("--no-sync", action="store_true", help="run with no sync target")
     p.add_argument("--max-lifetime", default=env("TBD_MAX_LIFETIME", DEFAULT_LIFETIME),
                    help=f"stop after this long, e.g. 90m or 6h (default {DEFAULT_LIFETIME})")
@@ -489,7 +526,8 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ol
         p.error("no experiment definitions (arguments or TBD_DEFINITIONS)")
     try:
         lifetime_s, grace_s = parse_duration(args.max_lifetime), parse_duration(args.grace)
-        sink = make_sink(args.sync, args.sync_command, args.no_sync)
+        run_code = check_run_code(args.run_code) if args.run_code else new_run_code()
+        sink = make_sink(args.sync, args.sync_command, args.no_sync, run_code)
         items = plan(paths)
     except (ValueError, OSError) as e:   # DefinitionError is a ValueError
         p.error(str(e))
@@ -497,6 +535,7 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ol
     models = list(dict.fromkeys(m for item in items for m in item.models))
     log(f"{len(items)} definition(s): {', '.join(str(i.path) for i in items)}")
     log(f"models: {', '.join(models)}")
+    log(f"run code: {run_code}")
     log(f"sync: {sink}")
     log(f"maximum lifetime: {lifetime_s:.0f}s; on exit: {args.on_exit or '(nothing)'}")
     if args.dry_run:
@@ -531,6 +570,7 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ol
     try:
         if server:
             server.start()
+        os.environ["TBD_RUN_CODE"] = run_code
         os.environ["TBD_HOST_ID"] = os.environ.get("TBD_HOST_ID") or host_id()
         if not os.environ.get("TBD_GPU"):
             name = gpu()

@@ -123,14 +123,43 @@ Today each definition must be complete.
 The pod runner runs each definition with the normal experiment runner, so
 results land in `/opt/tbd/experiments/<name>/` inside the pod, in the usual
 layout. After every job, every definition, and on exit, it copies that folder
-to a sync target. It only adds and updates files at the target, never deletes.
+to `<name>/<run code>/` at a sync target. It only adds and updates files at
+the target, never deletes.
+
+**The run code.** Each launch of the pod runner picks a run code, such as
+`20261120T1930Z-a3f9c1`: the UTC time to the minute, then six random hex
+digits. `--run-code CODE` (or `TBD_RUN_CODE`) gives one instead. The code is
+recorded as `run_code` in each job's `config.json` and in the experiment's
+`manifest.json`, so a result can be traced to its launch. A run outside the
+pod runner records `null`.
+
+The code keeps launches apart at the target. Locally, an experiment's folder
+name comes from its definition, and it doubles as the key for resuming:
+running the same definition again skips the jobs already done. A pod starts
+with an empty `experiments/`, though, so it can't see what an earlier launch
+synced, and it runs every job again under the same names. Before run codes,
+those copies landed on top of the earlier launch's files at the target. Now
+two launches of the same definition to the same target leave two folders:
+
+```
+/workspace/results/t1-pod-smoke/20261120T1930Z-a3f9c1/   first launch
+/workspace/results/t1-pod-smoke/20261121T0815Z-07be2d/   second launch
+```
+
+Local runs and resuming inside one launch are unchanged. A launch doesn't
+resume from an earlier launch's run folder; that would be a later addition
+(a `--resume-run CODE` option). So on a pod, a trial definition such as
+`t1-baseline-pod-trial.yaml` only saves the full definition from rerunning
+its jobs when both are listed in the same launch.
 
 **Works now:**
 
-- `--sync DIR` (or `TBD_SYNC`): copy to a directory, such as a network volume.
+- `--sync DIR` (or `TBD_SYNC`): copy to `DIR/<name>/<run code>/`, for example
+  on a network volume.
 - `--sync-command TEMPLATE` (or `TBD_SYNC_COMMAND`): run any copy program, with
-  `{src}` and `{name}` filled in. For example
-  `aws s3 sync {src} s3://bucket/experiments/{name}`.
+  `{src}`, `{name}` and `{run}` filled in. For example
+  `aws s3 sync {src} s3://bucket/experiments/{name}/{run}`. The template must
+  contain `{run}`, so that one launch can't copy over another's files.
 - One of these, or an explicit `--no-sync`, is required, so results can't be
   lost by forgetting the setting.
 
@@ -138,22 +167,6 @@ to a sync target. It only adds and updates files at the target, never deletes.
 only once one is added (aws CLI, rclone, or Python's boto3). Built-in S3
 sync would also let the target be an S3-compatible service such as R2 or
 MinIO, and be tested locally against MinIO.
-
-**Not built (tbd-f78.30): a run code for each launch.** Today a rerun can
-overwrite earlier results at the sync target. Locally, an experiment's folder
-name comes from its definition, and it doubles as the key for resuming:
-running the same definition again skips the jobs already done. A pod starts
-with an empty `experiments/`, though, so it can't see what an earlier launch
-synced. Launching the same definition again reruns every job under the same
-names and copies over the earlier files at the target. This happened in a
-local smoke rerun on 2026-11-20.
-
-The fix: each pod-runner launch gets a run code, such as
-`20261120T1930Z-a3f9c1` (the UTC time plus six random hex digits), and syncs
-to `<target>/<experiment>/<run code>/`. Each job's `config.json` and the
-manifest record the code, so a result can be traced to its launch. Local runs
-and resuming are unchanged. Resuming a pod run from an earlier launch's
-results would be a later addition.
 
 ## How the pod stops
 
@@ -223,7 +236,7 @@ docker run --rm -v /tmp/tbd-results:/results \
 Then read the results with the normal report:
 
 ```sh
-python -m tbd.eval.report /tmp/tbd-results/t1-pod-smoke
+python -m tbd.eval.report /tmp/tbd-results/t1-pod-smoke/<run code>
 ```
 
 The same run against MinIO, a local S3-compatible server, would test the S3
@@ -318,7 +331,7 @@ These steps stand in for three pieces that aren't built: a published image
 
    ```sh
    wget -r -l inf -np -nH -P /tmp/tbd-pod https://<pod-id>-8000.proxy.runpod.net/
-   python -m tbd.eval.report /tmp/tbd-pod/t1-pod-smoke
+   python -m tbd.eval.report /tmp/tbd-pod/t1-pod-smoke/<run code>
    ```
 
    Without `-l inf`, wget stops five levels down, which leaves each attempt's

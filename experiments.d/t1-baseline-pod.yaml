@@ -6,7 +6,10 @@
 # Run t1-baseline-pod-trial.yaml first. It is this experiment's canonical
 # one-shot jobs, one per model, with the same settings, and it shows each
 # model's speed and whether it fits the card. Then run this definition. Resume
-# skips the six jobs the trial completed, so none are rerun.
+# skips the six jobs the trial completed, so none are rerun, but only within
+# one launch of the pod runner. A later launch on a new pod starts with an
+# empty experiments/ and runs all 72 jobs, into its own run folder at the
+# sync target (docs/running.md, "Where results go").
 #
 # Models: the three earlier baseline models (tbd-dpu.1), plus three that
 # didn't fit the 16 GB Mac. qwen3.6:27b is the model the facts experiments

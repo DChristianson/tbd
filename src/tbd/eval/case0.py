@@ -17,7 +17,7 @@ Output, one folder per job and one per attempt. Runs are never deleted or
 overwritten: an existing job folder is an error; pick a new --experiment.
 The contract in full: docs/design/execution.md, "Execution contract".
 
-    experiments/{experiment_id}/manifest.json   git SHA, toolchain (image digest, DASM, racer-check)
+    experiments/{experiment_id}/manifest.json   git SHA, run code, toolchain (image digest, DASM, racer-check)
     experiments/{experiment_id}/jobs/{job_id}/
         config.json            the cell: model, digest, options, prompt, grader, toolchain
         model_template.txt     the chat template Ollama wraps messages in
@@ -57,7 +57,7 @@ from pathlib import Path
 from tbd.eval import facts, tasks
 from tbd.eval.checks import grade_attempt
 from tbd.eval.grading import Grade, extract_code
-from tbd.eval.jobrecords import compute, console_log, toolchain
+from tbd.eval.jobrecords import compute, console_log, run_code, toolchain
 from tbd.eval.models import (IDLE_TIMEOUT_S, MAX_OUTPUT_TOKENS, OLLAMA, REQUEST_TIMEOUT_S,
                              RequestTimeout, model_digest, model_template, ollama_chat)
 from tbd.paths import RACER_CHECK, ROOT
@@ -355,6 +355,7 @@ def main(argv: list[str] | None = None) -> int:
         "runtime": "anthropic-api" if anthropic_run else "ollama",
         "model_host": model_host(args),
         "compute": compute(),
+        "run_code": run_code(),
         "facts": args.facts, "fact_snapshot": facts.snapshot(args.selected_facts),
         "fact_ids": args.fact_ids, "task": args.task, "variant": args.variant,
         "mode": args.mode, "samples": args.samples,
@@ -380,7 +381,8 @@ def main(argv: list[str] | None = None) -> int:
     manifest = exp_dir / "manifest.json"
     if not manifest.exists():
         manifest.write_text(json.dumps({"experiment_id": exp_id, "created": stamp,
-                                        "git_sha": git_sha(), "toolchain": config["toolchain"]},
+                                        "git_sha": git_sha(), "run_code": config["run_code"],
+                                        "toolchain": config["toolchain"]},
                                        indent=2))
     (job_dir / "config.json").write_text(json.dumps(config, indent=2))
     if args.provider == "ollama":
