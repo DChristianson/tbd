@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -21,12 +22,28 @@ REQUEST_TIMEOUT_S = 600
 IDLE_TIMEOUT_S = 300
 
 
-class RequestTimeout(Exception):
-    """The request ran past its wall-clock deadline. Carries what arrived."""
+class RequestFailed(Exception):
+    """The request ended without a complete reply. Carries what arrived; each
+    subclass names the grade category the attempt gets (case0.run_job)."""
+    category: str
 
     def __init__(self, message: str, partial: dict):
         super().__init__(message)
         self.partial = partial
+
+
+class RequestTimeout(RequestFailed):
+    """The server went silent, or the request ran past its wall-clock deadline,
+    or the connection broke."""
+    category = "timeout"
+
+
+class ServerError(RequestFailed):
+    """The model server answered with an error instead of a reply: an HTTP error
+    status (Ollama sends 500 when the model fails to load), an error line in the
+    stream, or a stream that ended without its final chunk. Unlike a timeout,
+    this says nothing about the model."""
+    category = "server_error"
 
 
 def ollama_chat(model: str, messages: list[dict], *, temperature: float, seed: int,
@@ -82,6 +99,9 @@ def ollama_chat(model: str, messages: list[dict], *, temperature: float, seed: i
                     stream_log.write(line.decode())
                     stream_log.flush()
                 chunk = json.loads(line)
+                if chunk.get("error"):
+                    raise ServerError(f"Ollama: {chunk['error']} after {chunks} chunks",
+                                      partial())
                 chunks += 1
                 msg = chunk.get("message", {})
                 content.append(msg.get("content", ""))
@@ -94,20 +114,39 @@ def ollama_chat(model: str, messages: list[dict], *, temperature: float, seed: i
                 if time.monotonic() > deadline:
                     raise RequestTimeout(f"deadline of {timeout_s:g}s passed after {chunks} chunks",
                                          partial())
+    except urllib.error.HTTPError as e:  # before OSError, which it subclasses
+        flush()
+        raise ServerError(f"HTTP {e.code} from Ollama: {error_body(e)} after {chunks} chunks",
+                          partial()) from e
     except (TimeoutError, OSError) as e:  # socket timeout, connection errors
         flush()
         raise RequestTimeout(f"{type(e).__name__}: {e} after {chunks} chunks", partial()) from e
-    except RequestTimeout:
+    except RequestFailed:
         flush()
         raise
     finally:
         if stream_log:
             stream_log.close()
     flush()
+    if final is None:
+        raise ServerError(f"Ollama's stream ended without a final chunk after {chunks} chunks",
+                          partial())
     resp = {**final, "message": partial()["message"], "chunks": chunks}
     if save_to:
         (save_to / "response.json").write_text(json.dumps(resp, indent=2))
     return resp
+
+
+def error_body(e: urllib.error.HTTPError) -> str:
+    """The message in an HTTP error reply: Ollama's {"error": ...}, else the raw text."""
+    try:
+        text = e.read().decode(errors="replace")
+    except OSError:
+        return e.reason or ""
+    try:
+        return str(json.loads(text).get("error") or text)[:500]
+    except (ValueError, AttributeError):
+        return text[:500]
 
 
 def model_template(model: str) -> str:

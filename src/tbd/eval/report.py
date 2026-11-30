@@ -39,8 +39,10 @@ For runs served by RunPod, a worker table gives the same timing per worker
 worker stands out.
 
 Flagged (marked † in the grid): a job whose metrics status isn't "completed",
-or that has no attempts or unreadable lines. A "running" job is also called
-stale when nothing will update it again (stale_reason): its heartbeat
+or that has no attempts, unreadable lines, or attempts graded server_error (the
+model server failed instead of replying, so those samples measured nothing).
+A "running" job is also called stale when nothing will update it again
+(stale_reason): its heartbeat
 (metrics updated_at, rewritten after every attempt) is older than the request
 timeout plus a margin, its pid is gone on this host, or it predates heartbeats.
 
@@ -71,6 +73,7 @@ SETTING_KEYS = ("digest", "fact_snapshot", "num_ctx", "max_tokens", "temperature
                 "effort", "think", "fix_syntax", "dasm", "racer_check", "image")
 DIGEST_CHARS = 12
 FLAG = "\u2020"  # dagger
+FLAG_LEGEND = "flagged: incomplete job, or server errors; see the flags column."
 # A running job rewrites metrics.json after every attempt, and one attempt is at most
 # a request (request_timeout_s) plus grading. Older configs have no timeout recorded.
 DEFAULT_REQUEST_TIMEOUT_S = 600
@@ -328,6 +331,11 @@ def job_flags(job: dict, now: datetime | None = None, host: str | None = None,
         flags.append(f"{name}: no attempts")
     if job["bad_lines"]:
         flags.append(f"{name}: {job['bad_lines']} unreadable attempt line(s)")
+    errors = sum((a.get("grade") or {}).get("category") == "server_error"
+                 for a in job["attempts"])
+    if errors:
+        flags.append(f"{name}: {errors} of {len(job['attempts'])} attempt(s) "
+                     "were server errors")
     return flags
 
 
@@ -575,7 +583,7 @@ def render_markdown(tables: list[dict], sources: list[str]) -> str:
         out += ["| " + " | ".join(map(_md_cell, r)) + " |" for r in t["rows"]]
         out += [""] + t["notes"] + [""]
     if any_flagged(tables):
-        out += [f"{FLAG} flagged: incomplete job; see the flags column.", ""]
+        out += [f"{FLAG} {FLAG_LEGEND}", ""]
     return "\n".join(out)
 
 

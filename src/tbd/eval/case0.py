@@ -38,7 +38,7 @@ The contract in full: docs/design/execution.md, "Execution contract".
             <check>.toml       each check file run (and any accepted-color re-run)
             <check>.result.json  racer-check's raw JSON
             attempt.json       the attempt record
-            error.txt          if the request failed
+            error.txt          if the request failed (a timeout or a server error)
 """
 
 from __future__ import annotations
@@ -59,7 +59,7 @@ from tbd.eval.checks import grade_attempt
 from tbd.eval.grading import Grade, extract_code
 from tbd.eval.jobrecords import compute, console_log, toolchain
 from tbd.eval.models import (IDLE_TIMEOUT_S, MAX_OUTPUT_TOKENS, OLLAMA, REQUEST_TIMEOUT_S,
-                             RequestTimeout, model_digest, model_template, ollama_chat)
+                             RequestFailed, model_digest, model_template, ollama_chat)
 from tbd.paths import RACER_CHECK, ROOT
 
 
@@ -106,9 +106,14 @@ def git_sha() -> str:
     return sha or os.environ.get("TBD_GIT_SHA", "")
 
 
+# Attempts that end the sample: the request failed, so there is no reply to give feedback on.
+REQUEST_FAILED = ("timeout", "server_error")
+
+
 def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
     """One sample. on_attempt() is called after each attempt is logged (the heartbeat)."""
     seed = args.seed + sample
+    server_errors = 0
     messages = [{"role": "user", "content": first_message(args)}]
     budget = 1 if args.mode == "one-shot" else 1 + args.retries
     for attempt_no in range(1, budget + 1):
@@ -116,8 +121,8 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
         workdir = job_dir / f"sample-{sample:02d}" / f"attempt-{attempt_no}"
         try:
             resp = chat(args, messages, seed, workdir)
-        except RequestTimeout as e:
-            resp = {**e.partial, "error": str(e)}
+        except RequestFailed as e:   # a timeout or a server error
+            resp = {**e.partial, "error": str(e), "error_category": e.category}
             workdir.mkdir(parents=True, exist_ok=True)
             (workdir / "error.txt").write_text(resp["error"] + "\n")
         wall_ms = int((time.monotonic() - t0) * 1000)
@@ -127,7 +132,7 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
         fix_rec = None
         empty = {"ok": False, "errors": [], "warnings": []}
         if "error" in resp:
-            asm_rec, grade = empty, Grade(False, "timeout", detail=resp["error"])
+            asm_rec, grade = empty, Grade(False, resp["error_category"], detail=resp["error"])
             workdir.mkdir(parents=True, exist_ok=True)
         elif resp.get("done_reason") == "refusal":
             asm_rec, grade = empty, Grade(False, "refusal")
@@ -163,6 +168,7 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
         log.flush()
         print(f"  sample {sample} attempt {attempt_no}: {grade.category}"
               + (f" ({grade.detail[:100]})" if grade.detail else ""), flush=True)
+        server_errors += grade.category == "server_error"
         if on_attempt:
             on_attempt()
         if attempt_no == 1:
@@ -170,16 +176,16 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
             # passes on a retry still counts under its first category and near miss.
             first = "pass" if grade.ok else grade.category
             first_near = grade.near_miss
-        if grade.category == "timeout":
+        if grade.category in REQUEST_FAILED:
             return {"passed": False, "attempts": attempt_no, "first_category": first,
-                    "near_miss": first_near}
+                    "near_miss": first_near, "server_errors": server_errors}
         if grade.ok:
             return {"passed": True, "attempts": attempt_no, "first_category": first,
-                    "near_miss": first_near}
+                    "near_miss": first_near, "server_errors": server_errors}
         messages += [{"role": "assistant", "content": echoed_reply(resp, text, grade)},
                      {"role": "user", "content": feedback(asm_rec, grade)}]
     return {"passed": False, "attempts": budget, "first_category": first,
-            "near_miss": first_near}
+            "near_miss": first_near, "server_errors": server_errors}
 
 
 def first_message(args) -> str:
@@ -390,11 +396,12 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def run_cell(args, exp_id: str, job_id: str, job_dir: Path) -> int:
-    """Run the job's samples, keeping metrics.json current."""
+    """Run the job's samples, keeping metrics.json current. Returns 1, with the
+    job "failed", when the model server failed every attempt (no_reply)."""
     print(f"{exp_id}/{job_id}: {args.samples} samples -> {job_dir}", flush=True)
     t0 = time.monotonic()
     results: list[dict] = []
-    status = "running"
+    status, error = "running", None
     write_metrics(job_dir, args, results, status, t0)
     try:
         with sigterm_as_interrupt(), open(job_dir / "attempts.jsonl", "a") as log:
@@ -402,7 +409,8 @@ def run_cell(args, exp_id: str, job_id: str, job_dir: Path) -> int:
                 results.append(run_job(args, s, job_dir, log,
                                        lambda: write_metrics(job_dir, args, results, status, t0)))
                 write_metrics(job_dir, args, results, status, t0)
-        status = "completed"
+        error = no_reply(results)
+        status = "failed" if error else "completed"
     except KeyboardInterrupt:   # Ctrl-C, or SIGTERM via sigterm_as_interrupt
         status = "interrupted"
         raise
@@ -411,9 +419,20 @@ def run_cell(args, exp_id: str, job_id: str, job_dir: Path) -> int:
         error = f"{type(e).__name__}: {e}"
         raise
     finally:
-        metrics = write_metrics(job_dir, args, results, status, t0, locals().get("error"))
+        metrics = write_metrics(job_dir, args, results, status, t0, error)
         print(json.dumps(metrics, indent=2))
-    return 0
+    return 1 if status == "failed" else 0
+
+
+def no_reply(results: list[dict]) -> str | None:
+    """Why the job measured nothing, when every attempt was a server error (the
+    model never loaded, say); else None. One good attempt is enough for None:
+    the report flags the server errors in a job that has some."""
+    attempts = sum(r["attempts"] for r in results)
+    if attempts and sum(r.get("server_errors", 0) for r in results) == attempts:
+        return (f"every attempt ({attempts}) was a server error: the model server failed "
+                "instead of replying; see each attempt's error.txt")
+    return None
 
 
 class Terminated(KeyboardInterrupt):
@@ -454,6 +473,7 @@ def write_metrics(job_dir: Path, args, results: list[dict], status: str, t0: flo
         "first_attempt_categories": firsts,
         "near_misses": sum(bool(r.get("near_miss")) for r in results),
         "attempts_total": sum(r["attempts"] for r in results),
+        "server_errors": sum(r.get("server_errors", 0) for r in results),
         "wall_s": round(time.monotonic() - t0, 1),
         # Heartbeat: a "running" job whose updated_at stops moving, or whose pid is
         # gone, was killed without the chance to say so (tbd.eval.report.stale_reason).

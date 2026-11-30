@@ -30,11 +30,17 @@ flags. `samples_planned` is used as the planned sample count when an older
 Every attempt is graded on its own, and its record says how it went:
 
 - **`grade.ok`**: whether the attempt passed.
-- **`grade.category`**: one of `pass`, `timeout`, `truncated`, `refusal`,
-  `no_code`, `assemble_error`, `unsupported_opcode`, `crash`, `timing` or
-  `output_mismatch` (`CATEGORIES` in `src/tbd/eval/grading.py`). `timing` means
-  a failed property is about frame timing (`frame_length`, `vsync`,
-  `vsync_span`); any other failed property makes it `output_mismatch`.
+- **`grade.category`**: one of `pass`, `timeout`, `server_error`, `truncated`,
+  `refusal`, `no_code`, `assemble_error`, `unsupported_opcode`, `crash`,
+  `timing` or `output_mismatch` (`CATEGORIES` in `src/tbd/eval/grading.py`).
+  `timing` means a failed property is about frame timing (`frame_length`,
+  `vsync`, `vsync_span`); any other failed property makes it `output_mismatch`.
+  `timeout` means the server went silent or the request ran past its deadline.
+  `server_error` means the model server answered with an error instead of a
+  reply: an HTTP error status (Ollama sends 500 when a model fails to load), an
+  error line in the stream, a stream that ended without its final chunk, or a
+  RunPod job that failed. Both end the sample, and `error.txt` says what
+  happened.
 - **`grade.near_miss`**: the attempt failed the strict check but passed the
   relaxed one. Only `timing` and `output_mismatch` attempts can be near misses,
   because the relaxed check runs only after the program ran and failed on
@@ -129,6 +135,9 @@ A cell's flags list each of its jobs that:
   host, or it predates heartbeats.
 - has no attempts.
 - has unreadable lines in `attempts.jsonl`.
+- has attempts graded `server_error`. Those samples measured the server, not
+  the model, so the cell's pass rate understates the model. A job whose
+  attempts were all server errors is also `failed` (see metrics.json).
 
 ## metrics.json
 
@@ -139,13 +148,14 @@ report doesn't read the counts; it uses only the status, the heartbeat and
 
 | Field | Meaning |
 |---|---|
-| status | `running`, `completed`, `interrupted` or `failed`. |
+| status | `running`, `completed`, `interrupted` or `failed`. A job is `failed` after a crash, or when every attempt was a server error; `error` says which. |
 | samples_planned, samples_done | Samples asked for and finished. |
 | passed, pass_rate | Samples that passed within the budget. |
 | pass_at_1_first_attempt | Share of samples whose first attempt passed. |
 | first_attempt_categories | Samples by the category of attempt 1. Jobs saved before tbd-175 was fixed (2026-11-20) count a sample that passed on a later attempt as `pass`; the report's figures for them are right. |
 | near_misses | Samples whose attempt 1 was a near miss. Same caveat for older jobs. |
 | attempts_total, wall_s | Attempts made, and the job's elapsed time. |
+| server_errors | Attempts graded `server_error`. |
 | pid, host, updated_at | The heartbeat, used to spot a job that stopped without saying so. |
 
 ## Planned changes

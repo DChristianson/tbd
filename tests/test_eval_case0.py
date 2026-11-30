@@ -8,12 +8,14 @@ import time
 from datetime import datetime
 
 import pytest
+import yaml
 
-from tbd.eval import case0, tasks
+from tbd.eval import case0, experiment, podrunner, report, tasks
 from tbd.eval.checks import accepted_substitutions, with_random_seeds
 from tbd.eval.checks import grade_program as _grade_program
 from tbd.eval.grading import Grade, extract_code, property_names
 from tbd.eval.grading import categorize as _categorize
+from tbd.eval.models import ServerError
 from tbd.paths import RACER_CHECK
 
 SPEC = tasks.load("t1", "canonical")
@@ -384,3 +386,75 @@ def test_a_later_pass_keeps_the_first_attempt_category(tmp_path, monkeypatch):
     assert m["first_attempt_categories"] == {"pass": 1, "output_mismatch": 1}
     assert m["pass_at_1_first_attempt"] == 0.5
     assert m["near_misses"] == 1
+
+
+# ---------------------------------------------------------------- server errors
+
+def _server_error_chat(fail):
+    """A chat stub: a ServerError (what Ollama's HTTP 500 on a failed model load
+    becomes) when fail(sample, attempt), else a reply with a program."""
+    def chat(args, messages, seed, workdir):
+        workdir.mkdir(parents=True, exist_ok=True)
+        sample = int(workdir.parent.name.split("-")[1])
+        attempt = int(workdir.name.split("-")[1])
+        if fail(sample, attempt):
+            raise ServerError("HTTP 500 from Ollama: llama runner process has terminated "
+                              "after 0 chunks", {"message": {"content": ""}, "chunks": 0})
+        return {"message": {"content": "```asm\n  processor 6502\n```"}, "done_reason": "stop"}
+    return chat
+
+
+def _attempts(job_dir):
+    return [json.loads(line) for line in (job_dir / "attempts.jsonl").read_text().splitlines()]
+
+
+def test_a_server_error_is_its_own_category_and_ends_the_sample(tmp_path, monkeypatch):
+    monkeypatch.setattr(case0, "chat", _server_error_chat(lambda s, a: True))
+    argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    job_dir = job_dir.with_name("stub-t1-canonical-none-tool-feedback")
+    assert case0.main(argv + ["--mode", "tool-feedback"]) == 1
+    attempts = _attempts(job_dir)
+    # no feedback retry: there was no reply to give feedback on
+    assert [(a["sample"], a["attempt_no"]) for a in attempts] == [(0, 1), (1, 1)]
+    assert {a["grade"]["category"] for a in attempts} == {"server_error"}
+    assert "HTTP 500" in (job_dir / "sample-00" / "attempt-1" / "error.txt").read_text()
+    m = _metrics(job_dir)
+    assert m["status"] == "failed" and "every attempt (2) was a server error" in m["error"]
+    assert m["server_errors"] == 2 and m["first_attempt_categories"] == {"server_error": 2}
+
+
+def test_a_job_with_some_replies_completes_despite_server_errors(tmp_path, monkeypatch):
+    def grade(spec, code, workdir, random_seeds=None, fix_syntax=False):
+        return {"ok": True, "errors": [], "warnings": []}, Grade(True, "pass"), None
+
+    monkeypatch.setattr(case0, "chat", _server_error_chat(lambda s, a: s == 0))
+    monkeypatch.setattr(case0, "grade_attempt", grade)
+    argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    assert case0.main(argv) == 0
+    m = _metrics(job_dir)
+    assert m["status"] == "completed" and m["error"] is None
+    assert m["server_errors"] == 1 and m["passed"] == 1
+
+
+def test_a_job_the_server_failed_throughout_fails_the_pod_run_and_is_flagged(tmp_path,
+                                                                           monkeypatch):
+    """case0 marks the job failed, so the experiment runner and the pod runner exit 1."""
+    monkeypatch.setattr(case0, "chat", _server_error_chat(lambda s, a: True))
+    _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    monkeypatch.setattr(experiment, "subprocess_job",
+                        lambda argv, stop, label=None: case0.main(argv))
+    monkeypatch.setattr(experiment, "ollama_check", lambda models: None)
+    for var in ("TBD_GPU", "TBD_HOST_ID", "TBD_SYNC", "TBD_SYNC_COMMAND", "TBD_DEFINITIONS",
+                "TBD_ON_EXIT", "TBD_MAX_LIFETIME", "TBD_NUM_THREAD"):
+        monkeypatch.delenv(var, raising=False)
+    defn = tmp_path / "smoke.yaml"
+    defn.write_text(yaml.safe_dump({
+        "experiment": "smoke", "models": [{"model": "llama3.1"}], "facts": ["none"],
+        "tasks": [{"id": "t1", "variants": ["canonical"]}], "modes": ["one-shot"],
+        "samples": 2}))
+    out = tmp_path / "out"
+    assert podrunner.main([str(defn), "--no-sync", "--out", str(out)], gpu=lambda: None) == 1
+    [job] = [report.load_job(j) for j in report.find_jobs([out / "smoke"])]
+    assert report.job_flags(job) == [
+        "smoke/llama3.1-t1-canonical-none-one-shot: status failed",
+        "smoke/llama3.1-t1-canonical-none-one-shot: 2 of 2 attempt(s) were server errors"]

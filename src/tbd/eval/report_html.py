@@ -300,7 +300,7 @@ def render_page(tables: list[dict], sources: list[str], cells: list[dict],
         # without the cells there are no sections to link to
         out.append(_table(t if cells else {**t, "links": []}, f"table-{n}"))
     if tables:
-        flagged = (f"{report.FLAG} flagged: incomplete job; see the flags column. "
+        flagged = (f"{report.FLAG} {report.FLAG_LEGEND} "
                    if report.any_flagged(tables) else "")
         out.append(f"<p class='note'>{flagged}Each grid cell links to its samples and "
                    "attempts below.</p>")
