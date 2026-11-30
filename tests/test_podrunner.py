@@ -379,6 +379,7 @@ def test_local_dir_sink_skips_a_file_removed_during_the_sync(tmp_path, monkeypat
     dest = tmp_path / "dest" / "exp"
     assert sorted(p.name for p in dest.iterdir()) == ["a.txt"]
 
+    monkeypatch.undo()
     gone.write_text("back")   # it comes back: the next sync copies it
     sink.sync(src)
     assert (dest / "gone.txt").read_text() == "back"
