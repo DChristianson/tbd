@@ -341,6 +341,61 @@ def test_local_dir_sink_works_where_chmod_and_utime_are_refused(tmp_path, monkey
     assert dst.read_text() == "two"
 
 
+def test_local_dir_sink_skips_temporary_files(tmp_path):
+    # case0 writes metrics.json.tmp and renames it; a sync in between must not copy it.
+    src = tmp_path / "out" / "exp"
+    (src / "jobs" / "j").mkdir(parents=True)
+    (src / "jobs" / "j" / "metrics.json").write_text("{}")
+    (src / "jobs" / "j" / "metrics.json.tmp").write_text("{half")
+    (src / "jobs" / "j" / ".x.podrunner-tmp").write_text("half")
+    podrunner.LocalDirSink(tmp_path / "dest").sync(src)
+    dst = tmp_path / "dest" / "exp" / "jobs" / "j"
+    assert sorted(p.name for p in dst.iterdir()) == ["metrics.json"]
+
+
+@pytest.mark.parametrize("vanishes_in", ["stat", "copyfile"])
+def test_local_dir_sink_skips_a_file_removed_during_the_sync(tmp_path, monkeypatch, vanishes_in):
+    src = tmp_path / "out" / "exp"
+    src.mkdir(parents=True)
+    (src / "a.txt").write_text("one")
+    (src / "gone.txt").write_text("going")
+    gone = src / "gone.txt"
+    if vanishes_in == "stat":
+        real_stat = Path.stat
+        def stat(self, *a, **k):
+            if self == gone:
+                self.unlink(missing_ok=True)
+            return real_stat(self, *a, **k)
+        monkeypatch.setattr(Path, "stat", stat)
+    else:
+        real_copyfile = shutil.copyfile
+        def copyfile(s, d):
+            if Path(s) == gone:
+                gone.unlink()
+            return real_copyfile(s, d)
+        monkeypatch.setattr(shutil, "copyfile", copyfile)
+    sink = podrunner.LocalDirSink(tmp_path / "dest")
+    sink.sync(src)
+    dest = tmp_path / "dest" / "exp"
+    assert sorted(p.name for p in dest.iterdir()) == ["a.txt"]
+
+    gone.write_text("back")   # it comes back: the next sync copies it
+    sink.sync(src)
+    assert (dest / "gone.txt").read_text() == "back"
+
+
+def test_local_dir_sink_still_raises_when_the_destination_is_missing(tmp_path, monkeypatch):
+    # Only a source that vanished is skipped; other missing-file errors still fail the sync.
+    src = tmp_path / "out" / "exp"
+    src.mkdir(parents=True)
+    (src / "a.txt").write_text("one")
+    def copyfile(s, d):
+        raise FileNotFoundError(2, "No such file or directory", str(d))
+    monkeypatch.setattr(shutil, "copyfile", copyfile)
+    with pytest.raises(FileNotFoundError):
+        podrunner.LocalDirSink(tmp_path / "dest").sync(src)
+
+
 def test_command_sink_fills_in_src_and_name_without_a_shell(tmp_path):
     src = tmp_path / "out" / "my exp"
     src.mkdir(parents=True)

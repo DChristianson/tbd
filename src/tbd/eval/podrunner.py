@@ -130,7 +130,13 @@ class LocalDirSink:
     utime (EPERM) but allows writes and renames. A copy's times then can't be
     compared with the source's, so the sink remembers each source file's size
     and mtime as it copied it, and copies the file again when either changes.
-    A new sink copies every file once."""
+    A new sink copies every file once.
+
+    It skips temporary files (*.tmp, *.podrunner-tmp). A job writes
+    metrics.json.tmp and renames it to metrics.json, and a sync can run in
+    between; the temporary file is half-written and would stay at the
+    destination for good. It also skips a file that is gone by the time it
+    gets to it, for the same reason."""
 
     def __init__(self, dest: Path):
         self.dest = Path(dest)
@@ -146,13 +152,23 @@ class LocalDirSink:
             if src.is_dir():
                 dst.mkdir(parents=True, exist_ok=True)
                 continue
-            st = src.stat()
+            if src.suffix in (".tmp", ".podrunner-tmp"):
+                continue
+            try:
+                st = src.stat()
+            except FileNotFoundError:
+                continue
             seen = (st.st_size, st.st_mtime_ns)
             if self.copied.get(src) == seen and dst.exists():
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
             tmp = dst.with_name(f".{dst.name}.podrunner-tmp")
-            shutil.copyfile(src, tmp)
+            try:
+                shutil.copyfile(src, tmp)
+            except FileNotFoundError:
+                if not src.exists():   # removed since the stat; nothing to copy
+                    continue
+                raise
             os.replace(tmp, dst)
             self.copied[src] = seen
 
