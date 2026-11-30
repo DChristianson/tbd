@@ -121,9 +121,11 @@ def test_interrupted_definition_stops_the_queue(tmp_path):
     assert stub.order == ["a"]
 
 
-def test_serve_ollama_starts_it_pulls_each_model_once_and_stops_it(tmp_path):
+def test_serve_ollama_pulls_each_model_before_its_jobs_and_removes_it_after(tmp_path, monkeypatch):
+    """Through the real experiment runner: one model on disk at a time, and a
+    model the next definition starts with isn't pulled again."""
     a = write_defn(tmp_path, "a", models=[{"model": "llama3.1"}, {"model": "qwen3"}])
-    b = write_defn(tmp_path, "b", models=[{"model": "qwen3"}])
+    b = write_defn(tmp_path, "b", models=[{"model": "qwen3"}, {"model": "llama3.1"}])
     events = []
 
     class Server:
@@ -133,35 +135,86 @@ def test_serve_ollama_starts_it_pulls_each_model_once_and_stops_it(tmp_path):
         def stop(self):
             events.append("stop")
 
-    def pull(models, stopped):
-        events.append(("pull", models))
-
-    def run_def(path, out, after_job):
-        events.append(("run", path.stem))
+    def fake_job(argv, stop, label=None):
+        ns = case0.build_parser().parse_args(argv)
+        job_id = experiment.job_id(ns.model, ns.task, ns.variant, ns.facts, ns.mode)
+        events.append(("job", ns.experiment, ns.model))
+        d = ns.out / ns.experiment / "jobs" / job_id
+        d.mkdir(parents=True)
+        (d / "metrics.json").write_text(json.dumps({"status": "completed"}))
         return 0
 
-    assert run(tmp_path, [str(a), str(b), "--no-sync", "--serve-ollama"], run_def=run_def,
-               pull=pull, server_factory=Server) == 0
-    assert events == ["start", ("pull", ["llama3.1", "qwen3"]), ("run", "a"), ("run", "b"),
-                      "stop"]
+    def ollama(args):
+        events.append(tuple(args))
+        return 0
+
+    monkeypatch.setattr(experiment, "subprocess_job", fake_job)
+    monkeypatch.setattr(experiment, "ollama_check", lambda models: None)
+    assert run(tmp_path, [str(a), str(b), "--no-sync", "--serve-ollama"],
+               server_factory=Server, ollama=ollama) == 0
+    assert events == [
+        "start",
+        ("pull", "llama3.1"), ("job", "a", "llama3.1"), ("job", "a", "llama3.1"),
+        ("stop", "llama3.1"), ("rm", "llama3.1"),
+        ("pull", "qwen3"), ("job", "a", "qwen3"), ("job", "a", "qwen3"),
+        ("job", "b", "qwen3"), ("job", "b", "qwen3"),
+        ("stop", "qwen3"), ("rm", "qwen3"),
+        ("pull", "llama3.1"), ("job", "b", "llama3.1"), ("job", "b", "llama3.1"),
+        "stop"]
+
+
+def test_pod_models_reports_a_failed_pull_and_keeps_going_after_a_failed_rm():
+    calls = []
+
+    def ollama(args):
+        calls.append(tuple(args))
+        return {("pull", "bad"): 1, ("rm", "a"): 1}.get(tuple(args), 0)
+
+    models = podrunner.PodModels(ollama)
+    assert models.acquire("a") is None
+    assert models.acquire("a") is None       # already pulled
+    models.release("a")
+    assert models.acquire("bad") == "ollama pull bad failed (exit 1)"
+    assert calls == [("pull", "a"), ("stop", "a"), ("rm", "a"), ("pull", "bad")]
+    models.release_all()                    # nothing pulled is left
+    assert models.acquire("a") is None and calls[-1] == ("pull", "a")
+
+
+def test_a_failed_pull_stops_that_definition_and_the_next_runs(tmp_path, monkeypatch):
+    a = write_defn(tmp_path, "a", models=[{"model": "llama3.1"}, {"model": "qwen3"}])
+    b = write_defn(tmp_path, "b", models=[{"model": "llama3.1"}])
+    ran = []
+
+    def fake_job(argv, stop, label=None):
+        ns = case0.build_parser().parse_args(argv)
+        ran.append((ns.experiment, ns.model))
+        d = ns.out / ns.experiment / "jobs" / experiment.job_id(
+            ns.model, ns.task, ns.variant, ns.facts, ns.mode)
+        d.mkdir(parents=True)
+        (d / "metrics.json").write_text(json.dumps({"status": "completed"}))
+        return 0
+
+    monkeypatch.setattr(experiment, "subprocess_job", fake_job)
+    monkeypatch.setattr(experiment, "ollama_check", lambda models: None)
+    code = run(tmp_path, [str(a), str(b), "--no-sync", "--serve-ollama"], server_factory=StubServer,
+               ollama=lambda args: 1 if args == ["pull", "qwen3"] else 0)
+    assert code == 1
+    assert ran == [("a", "llama3.1")] * 2 + [("b", "llama3.1")] * 2
 
 
 def test_a_setup_failure_still_runs_on_exit(tmp_path):
     path = write_defn(tmp_path, "a")
     calls = []
 
-    def pull(models, stopped):
-        raise subprocess.CalledProcessError(1, ["ollama", "pull"])
-
     class Server:
         def start(self):
-            pass
+            raise RuntimeError("ollama serve exited (1)")
 
         def stop(self):
             pass
 
     code = run(tmp_path, [str(path), "--no-sync", "--serve-ollama", "--on-exit", "stop-the-pod"],
-               run_def=StubRun(), pull=pull, server_factory=Server,
+               run_def=StubRun(), server_factory=Server,
                run_shell=lambda argv, **kw: calls.append(argv))
     assert code == 1
     assert calls == [["sh", "-c", "stop-the-pod"]]
@@ -541,8 +594,8 @@ def test_serving_ollama_sets_num_thread_from_the_quota(tmp_path, monkeypatch):
     path = write_defn(tmp_path, "a")
     seen = []
     run(tmp_path, [str(path), "--no-sync", "--serve-ollama"],
-        run_def=lambda *a: seen.append(os.environ.get("TBD_NUM_THREAD")) or 0,
-        server_factory=StubServer, pull=lambda *a, **k: None, cpu_threads=lambda: 6)
+        run_def=lambda *a, **k: seen.append(os.environ.get("TBD_NUM_THREAD")) or 0,
+        server_factory=StubServer, cpu_threads=lambda: 6)
     assert seen == ["6"]
 
 
@@ -552,8 +605,8 @@ def test_a_given_num_thread_wins_and_no_quota_leaves_it_unset(tmp_path, monkeypa
 
     def go():
         run(tmp_path, [str(path), "--no-sync", "--serve-ollama"],
-            run_def=lambda *a: seen.append(os.environ.get("TBD_NUM_THREAD")) or 0,
-            server_factory=StubServer, pull=lambda *a, **k: None, cpu_threads=lambda: None)
+            run_def=lambda *a, **k: seen.append(os.environ.get("TBD_NUM_THREAD")) or 0,
+            server_factory=StubServer, cpu_threads=lambda: None)
 
     monkeypatch.setenv("TBD_NUM_THREAD", "2")
     go()

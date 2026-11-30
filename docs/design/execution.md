@@ -292,9 +292,11 @@ pinned by version and hash. Its entrypoint, `python -m tbd.eval.podrunner
 
 1. It loads and checks every definition before anything starts. Each model
    must use the `ollama` provider, because the pod serves its models itself.
-2. It starts `ollama serve` on 127.0.0.1 and pulls each model the
-   definitions name. Models aren't baked into the image, so one image serves
-   any definition.
+2. It starts `ollama serve` on 127.0.0.1. It pulls each model just before
+   the first job that uses it. Once no job left needs a model, it removes it
+   before pulling the next, so the container disk holds about one model at a
+   time. Models aren't baked
+   into the image, so one image serves any definition.
 3. It sets `TBD_GPU` (from `nvidia-smi`, or unset when there is no GPU) and
    `TBD_HOST_ID` (`RUNPOD_POD_ID`, else the hostname). case0 records both as
    `compute` in each job's config.json.
@@ -332,8 +334,8 @@ on a pod.
    `TBD_DEFINITIONS`, `TBD_SYNC` or `TBD_SYNC_COMMAND`, `TBD_MAX_LIFETIME`
    and `TBD_ON_EXIT`.
 3. Set `OLLAMA_NUM_PARALLEL` to match the definition's `parallel` (see "GPU
-   size" below). Optionally set `OLLAMA_MODELS=/workspace/ollama`, so that a
-   network volume keeps the pulled weights for the next pod.
+   size" below). Don't set `OLLAMA_MODELS` to a network volume: Ollama can't
+   write a model's manifest there.
 4. Don't expose port 11434. Ollama has no authentication.
 5. Read progress in the pod's logs. Read results at the sync target.
 

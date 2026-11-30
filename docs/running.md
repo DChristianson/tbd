@@ -83,13 +83,25 @@ These are left out (`docker/worker.Dockerfile.dockerignore`): `experiments/`
 (results), `.git`, `.beads`, editor and agent folders, `stella-core/`, and any
 `.env*` file.
 
-Model weights are not in the image. The pod runner pulls each model the
-definitions name from the Ollama registry when it starts, into Ollama's model
+Model weights are not in the image. The pod runner pulls each model from the
+Ollama registry just before the first job that uses it, into Ollama's model
 folder. The container runs as root and the image doesn't set `OLLAMA_MODELS`,
-so that folder is `/root/.ollama/models`. A large model takes a while to pull
-on each new pod. To keep the weights between pods, set
-`OLLAMA_MODELS=/workspace/ollama` with a RunPod network volume mounted at
-`/workspace` *(unchecked)*.
+so that folder is `/root/.ollama/models`, on the pod's container disk. Once
+no job left needs a model, the pod runner removes it before it pulls the
+next one. Jobs run grouped by model, so the disk holds about one model at a
+time. The container disk then needs room for the largest model plus the
+image and the results, rather than for every model at once. The T1
+baseline's six models (`experiments.d/t1-baseline-pod.yaml`) are 74 GB
+together, and the largest is 19 GB, so about 40 GB of container disk should
+do instead of 100 GB *(estimated, not measured)*. The cost is a pause to
+download each model before its first job. A model is pulled again on
+every new pod, and when a later definition in the queue uses it after
+another model.
+
+The models can't be kept on a RunPod network volume between pods. With
+`OLLAMA_MODELS` on the volume, Ollama downloads a model's files but fails
+with `couldn't write manifest`, because the volume refuses to change a
+file's permissions or times.
 
 ## Getting a definition to the pod
 
@@ -340,7 +352,9 @@ These steps stand in for three pieces that aren't built: a published image
      request needs its own memory cache, so a 24 GB card is expected to run
      one at a time, and more than one at once needs a 48 GB-class card
      *(estimated, not measured)*;
-   - optionally, a network volume for model weights;
+   - a container disk with room for the largest model, the image and the
+     results (see "What the pod-runner image contains"), since model weights
+     can't go on a network volume;
    - these environment variables:
      - `TBD_DEFINITIONS`, `TBD_MAX_LIFETIME`
      - `TBD_SYNC` or `TBD_SYNC_COMMAND`

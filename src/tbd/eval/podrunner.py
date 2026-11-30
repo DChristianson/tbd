@@ -11,7 +11,10 @@ in the same container, so there is no laptop and no network hop involved.
 1. Every definition is loaded and checked before anything starts. Each model
    must use the ollama provider, since the pod serves its models itself.
 2. With --serve-ollama it starts `ollama serve` and waits until it answers.
-   It then pulls every model the definitions name.
+   It pulls each model just before the first job that uses it. Once no job
+   left needs a model, it removes it before pulling the next (PodModels).
+   Jobs run grouped by model, so the disk holds about one model at a time:
+   the T1 baseline's largest is 19 GB, and all six together are 74 GB.
 3. It records the machine for case0: TBD_GPU (nvidia-smi's GPU name; unset
    if there is no GPU) and TBD_HOST_ID (RUNPOD_POD_ID, else the hostname).
    case0 copies both into each job's config.json as `compute`. With
@@ -46,6 +49,7 @@ done (failed, incomplete, or a sync that failed), 124 the lifetime ran out,
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import re
 import shlex
@@ -270,12 +274,64 @@ class OllamaServer:
                 self.proc.kill()
 
 
-def pull_models(models: list[str], stopped=lambda: False) -> None:
-    for model in models:
-        if stopped():
-            return
+def run_ollama(args: list[str]) -> int:
+    """`ollama ARGS`; its exit status."""
+    return subprocess.run(["ollama", *args], stdin=subprocess.DEVNULL).returncode
+
+
+class PodModels:
+    """Pulls each model just before its first job and removes it when another
+    model is needed, so the disk holds the models in use and not the rest.
+
+    Models can't live on a RunPod network volume: Ollama can't write a model's
+    manifest there, because the volume refuses chmod and utime. So they go on
+    the container disk, whose size is fixed when the pod is created.
+
+    tbd.eval.experiment.run calls acquire() before each job and release() once
+    no job of that model is left in the definition; the runner releases every
+    model after each definition. A released model stays on disk until the
+    next acquire() of another model removes it, so a model that the next
+    definition starts with isn't pulled twice. Everything runs on the
+    experiment runner's own thread, one call at a time."""
+
+    def __init__(self, ollama=run_ollama):
+        self.ollama = ollama
+        self.pulled: set[str] = set()   # pulled by this runner and not removed
+        self.idle: list[str] = []       # pulled, and no job is left that needs them
+
+    def acquire(self, model: str) -> str | None:
+        """Make the model ready: None, or why it can't be."""
+        if model in self.idle:
+            self.idle.remove(model)
+        for old in list(self.idle):
+            self._remove(old)
+        if model in self.pulled:
+            return None
         log(f"pulling {model}")
-        subprocess.run(["ollama", "pull", model], check=True, stdin=subprocess.DEVNULL)
+        code = self.ollama(["pull", model])
+        if code:
+            return f"ollama pull {model} failed (exit {code})"
+        self.pulled.add(model)
+        return None
+
+    def release(self, model: str) -> None:
+        if model in self.pulled and model not in self.idle:
+            self.idle.append(model)
+
+    def release_all(self) -> None:
+        for model in sorted(self.pulled):
+            self.release(model)
+
+    def _remove(self, model: str) -> None:
+        self.idle.remove(model)
+        self.pulled.discard(model)
+        log(f"removing {model}")
+        # Unload it first: a model still loaded may hold its files open, and
+        # their space would then not be freed (unchecked). Not loaded is fine.
+        self.ollama(["stop", model])
+        code = self.ollama(["rm", model])
+        if code:
+            log(f"ollama rm {model} failed (exit {code}); it stays on disk")
 
 
 # ---------------------------------------------------------------- the queue
@@ -301,15 +357,20 @@ def plan(paths: list[Path]) -> list[Item]:
     return items
 
 
-def run_definition(path: Path, out: Path, after_job) -> int:
-    """tbd.eval.experiment on one definition, with after_job() after every job."""
+def run_definition(path: Path, out: Path, after_job, models: PodModels | None = None) -> int:
+    """tbd.eval.experiment on one definition, with after_job() after every job.
+    With models, each model is pulled before its first job (PodModels)."""
     def job(argv, stop, label=None):
         try:
             return experiment.subprocess_job(argv, stop, label=label)
         finally:
             after_job()
-    return experiment.main([str(path), "--out", str(out)], run_job=job,
-                           preflight=experiment.ollama_check)
+    try:
+        return experiment.main([str(path), "--out", str(out)], run_job=job,
+                               preflight=experiment.ollama_check, models=models)
+    finally:
+        if models:
+            models.release_all()
 
 
 class Lifetime:
@@ -411,13 +472,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--on-exit", default=env("TBD_ON_EXIT"), metavar="COMMAND",
                    help="shell command run last, always (e.g. one that stops the pod)")
     p.add_argument("--serve-ollama", action="store_true",
-                   help="start `ollama serve` here and pull the definitions' models")
+                   help="start `ollama serve` here, and pull each model before its jobs")
     p.add_argument("--dry-run", action="store_true",
                    help="check the definitions and show the plan; start, pull and run nothing")
     return p
 
 
-def main(argv: list[str] | None = None, *, run_def=run_definition, pull=pull_models,
+def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ollama,
          server_factory=OllamaServer, gpu=gpu_name, cpu_threads=cpu_quota, interrupt=None,
          run_shell=subprocess.run,
          hard_exit=os._exit) -> int:
@@ -465,10 +526,11 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, pull=pull_mod
                         interrupt or (lambda: os.kill(os.getpid(), signal.SIGTERM)), give_up)
     lifetime.start()
     results: list[tuple] = []
+    if server:
+        run_def = functools.partial(run_def, models=PodModels(ollama))
     try:
         if server:
             server.start()
-            pull(models, stopped=lambda: stop["signum"] is not None)
         os.environ["TBD_HOST_ID"] = os.environ.get("TBD_HOST_ID") or host_id()
         if not os.environ.get("TBD_GPU"):
             name = gpu()
