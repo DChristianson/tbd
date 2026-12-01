@@ -9,7 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from tbd.eval import models
-from tbd.eval.models import RequestTimeout, ollama_chat
+from tbd.eval.models import RequestTimeout, ServerError, ollama_chat
 
 
 @pytest.fixture
@@ -55,6 +55,7 @@ def test_silence_longer_than_the_idle_timeout_is_a_timeout(silent_ollama):
         chat(timeout_s=30, idle_timeout_s=1)
     assert time.time() - start < 2.5
     assert e.value.partial["chunks"] == 0
+    assert e.value.category == "timeout"
 
 
 def test_a_wall_clock_jump_is_not_a_timeout(silent_ollama, monkeypatch):
@@ -77,6 +78,56 @@ def test_idle_timeout_is_capped_at_the_request_timeout(silent_ollama):
     with pytest.raises(RequestTimeout):
         chat(timeout_s=1, idle_timeout_s=60)
     assert time.time() - start < 2.5
+
+
+@pytest.fixture
+def failing_ollama(monkeypatch):
+    """An /api/chat server that replies with `status` and the `lines` given."""
+    state = {"status": 200, "lines": []}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            self.send_response(state["status"])
+            self.end_headers()
+            self.wfile.write(b"".join(json.dumps(x).encode() + b"\n" for x in state["lines"]))
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setattr(models, "OLLAMA", f"http://127.0.0.1:{server.server_port}")
+    yield state
+    server.shutdown()
+
+
+def test_a_500_before_the_first_token_is_a_server_error_not_a_timeout(failing_ollama, tmp_path):
+    # What Ollama answers when the runner it started to load the model dies.
+    failing_ollama["status"] = 500
+    failing_ollama["lines"] = [{"error": "llama runner process has terminated: signal: killed"}]
+    with pytest.raises(ServerError) as e:
+        chat(save_to=tmp_path)
+    assert e.value.category == "server_error"
+    assert str(e.value) == ("HTTP 500 from Ollama: llama runner process has terminated: "
+                            "signal: killed after 0 chunks")
+    assert e.value.partial["chunks"] == 0
+
+
+def test_an_error_line_mid_stream_is_a_server_error_that_keeps_the_partial_reply(
+        failing_ollama, tmp_path):
+    failing_ollama["lines"] = [{"message": {"content": "par"}, "done": False},
+                               {"error": "an error was encountered while running the model"}]
+    with pytest.raises(ServerError, match="running the model after 1 chunks") as e:
+        chat(save_to=tmp_path)
+    assert e.value.partial["message"]["content"] == "par"
+    assert (tmp_path / "response.md").read_text() == "par"
+
+
+def test_a_stream_that_ends_without_its_final_chunk_is_a_server_error(failing_ollama):
+    failing_ollama["lines"] = [{"message": {"content": "par"}, "done": False}]
+    with pytest.raises(ServerError, match="without a final chunk after 1 chunks"):
+        chat()
 
 
 def test_num_thread_goes_in_the_options_only_when_set(monkeypatch, tmp_path):

@@ -17,7 +17,7 @@ from pathlib import Path
 from tbd.paths import HEADERS, RACER_CHECK
 from tbd.tools.assembler import assemble
 
-CATEGORIES = ("pass", "timeout", "truncated", "refusal", "no_code", "assemble_error",
+CATEGORIES = ("pass", "timeout", "server_error", "truncated", "refusal", "no_code", "assemble_error",
               "unsupported_opcode", "crash", "timing", "output_mismatch")
 TIMING_PROPS = {"frame_length", "vsync", "vsync_span"}
 HEADER_FILES = ("vcs.h", "macro.h")

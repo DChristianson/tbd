@@ -62,7 +62,7 @@ experiments/{experiment_id}/          # --experiment, default case0-{UTC stamp}
                                           #   accepted-color re-runs (check-0x44...)
             frames.jsonl.gz               # racer-check --frames, if check.py asks
             attempt.json                  # this attempt's record
-            error.txt                     # if the request failed (timeout)
+            error.txt                     # if the request failed (timeout, server_error)
             regrade-{stamp}/              # added later by tbd.eval.regrade
 ```
 
@@ -82,10 +82,11 @@ machine that served the model. case0 can't see that machine, so it copies
 and elsewhere they are null.
 
 **metrics.json**, rewritten after every sample: `status` (`running`,
-`completed`, `interrupted` on Ctrl-C, `failed` with `error` on a crash),
+`completed`, `interrupted` on Ctrl-C, `failed` with `error` on a crash or
+when every attempt was a server error),
 `samples_planned`, `samples_done`, `passed`, `pass_rate`,
 `pass_at_1_first_attempt`, `first_attempt_categories`, `near_misses`,
-`attempts_total`, `wall_s`. The three first-attempt fields describe each
+`attempts_total`, `server_errors`, `wall_s`. The three first-attempt fields describe each
 sample's attempt 1 only. A sample that fails attempt 1 and passes on a retry
 is counted under attempt 1's category in `first_attempt_categories`, does not
 count toward `pass_at_1_first_attempt`, and counts in `near_misses` if attempt

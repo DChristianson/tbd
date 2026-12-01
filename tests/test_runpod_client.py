@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import pytest
 
 from tbd.eval import runpod_client
-from tbd.eval.models import RequestTimeout
+from tbd.eval.models import RequestTimeout, ServerError
 from tbd.eval.runpod_client import RunPodError, runpod_chat
 
 
@@ -123,15 +123,38 @@ def test_a_reply_missing_from_the_stream_is_read_from_the_job_status(fake_runpod
 def test_a_completed_job_with_no_reply_anywhere_is_an_error_and_keeps_the_status(fake_runpod,
                                                                                     tmp_path):
     fake_runpod["polls"] = [{"status": "COMPLETED", "stream": []}]
-    with pytest.raises(RunPodError, match="without a final chunk"):
+    with pytest.raises(ServerError, match="without a final chunk"):
         chat(tmp_path)
     assert (tmp_path / "runpod_status.json").exists()
 
 
-def test_a_failed_job_is_an_error(fake_runpod):
+def test_a_failed_job_is_a_server_error(fake_runpod):
     fake_runpod["polls"] = [{"status": "FAILED", "stream": []}]
-    with pytest.raises(RunPodError, match="FAILED: boom"):
+    with pytest.raises(ServerError, match="FAILED: boom after 0 chunks"):
         chat()
+
+
+def test_a_job_past_runpods_execution_limit_is_a_timeout(fake_runpod):
+    fake_runpod["polls"] = [{"status": "TIMED_OUT", "stream": []}]
+    with pytest.raises(RequestTimeout, match="TIMED_OUT"):
+        chat()
+
+
+def test_an_ollama_error_on_the_worker_is_a_server_error(fake_runpod, tmp_path):
+    fake_runpod["polls"] = [{"status": "IN_PROGRESS", "stream": [
+        {"output": json.dumps({"error": "model failed to load"})}]}]
+    with pytest.raises(ServerError, match="model failed to load after 0 chunks") as e:
+        chat(tmp_path)
+    assert e.value.partial["chunks"] == 0
+
+
+def test_a_server_error_mid_reply_keeps_the_partial_reply(fake_runpod, tmp_path):
+    fake_runpod["polls"] = [{"status": "IN_PROGRESS", "stream": [{"output": line("par")}]},
+                            {"status": "FAILED", "stream": []}]
+    with pytest.raises(ServerError, match="after 1 chunks") as e:
+        chat(tmp_path)
+    assert e.value.partial["message"]["content"] == "par"
+    assert (tmp_path / "response.md").read_text() == "par"
 
 
 def test_key_from_the_env_file(monkeypatch, tmp_path):

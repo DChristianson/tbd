@@ -178,6 +178,17 @@ def test_incomplete_job_reported_and_flagged(tmp_path):
     assert report.grid_value(by_model["m2"]) == "-" + report.FLAG
 
 
+def test_server_errors_flag_a_completed_job(tmp_path):
+    """A completed job whose server failed some attempts: its pass rate is
+    understated, so the cell says so."""
+    write_job(tmp_path / "e1", "j", _config(), ONE_SHOT[:2] + [_attempt(2, 1, "server_error",
+                                                                          out=0)])
+    [cell] = report.build_cells([report.load_job(j) for j in report.find_jobs([tmp_path / "e1"])])
+    assert cell["flags"] == ["e1/j: 1 of 3 attempt(s) were server errors"]
+    assert cell["first_categories"]["server_error"] == 1
+    assert report.grid_value(cell).endswith(report.FLAG)
+
+
 def test_flag_legend_only_when_something_is_flagged(tmp_path):
     legend = "flagged: incomplete job"
     write_job(tmp_path / "ok", "j", _config(), ONE_SHOT)

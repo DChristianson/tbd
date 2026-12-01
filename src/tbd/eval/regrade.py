@@ -47,10 +47,11 @@ def job_spec(attempt_dir: Path) -> tasks.TaskSpec:
 def regrade(attempt_dir: Path) -> dict:
     attempt_dir = attempt_dir.resolve()
     original = json.loads((attempt_dir / "attempt.json").read_text())
-    if original["grade"]["category"] in ("timeout",):
-        # A cut-off reply is graded as a timeout; re-grading its partial text
-        # would be grading something the model never finished.
-        new = Grade(False, "timeout", detail="not re-graded: request timed out")
+    if original["grade"]["category"] in ("timeout", "server_error"):
+        # A reply cut off by a timeout or a server error keeps its category;
+        # re-grading its partial text would grade something the model never finished.
+        category = original["grade"]["category"]
+        new = Grade(False, category, detail=f"not re-graded: the request failed ({category})")
         out_dir, asm_rec, code = None, None, None
     else:
         text = (attempt_dir / "response.md").read_text()

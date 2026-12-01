@@ -23,7 +23,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from tbd.eval.models import IDLE_TIMEOUT_S, MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_S, RequestTimeout
+from tbd.eval.models import (IDLE_TIMEOUT_S, MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_S,
+                             RequestFailed, RequestTimeout, ServerError)
 from tbd.paths import ROOT
 
 KEY_ENV = "TBD_RUNPOD_API_KEY"
@@ -36,7 +37,9 @@ HTTP_RETRIES = 5        # transient errors (429, 5xx, network) on one call
 
 
 class RunPodError(Exception):
-    """The endpoint can't be used, or a job failed on RunPod."""
+    """The endpoint can't be used (no key, a refused key, the wrong model).
+    A job that fails on RunPod is a models.ServerError instead: it ends one
+    attempt, not the whole run."""
 
 
 def setting(name: str) -> str | None:
@@ -90,7 +93,9 @@ def runpod_chat(endpoint: str, model: str, messages: list[dict], *, temperature:
     """Streamed chat request through a RunPod job. `timeout_s` is a total deadline;
     `idle_timeout_s` bounds the time without a new chunk, which includes waiting in
     RunPod's queue and a cold worker loading the model. A job that runs out of
-    time is cancelled on RunPod."""
+    time is cancelled on RunPod. A job that fails or is cancelled elsewhere, an
+    error from Ollama on the worker, or RunPod's API failing while polling raises
+    ServerError."""
     num_ctx = num_ctx or max(16384, max_tokens + 4096)
     inp = {"messages": messages, "stream": True,
            "options": {"temperature": temperature, "seed": seed, "num_ctx": num_ctx,
@@ -121,13 +126,13 @@ def runpod_chat(endpoint: str, model: str, messages: list[dict], *, temperature:
             if thinking:
                 (save_to / "thinking.md").write_text("".join(thinking))
 
-    def give_up(why: str):
+    def give_up(why: str, error=RequestTimeout):
         try:
             _call("POST", f"{API}/{endpoint}/cancel/{job_id}")
         except RunPodError:
-            pass  # the timeout is what gets recorded
+            pass  # the timeout or server error is what gets recorded
         flush()
-        raise RequestTimeout(why, partial())
+        raise error(why, partial())
 
     def job_status() -> dict:
         """The job's status, saved beside the attempt: RunPod keeps it only briefly."""
@@ -153,7 +158,8 @@ def runpod_chat(endpoint: str, model: str, messages: list[dict], *, temperature:
                     stream_log.flush()
                 chunk = json.loads(line)
                 if chunk.get("error"):
-                    raise RunPodError(f"Ollama on RunPod: {chunk['error']}")
+                    raise ServerError(f"Ollama on RunPod: {chunk['error']} after {chunks} chunks",
+                                      partial())
                 served = chunk.get("model")
                 if served and served.split(":latest")[0] != model.split(":latest")[0]:
                     _call("POST", f"{API}/{endpoint}/cancel/{job_id}")
@@ -180,14 +186,17 @@ def runpod_chat(endpoint: str, model: str, messages: list[dict], *, temperature:
             try:
                 r = _call("GET", f"{API}/{endpoint}/stream/{job_id}")
             except RunPodError as e:
-                give_up(f"polling RunPod failed: {e}")
+                give_up(f"polling RunPod failed: {e} after {chunks} chunks", ServerError)
             status = r.get("status")
             take(r.get("stream", []))
             flush()
             if final is None and status in ("FAILED", "CANCELLED", "TIMED_OUT"):
                 detail = job_status()
-                raise RunPodError(f"RunPod job {job_id} {status}: "
-                                  f"{str(detail.get('error') or detail)[:500]}")
+                # TIMED_OUT: the endpoint's own execution limit, so a slow reply.
+                error = RequestTimeout if status == "TIMED_OUT" else ServerError
+                raise error(f"RunPod job {job_id} {status}: "
+                            f"{str(detail.get('error') or detail)[:500]} "
+                            f"after {chunks} chunks", partial())
             if final is None and status == "COMPLETED":
                 # /stream can say COMPLETED before it has handed out every
                 # chunk. The job's output holds them all, until RunPod
@@ -198,10 +207,14 @@ def runpod_chat(endpoint: str, model: str, messages: list[dict], *, temperature:
                      skip=chunks)
                 flush()
                 if final is None:
-                    raise RunPodError(f"RunPod job {job_id} completed without a final chunk "
-                                      f"(status: {str(detail)[:300]})")
+                    raise ServerError(f"RunPod job {job_id} completed without a final chunk "
+                                      f"(status: {str(detail)[:300]}) after {chunks} chunks",
+                                      partial())
             if final is None:
                 time.sleep(POLL_S)
+    except RequestFailed:
+        flush()
+        raise
     except KeyboardInterrupt:
         try:
             _call("POST", f"{API}/{endpoint}/cancel/{job_id}")
