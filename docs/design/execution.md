@@ -193,6 +193,9 @@ temperature: 0.7                   #   unset ones take case0's defaults
   jobs run only if an attempt in some gate job assembled; otherwise they are
   reported as `gated`. A model that can't produce a stable frame gains
   nothing from the harder variants, so running them would only spend time.
+  With `gate_on: pass`, they run only if an attempt in some gate job passed.
+  That suits a baseline: if a model can't pass the canonical wording, its
+  results on the other wordings add nothing.
 - **Random seeds**: `random_seeds: N` makes every check run N random power-on
   states instead of the count in its check file, and config.json records it.
   Grading time grows with the count: 100 seeds take about 8 s per check file.
