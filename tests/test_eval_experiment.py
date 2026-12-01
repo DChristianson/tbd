@@ -314,6 +314,98 @@ def test_ollama_problem_stops_before_making_a_job_folder(tmp_path, capsys):
     assert len(fake.calls) == 1
 
 
+# ---------------------------------------------------------------- models fetched per job
+
+class Models:
+    """Stands in for the pod runner's PodModels: records acquire and release."""
+
+    def __init__(self, events, problems=None, on_acquire=None):
+        self.events, self.problems, self.on_acquire = events, problems or {}, on_acquire
+
+    def acquire(self, model):
+        self.events.append(("acquire", model))
+        if self.on_acquire:
+            self.on_acquire(model)
+        return self.problems.get(model)
+
+    def release(self, model):
+        self.events.append(("release", model))
+
+
+def model_of(job_id):
+    return "llama3.1" if job_id.startswith("llama3.1") else "qwen2.5-coder:14b"
+
+
+def check_order(events):
+    """Every job's model was acquired before it and not released until after it."""
+    for i, (kind, x) in enumerate(events):
+        if kind == "job":
+            assert ("acquire", model_of(x)) in events[:i]
+            assert ("release", model_of(x)) not in events[:i]
+
+
+def test_models_are_acquired_before_their_jobs_and_released_after_the_last(tmp_path):
+    path, out, exp_dir = setup(tmp_path)
+    events, checked = [], []
+    fake = FakeCase0(exp_dir, on_call=lambda job_id: events.append(("job", job_id)))
+    assert experiment.main([str(path), "--out", str(out)], run_job=fake,
+                           preflight=lambda m: checked.append(m),
+                           models=Models(events)) == 0
+    assert checked[0] == []   # before the first job: Ollama answers, models not yet there
+    check_order(events)
+    releases = [e for e in events if e[0] == "release"]
+    assert releases == [("release", "llama3.1"), ("release", "qwen2.5-coder:14b")]
+    assert events.index(("release", "llama3.1")) < events.index(("acquire", "qwen2.5-coder:14b"))
+
+
+def test_a_model_whose_jobs_are_all_done_is_not_acquired(tmp_path):
+    path, out, exp_dir = setup(tmp_path)
+    for job in expand(defn()):
+        if job.model == "llama3.1":
+            write_job(exp_dir, job.job_id, "completed")
+    events = []
+    assert experiment.main([str(path), "--out", str(out)], run_job=FakeCase0(exp_dir),
+                           preflight=no_preflight, models=Models(events)) == 0
+    assert "llama3.1" not in {m for _, m in events}
+
+
+def test_in_parallel_a_model_is_released_only_after_its_last_job(tmp_path):
+    path, out, exp_dir = setup(tmp_path, parallel=2, modes=["one-shot"], gate=["t1/canonical"])
+    events = []
+
+    def job(job_id):
+        events.append(("job", job_id))
+        time.sleep(0.05 if "canonical" in job_id else 0)
+
+    assert experiment.main([str(path), "--out", str(out)], run_job=FakeCase0(exp_dir, on_call=job),
+                           preflight=no_preflight, models=Models(events)) == 0
+    check_order(events)
+    assert len([e for e in events if e[0] == "job"]) == 4
+    assert len([e for e in events if e[0] == "release"]) == 2
+
+
+def test_a_model_that_cant_be_acquired_stops_the_definition(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path)
+    events = []
+    fake = FakeCase0(exp_dir)
+    problem = "ollama pull qwen2.5-coder:14b failed (exit 1)"
+    assert experiment.main([str(path), "--out", str(out)], run_job=fake, preflight=no_preflight,
+                           models=Models(events, {"qwen2.5-coder:14b": problem})) == 1
+    assert [model_of(j) for j in fake.calls] == ["llama3.1"] * 4
+    assert f"not run: qwen2.5-coder_14b-t1-canonical-none-one-shot ({problem})" \
+        in capsys.readouterr().out
+
+
+def test_a_signal_during_acquire_starts_no_job(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path)
+    fake = FakeCase0(exp_dir)
+    models = Models([], on_acquire=lambda m: os.kill(os.getpid(), signal.SIGTERM))
+    assert experiment.main([str(path), "--out", str(out)], run_job=fake, preflight=no_preflight,
+                           models=models) == 130
+    assert fake.calls == [] and not (exp_dir / "jobs").exists()
+    assert "not run: llama3.1-t1-canonical-none-one-shot" in capsys.readouterr().out
+
+
 # ---------------------------------------------------------------- random seeds
 
 def test_random_seeds_reaches_case0_and_its_expected_config():

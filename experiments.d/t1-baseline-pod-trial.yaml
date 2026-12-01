@@ -4,8 +4,11 @@
 # each one loads on the card.
 #
 # It writes into the same experiment, experiments/t1-baseline-pod, with the
-# same per-model settings, so the full run's resume skips these six jobs. Keep
-# the models and settings identical to t1-baseline-pod.yaml;
+# same per-model settings, so the full run's resume skips these six jobs when
+# it runs in the same experiments/ folder. On a pod, that means listing both
+# definitions in one launch: a later launch starts with an empty folder and
+# syncs to a new run folder (docs/running.md, "Where results go"). Keep the
+# models and settings identical to t1-baseline-pod.yaml;
 # tests/test_eval_experiment.py checks that they match.
 #
 #   python -m tbd.eval.podrunner experiments.d/t1-baseline-pod-trial.yaml --no-sync --dry-run

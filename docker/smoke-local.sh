@@ -24,6 +24,8 @@
 # always runs every cell again and never overwrites an earlier run:
 # <cell>/ (results), <cell>.log, and toolchain-<image>.log. Read a result with:
 #   python -m tbd.eval.report experiments/_smoke/<time>/<cell>/<experiment>
+# The container cell's results are one level further down, in the pod
+# runner's folder for that launch: container/<experiment>/<run code>.
 #
 # The script exits 1 if a toolchain check or a cell's container fails. A cell
 # whose container succeeds can still have a failed attempt (for example a

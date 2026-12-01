@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -60,7 +61,8 @@ def run(tmp_path, argv, **kw):
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
     for var in ("TBD_GPU", "TBD_HOST_ID", "RUNPOD_POD_ID", "TBD_SYNC", "TBD_SYNC_COMMAND",
-                "TBD_DEFINITIONS", "TBD_ON_EXIT", "TBD_MAX_LIFETIME", "TBD_NUM_THREAD"):
+                "TBD_DEFINITIONS", "TBD_ON_EXIT", "TBD_MAX_LIFETIME", "TBD_NUM_THREAD",
+                "TBD_RUN_CODE"):
         monkeypatch.delenv(var, raising=False)
 
 
@@ -70,10 +72,11 @@ def test_runs_definitions_in_the_order_given_and_syncs_each(tmp_path):
     a, b, c = (write_defn(tmp_path, n) for n in ("zeta", "alpha", "mid"))
     stub = StubRun()
     dest = tmp_path / "durable"
-    assert run(tmp_path, [str(a), str(b), str(c), "--sync", str(dest)], run_def=stub) == 0
+    assert run(tmp_path, [str(a), str(b), str(c), "--sync", str(dest), "--run-code", "r1"],
+               run_def=stub) == 0
     assert stub.order == ["zeta", "alpha", "mid"]
     for name in ("zeta", "alpha", "mid"):
-        assert (dest / name / "jobs" / "job1" / "metrics.json").exists()
+        assert (dest / name / "r1" / "jobs" / "job1" / "metrics.json").exists()
 
 
 def test_definitions_can_come_from_the_environment(tmp_path, monkeypatch):
@@ -121,9 +124,11 @@ def test_interrupted_definition_stops_the_queue(tmp_path):
     assert stub.order == ["a"]
 
 
-def test_serve_ollama_starts_it_pulls_each_model_once_and_stops_it(tmp_path):
+def test_serve_ollama_pulls_each_model_before_its_jobs_and_removes_it_after(tmp_path, monkeypatch):
+    """Through the real experiment runner: one model on disk at a time, and a
+    model the next definition starts with isn't pulled again."""
     a = write_defn(tmp_path, "a", models=[{"model": "llama3.1"}, {"model": "qwen3"}])
-    b = write_defn(tmp_path, "b", models=[{"model": "qwen3"}])
+    b = write_defn(tmp_path, "b", models=[{"model": "qwen3"}, {"model": "llama3.1"}])
     events = []
 
     class Server:
@@ -133,35 +138,86 @@ def test_serve_ollama_starts_it_pulls_each_model_once_and_stops_it(tmp_path):
         def stop(self):
             events.append("stop")
 
-    def pull(models, stopped):
-        events.append(("pull", models))
-
-    def run_def(path, out, after_job):
-        events.append(("run", path.stem))
+    def fake_job(argv, stop, label=None):
+        ns = case0.build_parser().parse_args(argv)
+        job_id = experiment.job_id(ns.model, ns.task, ns.variant, ns.facts, ns.mode)
+        events.append(("job", ns.experiment, ns.model))
+        d = ns.out / ns.experiment / "jobs" / job_id
+        d.mkdir(parents=True)
+        (d / "metrics.json").write_text(json.dumps({"status": "completed"}))
         return 0
 
-    assert run(tmp_path, [str(a), str(b), "--no-sync", "--serve-ollama"], run_def=run_def,
-               pull=pull, server_factory=Server) == 0
-    assert events == ["start", ("pull", ["llama3.1", "qwen3"]), ("run", "a"), ("run", "b"),
-                      "stop"]
+    def ollama(args):
+        events.append(tuple(args))
+        return 0
+
+    monkeypatch.setattr(experiment, "subprocess_job", fake_job)
+    monkeypatch.setattr(experiment, "ollama_check", lambda models: None)
+    assert run(tmp_path, [str(a), str(b), "--no-sync", "--serve-ollama"],
+               server_factory=Server, ollama=ollama) == 0
+    assert events == [
+        "start",
+        ("pull", "llama3.1"), ("job", "a", "llama3.1"), ("job", "a", "llama3.1"),
+        ("stop", "llama3.1"), ("rm", "llama3.1"),
+        ("pull", "qwen3"), ("job", "a", "qwen3"), ("job", "a", "qwen3"),
+        ("job", "b", "qwen3"), ("job", "b", "qwen3"),
+        ("stop", "qwen3"), ("rm", "qwen3"),
+        ("pull", "llama3.1"), ("job", "b", "llama3.1"), ("job", "b", "llama3.1"),
+        "stop"]
+
+
+def test_pod_models_reports_a_failed_pull_and_keeps_going_after_a_failed_rm():
+    calls = []
+
+    def ollama(args):
+        calls.append(tuple(args))
+        return {("pull", "bad"): 1, ("rm", "a"): 1}.get(tuple(args), 0)
+
+    models = podrunner.PodModels(ollama)
+    assert models.acquire("a") is None
+    assert models.acquire("a") is None       # already pulled
+    models.release("a")
+    assert models.acquire("bad") == "ollama pull bad failed (exit 1)"
+    assert calls == [("pull", "a"), ("stop", "a"), ("rm", "a"), ("pull", "bad")]
+    models.release_all()                    # nothing pulled is left
+    assert models.acquire("a") is None and calls[-1] == ("pull", "a")
+
+
+def test_a_failed_pull_stops_that_definition_and_the_next_runs(tmp_path, monkeypatch):
+    a = write_defn(tmp_path, "a", models=[{"model": "llama3.1"}, {"model": "qwen3"}])
+    b = write_defn(tmp_path, "b", models=[{"model": "llama3.1"}])
+    ran = []
+
+    def fake_job(argv, stop, label=None):
+        ns = case0.build_parser().parse_args(argv)
+        ran.append((ns.experiment, ns.model))
+        d = ns.out / ns.experiment / "jobs" / experiment.job_id(
+            ns.model, ns.task, ns.variant, ns.facts, ns.mode)
+        d.mkdir(parents=True)
+        (d / "metrics.json").write_text(json.dumps({"status": "completed"}))
+        return 0
+
+    monkeypatch.setattr(experiment, "subprocess_job", fake_job)
+    monkeypatch.setattr(experiment, "ollama_check", lambda models: None)
+    code = run(tmp_path, [str(a), str(b), "--no-sync", "--serve-ollama"], server_factory=StubServer,
+               ollama=lambda args: 1 if args == ["pull", "qwen3"] else 0)
+    assert code == 1
+    assert ran == [("a", "llama3.1")] * 2 + [("b", "llama3.1")] * 2
 
 
 def test_a_setup_failure_still_runs_on_exit(tmp_path):
     path = write_defn(tmp_path, "a")
     calls = []
 
-    def pull(models, stopped):
-        raise subprocess.CalledProcessError(1, ["ollama", "pull"])
-
     class Server:
         def start(self):
-            pass
+            raise RuntimeError("ollama serve exited (1)")
 
         def stop(self):
             pass
 
     code = run(tmp_path, [str(path), "--no-sync", "--serve-ollama", "--on-exit", "stop-the-pod"],
-               run_def=StubRun(), pull=pull, server_factory=Server,
+               run_def=StubRun(), server_factory=Server,
                run_shell=lambda argv, **kw: calls.append(argv))
     assert code == 1
     assert calls == [["sh", "-c", "stop-the-pod"]]
@@ -191,7 +247,7 @@ def test_syncs_after_every_job_through_the_real_experiment_runner(tmp_path, monk
         ns = case0.build_parser().parse_args(argv)
         job_id = experiment.job_id(ns.model, ns.task, ns.variant, ns.facts, ns.mode)
         # What is at the destination when this job starts: every earlier job.
-        seen_at_dest.append(sorted(p.name for p in (dest / "exp" / "jobs").glob("*")))
+        seen_at_dest.append(sorted(p.name for p in (dest / "exp" / "r1" / "jobs").glob("*")))
         d = out / "exp" / "jobs" / job_id
         d.mkdir(parents=True)
         (d / "metrics.json").write_text(json.dumps({"status": "completed"}))
@@ -199,10 +255,10 @@ def test_syncs_after_every_job_through_the_real_experiment_runner(tmp_path, monk
 
     monkeypatch.setattr(experiment, "subprocess_job", fake_job)
     monkeypatch.setattr(experiment, "ollama_check", lambda models: None)
-    assert run(tmp_path, [str(path), "--sync", str(dest)]) in (0, 1)
+    assert run(tmp_path, [str(path), "--sync", str(dest), "--run-code", "r1"]) in (0, 1)
     assert seen_at_dest == [[], ["llama3.1-t1-canonical-none-one-shot"]]
-    assert (dest / "exp" / "jobs" / "llama3.1-t1-blue-none-one-shot" / "metrics.json").exists()
-    assert (dest / "exp" / "experiment.yaml").exists()
+    assert (dest / "exp" / "r1" / "jobs" / "llama3.1-t1-blue-none-one-shot" / "metrics.json").exists()
+    assert (dest / "exp" / "r1" / "experiment.yaml").exists()
 
 
 def test_a_failed_sync_is_retried_and_reported(tmp_path):
@@ -219,7 +275,7 @@ def test_a_failed_sync_is_retried_and_reported(tmp_path):
     assert sync(tmp_path / "out" / "a") is False
     assert sync.failed == {"a": "OSError: bucket unreachable"}
     # main: a final sync that fails makes the exit status 1
-    code = run(tmp_path, [str(path), "--sync-command", "false {src}"], run_def=StubRun())
+    code = run(tmp_path, [str(path), "--sync-command", "false {src} {run}"], run_def=StubRun())
     assert code == 1
 
 
@@ -231,14 +287,15 @@ def test_lifetime_interrupts_the_running_definition_and_skips_the_rest(tmp_path)
     stub = StubRun(jobs=1, block=interrupted)
     exits = []
     t0 = time.monotonic()
-    code = run(tmp_path, [str(a), str(b), "--sync", str(tmp_path / "d"), "--max-lifetime", "0.3",
+    code = run(tmp_path, [str(a), str(b), "--sync", str(tmp_path / "d"), "--run-code", "r1",
+                          "--max-lifetime", "0.3",
                           "--on-exit", "stop-the-pod"],
                run_def=stub, interrupt=interrupted.set, hard_exit=exits.append,
                run_shell=lambda argv, **kw: exits.append(argv))
     assert code == podrunner.EXIT_LIFETIME
     assert time.monotonic() - t0 < 4
     assert stub.order == ["a"]
-    assert (tmp_path / "d" / "a" / "jobs" / "job0" / "metrics.json").exists()
+    assert (tmp_path / "d" / "a" / "r1" / "jobs" / "job0" / "metrics.json").exists()
     assert exits == [["sh", "-c", "stop-the-pod"]]   # on-exit ran once; no hard exit
 
 
@@ -257,11 +314,11 @@ def test_lifetime_gives_up_on_jobs_that_ignore_the_interrupt(tmp_path):
         exits.append(code)
         gave_up.set()
 
-    code = run(tmp_path, [str(path), "--sync", str(tmp_path / "d"), "--max-lifetime", "0.2",
-                          "--grace", "0.2"],
+    code = run(tmp_path, [str(path), "--sync", str(tmp_path / "d"), "--run-code", "r1",
+                          "--max-lifetime", "0.2", "--grace", "0.2"],
                run_def=stuck, interrupt=lambda: None, hard_exit=hard_exit)
     assert exits == [podrunner.EXIT_LIFETIME]
-    assert (tmp_path / "d" / "a" / "partial.txt").exists()   # synced before giving up
+    assert (tmp_path / "d" / "a" / "r1" / "partial.txt").exists()   # synced before giving up
     assert code == podrunner.EXIT_LIFETIME
 
 
@@ -300,17 +357,17 @@ def test_local_dir_sink_copies_new_and_changed_files_and_deletes_nothing(tmp_pat
     src = tmp_path / "out" / "exp"
     (src / "jobs" / "j").mkdir(parents=True)
     (src / "jobs" / "j" / "a.txt").write_text("one")
-    sink = podrunner.LocalDirSink(tmp_path / "dest")
+    sink = podrunner.LocalDirSink(tmp_path / "dest", "r1")
     sink.sync(src)
-    dst = tmp_path / "dest" / "exp" / "jobs" / "j" / "a.txt"
+    dst = tmp_path / "dest" / "exp" / "r1" / "jobs" / "j" / "a.txt"
     assert dst.read_text() == "one"
 
     (src / "jobs" / "j" / "a.txt").write_text("one, two")
     os.utime(src / "jobs" / "j" / "a.txt", (time.time() + 5, time.time() + 5))
-    (tmp_path / "dest" / "exp" / "kept.txt").write_text("only at the destination")
+    (tmp_path / "dest" / "exp" / "r1" / "kept.txt").write_text("only at the destination")
     sink.sync(src)
     assert dst.read_text() == "one, two"
-    assert (tmp_path / "dest" / "exp" / "kept.txt").exists()
+    assert (tmp_path / "dest" / "exp" / "r1" / "kept.txt").exists()
     assert not list((tmp_path / "dest").rglob("*podrunner-tmp"))
 
 
@@ -324,9 +381,9 @@ def test_local_dir_sink_works_where_chmod_and_utime_are_refused(tmp_path, monkey
     src = tmp_path / "out" / "exp"
     src.mkdir(parents=True)
     (src / "a.txt").write_text("one")
-    sink = podrunner.LocalDirSink(tmp_path / "dest")
+    sink = podrunner.LocalDirSink(tmp_path / "dest", "r1")
     sink.sync(src)
-    dst = tmp_path / "dest" / "exp" / "a.txt"
+    dst = tmp_path / "dest" / "exp" / "r1" / "a.txt"
     assert dst.read_text() == "one"
 
     copies = []
@@ -341,15 +398,71 @@ def test_local_dir_sink_works_where_chmod_and_utime_are_refused(tmp_path, monkey
     assert dst.read_text() == "two"
 
 
-def test_command_sink_fills_in_src_and_name_without_a_shell(tmp_path):
+def test_local_dir_sink_skips_temporary_files(tmp_path):
+    # case0 writes metrics.json.tmp and renames it; a sync in between must not copy it.
+    src = tmp_path / "out" / "exp"
+    (src / "jobs" / "j").mkdir(parents=True)
+    (src / "jobs" / "j" / "metrics.json").write_text("{}")
+    (src / "jobs" / "j" / "metrics.json.tmp").write_text("{half")
+    (src / "jobs" / "j" / ".x.podrunner-tmp").write_text("half")
+    podrunner.LocalDirSink(tmp_path / "dest", "r1").sync(src)
+    dst = tmp_path / "dest" / "exp" / "r1" / "jobs" / "j"
+    assert sorted(p.name for p in dst.iterdir()) == ["metrics.json"]
+
+
+@pytest.mark.parametrize("vanishes_in", ["stat", "copyfile"])
+def test_local_dir_sink_skips_a_file_removed_during_the_sync(tmp_path, monkeypatch, vanishes_in):
+    src = tmp_path / "out" / "exp"
+    src.mkdir(parents=True)
+    (src / "a.txt").write_text("one")
+    (src / "gone.txt").write_text("going")
+    gone = src / "gone.txt"
+    if vanishes_in == "stat":
+        real_stat = Path.stat
+        def stat(self, *a, **k):
+            if self == gone:
+                self.unlink(missing_ok=True)
+            return real_stat(self, *a, **k)
+        monkeypatch.setattr(Path, "stat", stat)
+    else:
+        real_copyfile = shutil.copyfile
+        def copyfile(s, d):
+            if Path(s) == gone:
+                gone.unlink()
+            return real_copyfile(s, d)
+        monkeypatch.setattr(shutil, "copyfile", copyfile)
+    sink = podrunner.LocalDirSink(tmp_path / "dest", "r1")
+    sink.sync(src)
+    dest = tmp_path / "dest" / "exp" / "r1"
+    assert sorted(p.name for p in dest.iterdir()) == ["a.txt"]
+
+    monkeypatch.undo()
+    gone.write_text("back")   # it comes back: the next sync copies it
+    sink.sync(src)
+    assert (dest / "gone.txt").read_text() == "back"
+
+
+def test_local_dir_sink_still_raises_when_the_destination_is_missing(tmp_path, monkeypatch):
+    # Only a source that vanished is skipped; other missing-file errors still fail the sync.
+    src = tmp_path / "out" / "exp"
+    src.mkdir(parents=True)
+    (src / "a.txt").write_text("one")
+    def copyfile(s, d):
+        raise FileNotFoundError(2, "No such file or directory", str(d))
+    monkeypatch.setattr(shutil, "copyfile", copyfile)
+    with pytest.raises(FileNotFoundError):
+        podrunner.LocalDirSink(tmp_path / "dest", "r1").sync(src)
+
+
+def test_command_sink_fills_in_src_name_and_run_without_a_shell(tmp_path):
     src = tmp_path / "out" / "my exp"
     src.mkdir(parents=True)
     (src / "f.txt").write_text("x")
     dest = tmp_path / "dest"
-    dest.mkdir()
-    sink = podrunner.CommandSink(f"cp -R {{src}} '{dest}/{{name}}'")
+    (dest / "my exp").mkdir(parents=True)
+    sink = podrunner.CommandSink(f"cp -R {{src}} '{dest}/{{name}}/{{run}}'", "r1")
     sink.sync(src)
-    assert (dest / "my exp" / "f.txt").read_text() == "x"
+    assert (dest / "my exp" / "r1" / "f.txt").read_text() == "x"
 
 
 @pytest.mark.parametrize("args, message", [
@@ -359,12 +472,64 @@ def test_command_sink_fills_in_src_and_name_without_a_shell(tmp_path):
 ])
 def test_make_sink_rejects(args, message):
     with pytest.raises(ValueError, match=message):
-        podrunner.make_sink(*args)
+        podrunner.make_sink(*args, "r1")
 
 
-def test_command_sink_needs_src():
-    with pytest.raises(ValueError, match="src"):
-        podrunner.CommandSink("aws s3 sync . s3://b")
+@pytest.mark.parametrize("template, missing", [
+    ("aws s3 sync . s3://b/{run}", "src"),
+    ("aws s3 sync {src} s3://b/{name}", "run"),
+])
+def test_command_sink_needs_src_and_run(template, missing):
+    with pytest.raises(ValueError, match=missing):
+        podrunner.CommandSink(template, "r1")
+
+
+# ---------------------------------------------------------------- run codes
+
+def test_run_code_is_utc_minute_then_six_hex_digits():
+    from datetime import timedelta
+    at = datetime(2026, 11, 20, 14, 30, 59, tzinfo=timezone(timedelta(hours=-5)))
+    code = podrunner.new_run_code(at)
+    assert code.startswith("20261120T1930Z-")
+    assert len(code) == len("20261120T1930Z-a3f9c1")
+    int(code.rsplit("-", 1)[1], 16)
+    assert podrunner.new_run_code(at) != code   # random part: two launches in a minute differ
+    assert podrunner.RUN_CODE.fullmatch(podrunner.new_run_code())
+
+
+@pytest.mark.parametrize("bad", ["a/b", "..", ".hidden", "-x", "a b"])
+def test_a_given_run_code_must_be_one_folder_name(tmp_path, bad, capsys):
+    path = write_defn(tmp_path, "a")
+    with pytest.raises(SystemExit):
+        run(tmp_path, [str(path), "--no-sync", f"--run-code={bad}"], run_def=StubRun())
+    assert "run code" in capsys.readouterr().err
+
+
+def test_two_launches_sync_to_separate_run_folders(tmp_path, monkeypatch):
+    """The same definition launched twice, each time on a fresh machine (an empty
+    out folder), to the same target: each launch keeps its own folder, and the
+    first launch's files are left as they were."""
+    path = write_defn(tmp_path, "exp")
+    dest = tmp_path / "durable"
+    for n in (1, 2):
+        monkeypatch.delenv("TBD_RUN_CODE", raising=False)   # each launch is a new process
+        out = tmp_path / f"machine{n}"
+        assert podrunner.main([str(path), "--sync", str(dest), "--out", str(out)],
+                              run_def=StubRun(), gpu=lambda: None) == 0
+    first, second = sorted((dest / "exp").iterdir())
+    assert first.name != second.name
+    for d in (first, second):
+        assert podrunner.RUN_CODE.fullmatch(d.name)
+        assert (d / "jobs" / "job1" / "metrics.json").exists()
+
+
+def test_run_code_from_the_environment_reaches_case0(tmp_path, monkeypatch):
+    monkeypatch.setenv("TBD_RUN_CODE", "trial-1")
+    path = write_defn(tmp_path, "a")
+    seen = []
+    run(tmp_path, [str(path), "--sync", str(tmp_path / "d")],
+        run_def=lambda *a: seen.append(os.environ.get("TBD_RUN_CODE")) or 0)
+    assert seen == ["trial-1"]
 
 
 # ---------------------------------------------------------------- the machine
@@ -408,10 +573,13 @@ def test_case0_writes_compute_into_config(tmp_path, monkeypatch):
     monkeypatch.setattr(case0, "run_cell", lambda *a: 0)
     monkeypatch.setenv("TBD_GPU", "NVIDIA L40S")
     monkeypatch.setenv("TBD_HOST_ID", "pod-1")
+    monkeypatch.setenv("TBD_RUN_CODE", "20261120T1930Z-a3f9c1")
     assert case0.main(["--model", "llama3.1", "--samples", "1", "--experiment", "e",
                        "--out", str(tmp_path)]) == 0
     cfg = json.loads(next(tmp_path.glob("e/jobs/*/config.json")).read_text())
     assert cfg["compute"] == {"gpu": "NVIDIA L40S", "host_id": "pod-1"}
+    assert cfg["run_code"] == "20261120T1930Z-a3f9c1"
+    assert json.loads((tmp_path / "e" / "manifest.json").read_text())["run_code"] == cfg["run_code"]
     assert cfg["num_thread"] is None
 
 
@@ -485,8 +653,8 @@ def test_serving_ollama_sets_num_thread_from_the_quota(tmp_path, monkeypatch):
     path = write_defn(tmp_path, "a")
     seen = []
     run(tmp_path, [str(path), "--no-sync", "--serve-ollama"],
-        run_def=lambda *a: seen.append(os.environ.get("TBD_NUM_THREAD")) or 0,
-        server_factory=StubServer, pull=lambda *a, **k: None, cpu_threads=lambda: 6)
+        run_def=lambda *a, **k: seen.append(os.environ.get("TBD_NUM_THREAD")) or 0,
+        server_factory=StubServer, cpu_threads=lambda: 6)
     assert seen == ["6"]
 
 
@@ -496,8 +664,8 @@ def test_a_given_num_thread_wins_and_no_quota_leaves_it_unset(tmp_path, monkeypa
 
     def go():
         run(tmp_path, [str(path), "--no-sync", "--serve-ollama"],
-            run_def=lambda *a: seen.append(os.environ.get("TBD_NUM_THREAD")) or 0,
-            server_factory=StubServer, pull=lambda *a, **k: None, cpu_threads=lambda: None)
+            run_def=lambda *a, **k: seen.append(os.environ.get("TBD_NUM_THREAD")) or 0,
+            server_factory=StubServer, cpu_threads=lambda: None)
 
     monkeypatch.setenv("TBD_NUM_THREAD", "2")
     go()

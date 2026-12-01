@@ -443,11 +443,19 @@ def select(jobs: list[Job], patterns: list[str] | None) -> list[Job]:
 
 
 def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subprocess_job,
-        preflight=ollama_check, stop: Stop | None = None, parallel: int = 1) -> dict:
+        preflight=ollama_check, stop: Stop | None = None, parallel: int = 1,
+        models=None) -> dict:
     """Run the jobs not yet done, in order, up to `parallel` at once; a job behind
     gate jobs waits for them (gate_verdict). Returns {state: [(job_id, detail)]},
     where state is done (skipped), ran, failed, incomplete, mismatch, gated or
-    not run (stopped, or its gate job didn't complete)."""
+    not run (stopped, or its gate job didn't complete).
+
+    `models`, if given, fetches Ollama models while the jobs run (the pod
+    runner's podrunner.PodModels). models.acquire(model) is called before each
+    job starts and returns why the model can't be had, or None.
+    models.release(model) is called once no job of that model is left to run
+    or running. The check before the first job then asks only that Ollama
+    answers, since the models aren't there yet."""
     stop = stop if stop is not None else Stop()
     outcome: dict[str, list] = {}
     states = [(job, *job_state(job, exp_dir)) for job in jobs]
@@ -466,12 +474,18 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
         return outcome
 
     ollama = sorted({j.model for j in todo if j.provider == "ollama"})
-    if ollama and (problem := preflight(ollama)):
+    if ollama and (problem := preflight([] if models else ollama)):
         print(f"[experiment] not starting: {problem}", flush=True)
         outcome["not run"] = [(j.job_id, problem) for j in todo]
         return outcome
 
     pending, running, started = list(todo), {}, 0
+
+    def settled(job: Job) -> None:
+        """Release the job's model if no other job of it is pending or running."""
+        if models and job.provider == "ollama" and not any(
+                j.model == job.model for j in [*pending, *running.values()]):
+            models.release(job.model)
 
     def next_job() -> Job | None:
         """The first pending job that can start now; settles gated ones on the way."""
@@ -487,6 +501,7 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
             print(f"[experiment] {state}: {job.job_id} ({detail})", flush=True)
             outcome.setdefault(state, []).append((job.job_id, detail))
             busy.discard(job.job_id)
+            settled(job)
         return None
 
     def finish(job: Job, code: int) -> None:
@@ -507,10 +522,14 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
             while len(running) < parallel and not stop and (job := next_job()) is not None:
                 # Check Ollama before case0 makes the job folder: a job that dies in
                 # setup leaves a folder that can't be rerun under this experiment.
-                if job.provider == "ollama" and (problem := preflight([job.model])):
+                if job.provider == "ollama" and (problem := (
+                        models and models.acquire(job.model)) or preflight([job.model])):
                     print(f"[experiment] stopping: {problem}", flush=True)
                     stop.halted = problem
                     outcome.setdefault("not run", []).append((job.job_id, problem))
+                    break
+                if stop:   # stopped while acquire pulled the model
+                    pending.insert(0, job)
                     break
                 started += 1
                 print(f"\n[experiment] job {started}/{len(todo)}: {job.job_id}", flush=True)
@@ -521,7 +540,9 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
                 break
             done, _ = wait(running, return_when=FIRST_COMPLETED)
             for future in done:
-                finish(running.pop(future), future.result())
+                job = running.pop(future)
+                finish(job, future.result())
+                settled(job)
     for job in pending:
         outcome.setdefault("not run", []).append((job.job_id, stop.halted or "stopped"))
     return outcome
@@ -543,7 +564,8 @@ def summary(outcome: dict, exp_dir: Path, definition: Path) -> str:
     return "\n".join(lines) + "\n"
 
 
-def main(argv: list[str] | None = None, run_job=subprocess_job, preflight=ollama_check) -> int:
+def main(argv: list[str] | None = None, run_job=subprocess_job, preflight=ollama_check,
+         models=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("definition", type=Path, help="experiment YAML (e.g. experiments.d/*.yaml)")
     p.add_argument("--dry-run", action="store_true",
@@ -576,7 +598,7 @@ def main(argv: list[str] | None = None, run_job=subprocess_job, preflight=ollama
     try:
         record_definition(exp_dir, args.definition, jobs)
         outcome = run(chosen, exp_dir, run_job=run_job, preflight=preflight, stop=stop,
-                      parallel=parallel)
+                      parallel=parallel, models=models)
     finally:
         for s, handler in previous.items():
             signal.signal(s, handler)

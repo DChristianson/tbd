@@ -39,6 +39,13 @@ def compute() -> dict:
             "host_id": os.environ.get("TBD_HOST_ID") or None}
 
 
+def run_code() -> str | None:
+    """The pod runner's code for the launch that ran the job (TBD_RUN_CODE), e.g.
+    20261120T1930Z-a3f9c1. Its sync target keeps each launch's results under
+    this code. Unset, as in a local run, is None."""
+    return os.environ.get("TBD_RUN_CODE") or None
+
+
 def dasm_version() -> str | None:
     """e.g. "2.20.14.1", from the banner `dasm` prints when run with no arguments."""
     if shutil.which(DASM_BIN) is None:

@@ -11,9 +11,17 @@ in the same container, so there is no laptop and no network hop involved.
 1. Every definition is loaded and checked before anything starts. Each model
    must use the ollama provider, since the pod serves its models itself.
 2. With --serve-ollama it starts `ollama serve` and waits until it answers.
-   It then pulls every model the definitions name.
-3. It records the machine for case0: TBD_GPU (nvidia-smi's GPU name; unset
-   if there is no GPU) and TBD_HOST_ID (RUNPOD_POD_ID, else the hostname).
+   It pulls each model just before the first job that uses it. Once no job
+   left needs a model, it removes it before pulling the next (PodModels).
+   Jobs run grouped by model, so the disk holds about one model at a time:
+   the T1 baseline's largest is 19 GB, and all six together are 74 GB.
+3. It picks a run code for this launch, e.g. 20261120T1930Z-a3f9c1 (the UTC
+   time to the minute, then six random hex digits), unless --run-code or
+   TBD_RUN_CODE gives one. It sets TBD_RUN_CODE, and case0 records it in
+   each job's config.json and in the experiment's manifest.json as
+   `run_code`. It also records the machine for case0: TBD_GPU (nvidia-smi's
+   GPU name; unset if there is no GPU) and TBD_HOST_ID (RUNPOD_POD_ID, else
+   the hostname).
    case0 copies both into each job's config.json as `compute`. With
    --serve-ollama it also sets TBD_NUM_THREAD, unless it is set already, to
    the container's CPU quota (cpu_quota), which case0 sends as Ollama's
@@ -21,11 +29,17 @@ in the same container, so there is no laptop and no network hop involved.
 4. It runs the definitions in the order given, each with tbd.eval.experiment
    as it is (parallel, gate and resume unchanged).
 5. After every job, and after every definition, it copies experiments/<name>/
-   to the sync target, so results survive the machine stopping. Targets:
-   --sync DIR (a local or mounted directory), or --sync-command TEMPLATE (any
-   copy program, e.g. `aws s3 sync {src} s3://bucket/experiments/{name}`).
+   to <name>/<run code>/ at the sync target, so results survive the machine
+   stopping. Targets: --sync DIR (a local or mounted directory), or
+   --sync-command TEMPLATE (any copy program, e.g.
+   `aws s3 sync {src} s3://bucket/experiments/{name}/{run}`).
    --no-sync must be given to run without one. Nothing at the target is
    deleted.
+
+   The run code keeps launches apart. A pod starts with an empty
+   experiments/, so its resume can't see what an earlier launch synced, and
+   it runs every job again under the same names. Without the run code, those
+   copies would land on top of the earlier launch's files at the target.
 6. It stops when the queue is empty, or when --max-lifetime runs out. At
    that point the running jobs get SIGTERM and mark themselves "interrupted",
    and no further job starts. If they haven't stopped after --grace, it
@@ -36,7 +50,7 @@ in the same container, so there is no laptop and no network hop involved.
 
 Settings can also come from the environment, which suits a pod template:
 TBD_DEFINITIONS (space-separated paths, when none are given as arguments),
-TBD_SYNC, TBD_SYNC_COMMAND, TBD_MAX_LIFETIME, TBD_ON_EXIT.
+TBD_SYNC, TBD_SYNC_COMMAND, TBD_RUN_CODE, TBD_MAX_LIFETIME, TBD_ON_EXIT.
 
 Exit status: 0 every definition finished with every job done, 1 something not
 done (failed, incomplete, or a sync that failed), 124 the lifetime ran out,
@@ -46,8 +60,10 @@ done (failed, incomplete, or a sync that failed), 124 the lifetime ran out,
 from __future__ import annotations
 
 import argparse
+import functools
 import os
 import re
+import secrets
 import shlex
 import shutil
 import signal
@@ -58,6 +74,7 @@ import threading
 import time
 import urllib.request
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from tbd.eval import experiment
@@ -79,6 +96,26 @@ def parse_duration(text: str) -> float:
     if not m:
         raise ValueError(f"not a duration: {text!r} (e.g. 3600, 45m, 6h)")
     return float(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600}[m.group(2)]
+
+
+# ---------------------------------------------------------------- the launch
+
+RUN_CODE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def new_run_code(now: datetime | None = None) -> str:
+    """e.g. 20261120T1930Z-a3f9c1: the UTC time to the minute, so codes sort by
+    launch, then six random hex digits, so two launches in one minute differ."""
+    now = now or datetime.now(timezone.utc)
+    return f"{now.astimezone(timezone.utc):%Y%m%dT%H%MZ}-{secrets.token_hex(3)}"
+
+
+def check_run_code(code: str) -> str:
+    """A given run code becomes a folder name at the target: one path segment."""
+    if not RUN_CODE.fullmatch(code):
+        raise ValueError(f"run code {code!r}: use letters, digits, '.', '_' and '-' only, "
+                         "starting with a letter or digit")
+    return code
 
 
 # ---------------------------------------------------------------- the machine
@@ -121,7 +158,7 @@ def host_id(env=os.environ) -> str:
 # ---------------------------------------------------------------- sync targets
 
 class LocalDirSink:
-    """Copies experiments/<name>/ to DEST/<name>/: new and changed files only,
+    """Copies experiments/<name>/ to DEST/<name>/<run>/: new and changed files only,
     each written beside its final name and then renamed, so a reader never
     sees half a file. Deletes nothing.
 
@@ -130,51 +167,69 @@ class LocalDirSink:
     utime (EPERM) but allows writes and renames. A copy's times then can't be
     compared with the source's, so the sink remembers each source file's size
     and mtime as it copied it, and copies the file again when either changes.
-    A new sink copies every file once."""
+    A new sink copies every file once.
 
-    def __init__(self, dest: Path):
-        self.dest = Path(dest)
+    It skips temporary files (*.tmp, *.podrunner-tmp). A job writes
+    metrics.json.tmp and renames it to metrics.json, and a sync can run in
+    between; the temporary file is half-written and would stay at the
+    destination for good. It also skips a file that is gone by the time it
+    gets to it, for the same reason."""
+
+    def __init__(self, dest: Path, run: str):
+        self.dest, self.run = Path(dest), run
         self.copied: dict[Path, tuple[int, int]] = {}
 
     def __str__(self):
-        return f"directory {self.dest}"
+        return f"directory {self.dest}/<experiment>/{self.run}"
 
     def sync(self, exp_dir: Path) -> None:
-        target = self.dest / exp_dir.name
+        target = self.dest / exp_dir.name / self.run
         for src in sorted(exp_dir.rglob("*")):
             dst = target / src.relative_to(exp_dir)
             if src.is_dir():
                 dst.mkdir(parents=True, exist_ok=True)
                 continue
-            st = src.stat()
+            if src.suffix in (".tmp", ".podrunner-tmp"):
+                continue
+            try:
+                st = src.stat()
+            except FileNotFoundError:
+                continue
             seen = (st.st_size, st.st_mtime_ns)
             if self.copied.get(src) == seen and dst.exists():
                 continue
             dst.parent.mkdir(parents=True, exist_ok=True)
             tmp = dst.with_name(f".{dst.name}.podrunner-tmp")
-            shutil.copyfile(src, tmp)
+            try:
+                shutil.copyfile(src, tmp)
+            except FileNotFoundError:
+                if not src.exists():   # removed since the stat; nothing to copy
+                    continue
+                raise
             os.replace(tmp, dst)
             self.copied[src] = seen
 
 
 class CommandSink:
     """Runs a copy program for the experiment folder. The template is split
-    like a shell command line (no shell runs it); {src} becomes the folder
-    and {name} the experiment name. For S3-compatible storage, e.g.
-    `aws s3 sync {src} s3://BUCKET/experiments/{name}` or
-    `rclone copy {src} r2:BUCKET/experiments/{name}` (neither tool is in the
-    image; add the one chosen, and its credentials as pod secrets)."""
+    like a shell command line (no shell runs it); {src} becomes the folder,
+    {name} the experiment name and {run} the run code. For S3-compatible
+    storage, e.g. `aws s3 sync {src} s3://BUCKET/experiments/{name}/{run}` or
+    `rclone copy {src} r2:BUCKET/experiments/{name}/{run}` (neither tool is in
+    the image; add the one chosen, and its credentials as pod secrets).
+    {run} is required, so that one launch can't copy over another's files."""
 
-    def __init__(self, template: str):
-        self.argv = shlex.split(template)
-        if not self.argv or not any("{src}" in a for a in self.argv):
-            raise ValueError(f"--sync-command needs {{src}} in it: {template!r}")
+    def __init__(self, template: str, run: str):
+        self.argv, self.run = shlex.split(template), run
+        for field in ("{src}", "{run}"):
+            if not any(field in a for a in self.argv):
+                raise ValueError(f"--sync-command needs {field} in it: {template!r}")
 
     def __str__(self):
         return f"command {shlex.join(self.argv)}"
 
     def sync(self, exp_dir: Path) -> None:
-        argv = [a.format(src=str(exp_dir), name=exp_dir.name) for a in self.argv]
+        argv = [a.format(src=str(exp_dir), name=exp_dir.name, run=self.run) for a in self.argv]
         subprocess.run(argv, check=True, stdin=subprocess.DEVNULL)
 
 
@@ -186,18 +241,18 @@ class NoSink:
         pass
 
 
-def make_sink(sync: str | None, sync_command: str | None, no_sync: bool):
+def make_sink(sync: str | None, sync_command: str | None, no_sync: bool, run: str):
     chosen = [x for x in (sync, sync_command, no_sync or None) if x]
     if len(chosen) != 1:
         raise ValueError("pick one: --sync DIR, --sync-command TEMPLATE or --no-sync")
     if no_sync:
         return NoSink()
     if sync_command:
-        return CommandSink(sync_command)
+        return CommandSink(sync_command, run)
     if re.match(r"^[a-z0-9]+://", sync) and not sync.startswith("file://"):
         raise ValueError(f"--sync {sync}: only a directory is built in; for object storage use "
-                         "--sync-command, e.g. 'aws s3 sync {src} s3://BUCKET/experiments/{name}'")
-    return LocalDirSink(Path(sync.removeprefix("file://")))
+                         "--sync-command, e.g. 'aws s3 sync {src} s3://BUCKET/experiments/{name}/{run}'")
+    return LocalDirSink(Path(sync.removeprefix("file://")), run)
 
 
 class Syncer:
@@ -254,12 +309,64 @@ class OllamaServer:
                 self.proc.kill()
 
 
-def pull_models(models: list[str], stopped=lambda: False) -> None:
-    for model in models:
-        if stopped():
-            return
+def run_ollama(args: list[str]) -> int:
+    """`ollama ARGS`; its exit status."""
+    return subprocess.run(["ollama", *args], stdin=subprocess.DEVNULL).returncode
+
+
+class PodModels:
+    """Pulls each model just before its first job and removes it when another
+    model is needed, so the disk holds the models in use and not the rest.
+
+    Models can't live on a RunPod network volume: Ollama can't write a model's
+    manifest there, because the volume refuses chmod and utime. So they go on
+    the container disk, whose size is fixed when the pod is created.
+
+    tbd.eval.experiment.run calls acquire() before each job and release() once
+    no job of that model is left in the definition; the runner releases every
+    model after each definition. A released model stays on disk until the
+    next acquire() of another model removes it, so a model that the next
+    definition starts with isn't pulled twice. Everything runs on the
+    experiment runner's own thread, one call at a time."""
+
+    def __init__(self, ollama=run_ollama):
+        self.ollama = ollama
+        self.pulled: set[str] = set()   # pulled by this runner and not removed
+        self.idle: list[str] = []       # pulled, and no job is left that needs them
+
+    def acquire(self, model: str) -> str | None:
+        """Make the model ready: None, or why it can't be."""
+        if model in self.idle:
+            self.idle.remove(model)
+        for old in list(self.idle):
+            self._remove(old)
+        if model in self.pulled:
+            return None
         log(f"pulling {model}")
-        subprocess.run(["ollama", "pull", model], check=True, stdin=subprocess.DEVNULL)
+        code = self.ollama(["pull", model])
+        if code:
+            return f"ollama pull {model} failed (exit {code})"
+        self.pulled.add(model)
+        return None
+
+    def release(self, model: str) -> None:
+        if model in self.pulled and model not in self.idle:
+            self.idle.append(model)
+
+    def release_all(self) -> None:
+        for model in sorted(self.pulled):
+            self.release(model)
+
+    def _remove(self, model: str) -> None:
+        self.idle.remove(model)
+        self.pulled.discard(model)
+        log(f"removing {model}")
+        # Unload it first: a model still loaded may hold its files open, and
+        # their space would then not be freed (unchecked). Not loaded is fine.
+        self.ollama(["stop", model])
+        code = self.ollama(["rm", model])
+        if code:
+            log(f"ollama rm {model} failed (exit {code}); it stays on disk")
 
 
 # ---------------------------------------------------------------- the queue
@@ -285,15 +392,20 @@ def plan(paths: list[Path]) -> list[Item]:
     return items
 
 
-def run_definition(path: Path, out: Path, after_job) -> int:
-    """tbd.eval.experiment on one definition, with after_job() after every job."""
+def run_definition(path: Path, out: Path, after_job, models: PodModels | None = None) -> int:
+    """tbd.eval.experiment on one definition, with after_job() after every job.
+    With models, each model is pulled before its first job (PodModels)."""
     def job(argv, stop, label=None):
         try:
             return experiment.subprocess_job(argv, stop, label=label)
         finally:
             after_job()
-    return experiment.main([str(path), "--out", str(out)], run_job=job,
-                           preflight=experiment.ollama_check)
+    try:
+        return experiment.main([str(path), "--out", str(out)], run_job=job,
+                               preflight=experiment.ollama_check, models=models)
+    finally:
+        if models:
+            models.release_all()
 
 
 class Lifetime:
@@ -384,9 +496,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="experiment YAML files, run in this order (default: TBD_DEFINITIONS)")
     p.add_argument("--out", type=Path, default=ROOT / "experiments")
     p.add_argument("--sync", default=env("TBD_SYNC"), metavar="DIR",
-                   help="copy each experiment folder to DIR/<name>/ as jobs finish")
+                   help="copy each experiment folder to DIR/<name>/<run code>/ as jobs finish")
     p.add_argument("--sync-command", default=env("TBD_SYNC_COMMAND"), metavar="TEMPLATE",
-                   help="or run this copy command, with {src} and {name} filled in")
+                   help="or run this copy command, with {src}, {name} and {run} filled in")
+    p.add_argument("--run-code", default=env("TBD_RUN_CODE"), metavar="CODE",
+                   help="this launch's run code (default: a new one, e.g. 20261120T1930Z-a3f9c1)")
     p.add_argument("--no-sync", action="store_true", help="run with no sync target")
     p.add_argument("--max-lifetime", default=env("TBD_MAX_LIFETIME", DEFAULT_LIFETIME),
                    help=f"stop after this long, e.g. 90m or 6h (default {DEFAULT_LIFETIME})")
@@ -395,13 +509,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--on-exit", default=env("TBD_ON_EXIT"), metavar="COMMAND",
                    help="shell command run last, always (e.g. one that stops the pod)")
     p.add_argument("--serve-ollama", action="store_true",
-                   help="start `ollama serve` here and pull the definitions' models")
+                   help="start `ollama serve` here, and pull each model before its jobs")
     p.add_argument("--dry-run", action="store_true",
                    help="check the definitions and show the plan; start, pull and run nothing")
     return p
 
 
-def main(argv: list[str] | None = None, *, run_def=run_definition, pull=pull_models,
+def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ollama,
          server_factory=OllamaServer, gpu=gpu_name, cpu_threads=cpu_quota, interrupt=None,
          run_shell=subprocess.run,
          hard_exit=os._exit) -> int:
@@ -412,7 +526,8 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, pull=pull_mod
         p.error("no experiment definitions (arguments or TBD_DEFINITIONS)")
     try:
         lifetime_s, grace_s = parse_duration(args.max_lifetime), parse_duration(args.grace)
-        sink = make_sink(args.sync, args.sync_command, args.no_sync)
+        run_code = check_run_code(args.run_code) if args.run_code else new_run_code()
+        sink = make_sink(args.sync, args.sync_command, args.no_sync, run_code)
         items = plan(paths)
     except (ValueError, OSError) as e:   # DefinitionError is a ValueError
         p.error(str(e))
@@ -420,6 +535,7 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, pull=pull_mod
     models = list(dict.fromkeys(m for item in items for m in item.models))
     log(f"{len(items)} definition(s): {', '.join(str(i.path) for i in items)}")
     log(f"models: {', '.join(models)}")
+    log(f"run code: {run_code}")
     log(f"sync: {sink}")
     log(f"maximum lifetime: {lifetime_s:.0f}s; on exit: {args.on_exit or '(nothing)'}")
     if args.dry_run:
@@ -449,10 +565,12 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, pull=pull_mod
                         interrupt or (lambda: os.kill(os.getpid(), signal.SIGTERM)), give_up)
     lifetime.start()
     results: list[tuple] = []
+    if server:
+        run_def = functools.partial(run_def, models=PodModels(ollama))
     try:
         if server:
             server.start()
-            pull(models, stopped=lambda: stop["signum"] is not None)
+        os.environ["TBD_RUN_CODE"] = run_code
         os.environ["TBD_HOST_ID"] = os.environ.get("TBD_HOST_ID") or host_id()
         if not os.environ.get("TBD_GPU"):
             name = gpu()
