@@ -1,0 +1,54 @@
+# Task 1 baseline with tool feedback, on a RunPod GPU pod (tbd-1nx.8, part of
+# tbd-1nx.1): can six open models write a working T1 program with no facts,
+# when each failure's assembler or grader error is sent back to them?
+#
+# The one-shot half of the baseline is the trial t1-baseline-pod-trial.yaml:
+# canonical, one-shot, 10 samples per model. On 2026-11-30 none of its 60
+# samples passed, and in 44 of them DASM rejected every instruction because
+# the program didn't declare `processor 6502`. One-shot runs on T1's other
+# variants would only add zeros, so this definition runs tool feedback only.
+#
+# Gate: each model runs canonical first. Its five other variants (blue,
+# cycle, pal, split-lr, split-tb) run only if some canonical attempt passed
+# (gate_on: pass). A model that can't pass the canonical wording tells us
+# nothing more on the others. So this is 6 canonical jobs, plus 5 variant
+# jobs for each model whose canonical job passed: 6 to 36 jobs.
+#
+# Models and settings are those of t1-baseline-pod.yaml: seed 42 (sample n
+# uses seed 42 + n), temperature 0.7, no facts, syntax fixer off. Each sample
+# gets the first attempt plus up to 3 retries. qwen3.6:27b and glm-4.7-flash
+# think before answering, so they get a larger context, a larger output cap
+# and longer timeouts. In the trial, qwen3.6:27b averaged about 3.7 minutes
+# an attempt, so its canonical job alone can take up to about 2.5 hours.
+#
+#   python -m tbd.eval.podrunner experiments.d/t1-baseline-tf.yaml --no-sync --dry-run
+experiment: t1-baseline-tf
+
+models:
+  - { provider: ollama, model: llama3.1 }                 # 8B
+  - { provider: ollama, model: qwen2.5-coder }            # 7B
+  - { provider: ollama, model: "qwen2.5-coder:14b" }
+  - { provider: ollama, model: qwen3-coder }              # 30B, mixture of experts
+  - { provider: ollama, model: "qwen3.6:27b", num_ctx: 20480, max_tokens: 16384,
+      timeout: 1800, idle_timeout: 300 }
+  - { provider: ollama, model: glm-4.7-flash, num_ctx: 20480, max_tokens: 16384,  # 30B, MoE
+      timeout: 1800, idle_timeout: 300 }
+
+facts: [none]
+
+tasks:
+  - { id: t1, variants: all }
+
+modes: [tool-feedback]
+
+gate: [t1/canonical]
+gate_on: pass
+
+samples: 10
+seed: 42
+temperature: 0.7
+num_ctx: 8192
+max_tokens: 4096
+retries: 3
+timeout: 900
+parallel: 1

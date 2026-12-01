@@ -122,9 +122,10 @@ def write_job(exp_dir, job_id, status, config=None, samples_done=3):
 class FakeCase0:
     """Stands in for subprocess_job: writes the job folder case0 would, with a status."""
 
-    def __init__(self, exp_dir, statuses=None, on_call=None, assembles=lambda job_id: True):
+    def __init__(self, exp_dir, statuses=None, on_call=None, assembles=lambda job_id: True,
+                 passes=lambda job_id: False):
         self.exp_dir, self.statuses, self.on_call = exp_dir, statuses or {}, on_call
-        self.assembles = assembles
+        self.assembles, self.passes = assembles, passes
         self.calls, self.labels = [], []
 
     def __call__(self, argv, stop, label=None):
@@ -136,8 +137,9 @@ class FakeCase0:
         status = self.statuses.get(job_id, "completed")
         write_job(self.exp_dir, job_id, status)
         (self.exp_dir / "jobs" / job_id / "attempts.jsonl").write_text(
-            json.dumps({"assemble": {"ok": False}}) + "\n"
-            + json.dumps({"assemble": {"ok": self.assembles(job_id)}}) + "\n")
+            json.dumps({"assemble": {"ok": False}, "grade": {"ok": False}}) + "\n"
+            + json.dumps({"assemble": {"ok": self.assembles(job_id)},
+                          "grade": {"ok": self.passes(job_id)}}) + "\n")
         if self.on_call:
             self.on_call(job_id)
         return 0 if status == "completed" else -2
@@ -394,6 +396,35 @@ def test_configuration_whose_gate_jobs_never_assembled_is_gated(tmp_path, capsys
     assert "gated: llama3.1-t1-split-lr-none-tool-feedback (no attempt of " in text
 
 
+def test_gate_on_pass_needs_a_passing_attempt_not_just_one_that_assembled(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **GATED, gate_on="pass")
+    # Everything assembles; only blue with facts "contributed" passes.
+    fake = FakeCase0(exp_dir, passes=lambda job_id: job_id.endswith(
+        "blue-contributed-tool-feedback"))
+    assert experiment.main([str(path), "--out", str(out)], run_job=fake,
+                           preflight=no_preflight) == 0
+    assert "llama3.1-t1-split-lr-none-tool-feedback" not in fake.calls
+    assert fake.calls[-1] == "llama3.1-t1-split-lr-contributed-tool-feedback"
+    text = capsys.readouterr().out
+    assert re.search(r"gated: llama3.1-t1-split-lr-none-tool-feedback \(no attempt of .* passed\)",
+                     text)
+
+
+def test_gate_on_defaults_to_assemble():
+    jobs = expand(defn(**GATED))
+    assert {j.gate_on for j in jobs if j.after} == {"assemble"}
+    jobs = expand(defn(**GATED, gate_on="pass"))
+    assert {j.gate_on for j in jobs if j.after} == {"pass"}
+
+
+@pytest.mark.parametrize("changes, message", [
+    ({**GATED, "gate_on": "passes"}, "one of assemble, pass"),
+    ({"gate_on": "pass"}, "only means something with a gate")])
+def test_rejects_bad_gate_on(changes, message):
+    with pytest.raises(DefinitionError, match=message):
+        expand(defn(**changes))
+
+
 def test_gate_is_reread_from_disk_on_resume(tmp_path):
     path, out, exp_dir = setup(tmp_path, **GATED)
     experiment.main([str(path), "--out", str(out), "--only", "canonical", "--only", "blue"],
@@ -420,6 +451,13 @@ def test_dry_run_marks_jobs_behind_a_gate(tmp_path, capsys):
     path, out, exp_dir = setup(tmp_path, **GATED)
     experiment.main([str(path), "--dry-run", "--out", str(out)], run_job=FakeCase0(exp_dir))
     assert re.search(r"split-lr-none-tool-feedback +run if a gate job assembles",
+                     capsys.readouterr().out)
+
+
+def test_dry_run_says_a_pass_gate_needs_a_pass(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **GATED, gate_on="pass")
+    experiment.main([str(path), "--dry-run", "--out", str(out)], run_job=FakeCase0(exp_dir))
+    assert re.search(r"split-lr-none-tool-feedback +run if a gate job passes",
                      capsys.readouterr().out)
 
 

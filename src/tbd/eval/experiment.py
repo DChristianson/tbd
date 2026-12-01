@@ -20,6 +20,7 @@ The definition (docs/design/execution.md, "Experiment definition"):
                                    #   unset ones take case0's defaults
     parallel: 1                    # jobs at once (default 1; --parallel overrides)
     gate: [t1/canonical, t1/blue]  # optional, see "Gate" below
+    gate_on: assemble              # or pass (default assemble), see "Gate"
 
 The cartesian product models x facts x tasks/variants x modes is one case0 job
 each, run in that order, so a model stays loaded across its jobs. By default
@@ -32,8 +33,9 @@ Gate. Simpler variants come first: a model that can't make a stable frame
 won't do better on harder ones. With `gate`, the listed task/variants run
 first for each model, fact condition and mode. The rest of that
 configuration runs only if some attempt in some sample of a gate job
-assembled; if none did, those jobs are skipped as "gated". A gate job that
-didn't complete leaves its configuration's other jobs not run. Each job is `python -m tbd.eval.case0 ... --experiment NAME`
+assembled; if none did, those jobs are skipped as "gated". With `gate_on:
+pass`, the rest runs only if some attempt of a gate job passed instead. A gate
+job that didn't complete leaves its configuration's other jobs not run. Each job is `python -m tbd.eval.case0 ... --experiment NAME`
 in a subprocess, so all jobs land in experiments/NAME/jobs/ in case0's layout.
 The runner adds experiment.yaml (the definition, byte for byte) and jobs.json
 (the expanded list) beside case0's manifest.json; a later run with a changed
@@ -89,9 +91,11 @@ ON_OFF = {"think", "fix_syntax"}
 # config.json keys added after jobs were already recorded: an older job's
 # config without the key ran with this value.
 CONFIG_DEFAULTS = {"fix_syntax": False}
-TOP_KEYS = {"experiment", "models", "facts", "tasks", "modes", "parallel", "gate", *SETTINGS}
+TOP_KEYS = {"experiment", "models", "facts", "tasks", "modes", "parallel", "gate", "gate_on", *SETTINGS}
 MODEL_KEYS = {"provider", "model", *SETTINGS}
 TASK_KEYS = {"id", "variants"}
+# What a gate job must show for the jobs behind it to run (the definition's gate_on).
+GATE_ON = ("assemble", "pass")
 
 
 class DefinitionError(ValueError):
@@ -110,6 +114,7 @@ class Job:
     settings: dict = field(default_factory=dict)
     gate: bool = False   # a gate job (definition's `gate`)
     after: list[str] = field(default_factory=list)   # gate job ids this one waits on
+    gate_on: str = "assemble"   # what one of them must do to let this one run
 
     def argv(self, experiment: str, out: Path) -> list[str]:
         """case0's command line for this job."""
@@ -208,6 +213,7 @@ def expand(defn: dict, root: Path = TASKS) -> list[Job]:
             raise DefinitionError(f"modes: unknown mode {m!r}; one of {MODES}")
 
     gates = gate_cells(defn, cells)
+    gate_on = gate_condition(defn)
     parallel_jobs(defn)
 
     jobs, seen = [], {}
@@ -217,6 +223,7 @@ def expand(defn: dict, root: Path = TASKS) -> list[Job]:
                   variant, mode, dict(settings), gate=(task, variant) in gates)
         if gates and not job.gate:
             job.after = [job_id(model, t, v, cond, mode) for t, v in gates]
+            job.gate_on = gate_on
         if job.job_id in seen:
             raise DefinitionError(f"two jobs would share the folder {job.job_id}; "
                                   "case0 names a job by model, task, variant, facts and mode only")
@@ -251,6 +258,16 @@ def gate_cells(defn: dict, cells: list[tuple[str, str]]) -> list[tuple[str, str]
     if not out or len(out) == len(cells):
         raise DefinitionError("gate: name some, not all, of the task/variants")
     return out
+
+
+def gate_condition(defn: dict) -> str:
+    """The definition's `gate_on`: "assemble" (the default) or "pass"."""
+    gate_on = defn.get("gate_on", "assemble")
+    if gate_on not in GATE_ON:
+        raise DefinitionError(f"gate_on: one of {', '.join(GATE_ON)}: {gate_on!r}")
+    if "gate_on" in defn and defn.get("gate") is None:
+        raise DefinitionError("gate_on: only means something with a gate")
+    return gate_on
 
 
 def parallel_jobs(defn: dict) -> int:
@@ -323,25 +340,36 @@ def job_state(job: Job, exp_dir: Path) -> tuple[str, str]:
     return "done", ""
 
 
-def assembled(job_dir: Path) -> bool:
-    """Whether any attempt the job logged assembled."""
+def _attempts(job_dir: Path) -> list[dict]:
     try:
         lines = (job_dir / "attempts.jsonl").read_text().splitlines()
     except OSError:
-        return False
-    return any(json.loads(line).get("assemble", {}).get("ok") for line in lines if line.strip())
+        return []
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def assembled(job_dir: Path) -> bool:
+    """Whether any attempt the job logged assembled."""
+    return any(a.get("assemble", {}).get("ok") for a in _attempts(job_dir))
+
+
+def passed(job_dir: Path) -> bool:
+    """Whether any attempt the job logged passed its checks."""
+    return any(a.get("grade", {}).get("ok") for a in _attempts(job_dir))
 
 
 def gate_verdict(job: Job, exp_dir: Path) -> tuple[str, str]:
     """("open" | "closed" | "blocked", detail) for a job behind gate jobs, once
-    none of them is still to run: open if one assembled in some attempt."""
+    none of them is still to run: open if one assembled in some attempt, or
+    with gate_on "pass", if one passed in some attempt."""
     for gate_id in job.after:
         status = report.load_job(exp_dir / "jobs" / gate_id)["metrics"].get("status")
         if status != "completed":
             return "blocked", f"gate job {gate_id} {status or 'not run'}"
-    if any(assembled(exp_dir / "jobs" / g) for g in job.after):
+    check, verb = (passed, "passed") if job.gate_on == "pass" else (assembled, "assembled")
+    if any(check(exp_dir / "jobs" / g) for g in job.after):
         return "open", ""
-    return "closed", "no attempt of " + ", ".join(job.after) + " assembled"
+    return "closed", "no attempt of " + ", ".join(job.after) + " " + verb
 
 
 # ---------------------------------------------------------------- running
@@ -458,7 +486,7 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
     for job, state, detail in states:
         mark = "run" if state == "new" else state
         if state == "new" and job.after:
-            mark += " if a gate job assembles"
+            mark += " if a gate job " + ("passes" if job.gate_on == "pass" else "assembles")
         print(f"  {job.job_id:<{width}}  {mark}" + (f"  ({detail})" if detail else ""))
         if state != "new":
             outcome.setdefault(state, []).append((job.job_id, detail))
