@@ -7,6 +7,15 @@
     relaxed.check.toml    optional near-miss tier
     check.py              optional: check(racer), relaxed(racer), INFORMATIONAL
     broken/*.asm          optional: programs that must fail the strict check
+
+A design variant (docs/design/character-study.md) asks for a picture instead
+of a program. Its check.py defines grade_reply(text, workdir) -> Grade, which
+case0 calls instead of extracting and assembling code, and the folder holds
+
+    reference.txt         a reply that passes grade_reply
+    broken/*.txt          optional: replies that must fail it
+    human/*.txt           optional: human-drawn designs in the reply format
+    subject.txt           the subject in a few words, for the fidelity score
 """
 
 from __future__ import annotations
@@ -36,12 +45,25 @@ class TaskSpec:
         return (self.dir / "prompt.txt").read_text().removesuffix("\n")
 
     @property
+    def is_design(self) -> bool:
+        """A design variant: check.py grades the reply itself (grade_reply)."""
+        return self.module is not None and hasattr(self.module, "grade_reply")
+
+    @property
     def reference(self) -> Path:
-        return self.dir / "reference.asm"
+        return self.dir / ("reference.txt" if self.is_design else "reference.asm")
 
     @property
     def broken(self) -> list[Path]:
-        return sorted((self.dir / "broken").glob("*.asm"))
+        return sorted((self.dir / "broken").glob("*.txt" if self.is_design else "*.asm"))
+
+    @property
+    def human(self) -> list[Path]:
+        return sorted((self.dir / "human").glob("*.txt"))
+
+    def grade_reply(self, text: str, workdir: Path):
+        """A design variant's grade for a reply (tbd.eval.grading.Grade)."""
+        return self.module.grade_reply(text, workdir)
 
     @property
     def check_files(self) -> list[str]:

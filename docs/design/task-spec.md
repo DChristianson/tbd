@@ -87,6 +87,19 @@ def relaxed(racer: Racer) -> dict:   # optional: the near-miss tier
 The test suite imports every `check.py` and runs its `check` on the
 reference. That's the only special handling it gets.
 
+### Design variants
+
+Some tasks ask for a picture instead of a program, such as Task 6's sprites
+(docs/design/character-study.md). Such a variant's `check.py` defines
+`grade_reply(text, workdir) -> Grade`, and case0 calls it instead of
+extracting and assembling code. The folder holds `reference.txt` (a reply that
+passes) instead of `reference.asm`. It may also hold `broken/*.txt` (replies
+that must fail) and `human/*.txt` (human-drawn designs in the reply format).
+`subject.txt` names the subject for the fidelity score. The shared parsing
+lives in `tbd.eval.designs`. The test suite checks that the reference passes,
+that broken replies fail, and that each prompt differs from the task's
+canonical prompt only in its subject.
+
 ### Naming conventions the grader relies on
 
 - `frame_length`, `frame_length_range`, `vsync` and `vsync_span` are

@@ -1,7 +1,10 @@
 """Every task variant in tasks/<task>/<variant>/ (docs/design/task-spec.md):
 its reference passes its own checks, its broken programs fail, its check
-files load, and its prompt doesn't quote the reference. Adding a folder with a
-prompt.txt adds it here; there is no list to update."""
+files load, and its prompt doesn't quote the reference. A design variant
+(check.py defines grade_reply) instead has a reference reply that passes, broken
+replies that fail, and a prompt that differs from canonical only in its
+subject. Adding a folder with a prompt.txt adds it here; there is no list to
+update."""
 
 import re
 
@@ -9,10 +12,13 @@ import pytest
 
 from tbd.eval import tasks
 from tbd.eval.checks import Racer, grade_program
+from tbd.eval.designs import DESIGN_CATEGORIES
 from tbd.eval.grading import assemble_program, property_names, run_racer_check, with_rom
 from tbd.paths import RACER_CHECK
 
 SPECS = tasks.all_specs()
+PROGRAMS = [s for s in SPECS if not s.is_design]
+DESIGNS = [s for s in SPECS if s.is_design]
 needs_racer = pytest.mark.skipif(not RACER_CHECK.exists(), reason="racer-check not built")
 
 
@@ -20,21 +26,23 @@ def by_id(specs):
     return pytest.mark.parametrize("spec", specs, ids=[s.id for s in specs])
 
 
-BROKEN = [(s, p) for s in SPECS for p in s.broken]
+BROKEN = [(s, p) for s in PROGRAMS for p in s.broken]
+BROKEN_REPLIES = [(s, p) for s in DESIGNS for p in s.broken]
+HUMAN = [(s, p) for s in DESIGNS for p in s.human]
 
 
 def test_there_are_tasks():
     assert any(s.id == "t1/canonical" for s in SPECS)
 
 
-@by_id(SPECS)
+@by_id(PROGRAMS)
 def test_spec_files(spec):
     assert spec.prompt.strip(), "prompt.txt is empty"
     assert spec.reference.exists()
     assert "check.toml" in spec.check_files
 
 
-@by_id(SPECS)
+@by_id(PROGRAMS)
 def test_prompt_does_not_quote_the_reference(spec):
     """The reference's header comments describe the solution; none of their
     lines may appear in the prompt."""
@@ -44,14 +52,14 @@ def test_prompt_does_not_quote_the_reference(spec):
     assert not leaked
 
 
-@by_id(SPECS)
+@by_id(PROGRAMS)
 def test_informational_names_are_properties(spec):
     names = {n for f in spec.check_files for n in property_names((spec.dir / f).read_text())}
     assert spec.informational <= names
 
 
 @needs_racer
-@by_id(SPECS)
+@by_id(PROGRAMS)
 def test_reference_passes(spec, tmp_path):
     """Strict and relaxed tiers, through check.py when there is one, and
     every other check file in the folder at least loads."""
@@ -73,3 +81,42 @@ def test_broken_program_fails(spec, path, tmp_path):
     asm, grade = grade_program(spec, path.read_text(), tmp_path)
     assert asm["ok"], asm["errors"]
     assert not grade.ok and grade.category in ("timing", "output_mismatch"), grade.detail
+
+
+# ---------------------------------------------------------------- design variants
+
+@by_id(DESIGNS)
+def test_design_files(spec):
+    assert spec.prompt.strip(), "prompt.txt is empty"
+    assert spec.reference.exists()
+    assert (spec.dir / "subject.txt").read_text().strip()
+
+
+@by_id(DESIGNS)
+def test_design_reference_passes(spec, tmp_path):
+    grade = spec.grade_reply(spec.reference.read_text(), tmp_path)
+    assert grade.ok, grade.detail
+    assert (tmp_path / "design.json").exists() and (tmp_path / "design.png").exists()
+
+
+@by_id(DESIGNS)
+def test_design_prompt_differs_from_canonical_only_in_its_subject(spec):
+    """So that a difference between subjects can't come from the wording."""
+    canonical = tasks.load(spec.task, "canonical")
+    subject = (spec.dir / "subject.txt").read_text().strip()
+    canonical_subject = (canonical.dir / "subject.txt").read_text().strip()
+    assert subject in spec.prompt
+    assert spec.prompt.replace(subject, canonical_subject, 1) == canonical.prompt
+
+
+@pytest.mark.parametrize("spec,path", BROKEN_REPLIES,
+                         ids=[f"{s.id}/{p.stem}" for s, p in BROKEN_REPLIES])
+def test_broken_reply_fails(spec, path, tmp_path):
+    grade = spec.grade_reply(path.read_text(), tmp_path)
+    assert not grade.ok and grade.category in DESIGN_CATEGORIES, grade.category
+
+
+@pytest.mark.parametrize("spec,path", HUMAN, ids=[f"{s.id}/{p.stem}" for s, p in HUMAN])
+def test_human_design_passes(spec, path, tmp_path):
+    grade = spec.grade_reply(path.read_text(), tmp_path)
+    assert grade.ok, grade.detail
