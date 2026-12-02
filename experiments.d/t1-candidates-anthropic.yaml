@@ -12,7 +12,10 @@
 # 18 jobs, 180 samples.
 #
 # Output limit: thinking counts against max_tokens, so it is far above the
-# Ollama rows' 4096. Metergraph allowed 64,000. Effort is the default, high.
+# Ollama rows' 4096. Metergraph allowed 64,000. Effort is high, which is also
+# case0's default for Anthropic models. Because the output limit and timeout
+# differ from t1-baseline-facts.yaml, a difference here may partly come from
+# them.
 #
 # Cost: each attempt's cost is recorded (claude_client.PRICES). The rough
 # estimate is tens of dollars, mostly Fable and Opus. Run the dry file first:

@@ -1,6 +1,10 @@
 # Dry run for t1-candidates-ollama.yaml: one sample per job, canonical only,
 # so the requests and replies can be inspected before the 10-sample run.
-# Only the experiment name, the sample count and the variants differ.
+# Only the experiment name, the sample count and the variants differ, and
+# there is no gate, since canonical is the only variant.
+#
+# On the pod, TBD_DEFINITIONS=experiments.d/t1-candidates-ollama-dry.yaml runs it.
+# To list its jobs without sending a request:
 #
 #   python -m tbd.eval.podrunner experiments.d/t1-candidates-ollama-dry.yaml --no-sync --dry-run
 experiment: t1-candidates-ollama-dry

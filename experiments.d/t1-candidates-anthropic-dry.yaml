@@ -3,6 +3,8 @@
 # the 10-sample run. Only the experiment name and the sample count differ.
 #
 #   python -m tbd.eval.experiment experiments.d/t1-candidates-anthropic-dry.yaml
+#
+# Add --dry-run to list its jobs without sending a request.
 experiment: t1-candidates-anthropic-dry
 
 models:
