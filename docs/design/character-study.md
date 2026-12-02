@@ -25,14 +25,14 @@ what was chosen and why.
 
 ## The task folder
 
-`tasks/t6/tiny-bitmap-dude/prompt.md` holds the canonical prompt: "a little
+`tasks/t6/tiny-bitmap-dude/prompt.md` holds the canonical prompt: "a
 person", 8 to 16 rows, with a NAME / NOTE / ROWS reply format. The task loader
 (`tbd.eval.tasks`) looks for `tasks/<task>/<variant>/prompt.txt`, so the
 prompt moves to `tasks/t6/canonical/prompt.txt`. Each subject becomes a sibling
 variant:
 
 ```
-tasks/t6/canonical/   a little person (today's prompt)
+tasks/t6/canonical/   a person (today's prompt)
 tasks/t6/crab/
 tasks/t6/plumber/
 tasks/t6/frog/
@@ -241,7 +241,7 @@ sprites are, so they should be drawn to be recognizable, not to be clever.
 Two more checks help read the matrix. Random bitmaps should come back mostly as
 "none of these". If they don't, the judge is guessing. Some confusions are
 expected from the subjects themselves. A plumber is a person, so plumber
-sprites read as "a little person" are partly right, and that cell should be
+sprites read as "a person" are partly right, and that cell should be
 read apart from a frog read as a robot.
 
 Results are saved under `experiments/<exp>/describe/<describer-id>/`, with
