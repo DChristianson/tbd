@@ -1,6 +1,7 @@
 # Character design study (Task 6)
 
-**Status:** plan. Nothing here is built yet. The beads are under the epic
+**Status:** plan. The task folder and the `grade_reply` hook are built
+(tbd-2u0.1); the rest is not. The beads are under the epic
 tbd-2u0.
 
 ## Why

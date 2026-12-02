@@ -31,6 +31,8 @@ The contract in full: docs/design/execution.md, "Execution contract".
             response.md        the reply text
             thinking.md        the model's thinking, if any
             stream.jsonl       streamed chunks as received
+            design.json        design variants: the parsed NAME, NOTE and ROWS
+            design.png         design variants: the sprite, when the reply passed
             prog.asm           extracted program (absent if none); with --fix-syntax on,
                                the fixed program when the fixer changed it
             prog.orig.asm      the extracted program, when the fixer changed it
@@ -71,7 +73,14 @@ from tbd.paths import RACER_CHECK, ROOT
 TRUNCATED_ECHO_CHARS = 2000
 
 
-def feedback(asm_rec: dict, grade: Grade) -> str:
+def feedback(asm_rec: dict | None, grade: Grade, design: bool = False) -> str:
+    if design:
+        # A design variant's reply: the only feedback is on the format.
+        what = ("Your reply hit the output length limit before it was complete."
+                if grade.category == "truncated" else
+                "There was no design in your reply." if grade.category == "refusal" else
+                f"Your reply didn't follow the format: {grade.detail}.")
+        return f"{what}\n\nReply again in exactly the format asked for."
     if grade.category == "truncated":
         what = ("Your reply hit the output length limit before the program was complete, "
                 "so there was no complete ```asm code block to assemble.")
@@ -137,6 +146,12 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
         elif resp.get("done_reason") == "refusal":
             asm_rec, grade = empty, Grade(False, "refusal")
             workdir.mkdir(parents=True, exist_ok=True)
+        elif args.spec.is_design:
+            # A picture, not a program: the variant grades the reply itself.
+            code, asm_rec = None, None
+            grade = args.spec.grade_reply(text, workdir)
+            if not grade.ok and resp.get("done_reason") in ("length", "max_tokens"):
+                grade = Grade(False, "truncated", detail=grade.detail)
         elif code is None and resp.get("done_reason") in ("length", "max_tokens"):
             asm_rec, grade = empty, Grade(False, "truncated")
             workdir.mkdir(parents=True, exist_ok=True)
@@ -183,7 +198,7 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
             return {"passed": True, "attempts": attempt_no, "first_category": first,
                     "near_miss": first_near, "server_errors": server_errors}
         messages += [{"role": "assistant", "content": echoed_reply(resp, text, grade)},
-                     {"role": "user", "content": feedback(asm_rec, grade)}]
+                     {"role": "user", "content": feedback(asm_rec, grade, args.spec.is_design)}]
     return {"passed": False, "attempts": budget, "first_category": first,
             "near_miss": first_near, "server_errors": server_errors}
 
@@ -314,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
         p.error(f"--facts {args.facts}: the fact store has no facts for that condition")
     args.fact_ids = [f.fact_id for f in args.selected_facts]
 
-    if not RACER_CHECK.exists():
+    if not RACER_CHECK.exists() and not args.spec.is_design:
         p.error(f"racer-check not found at {RACER_CHECK}; see vendor/racer/NOTICE.md")
 
     if args.provider == "anthropic":
@@ -374,7 +389,8 @@ def main(argv: list[str] | None = None) -> int:
         "num_ctx": None if anthropic_run else (args.num_ctx or max(16384, effective_max_tokens(args) + 4096)),
         "num_thread": num_thread(args),
         "request_timeout_s": args.timeout,
-        "idle_timeout_s": None if anthropic_run else args.idle_timeout, "prompt": args.spec.prompt, "grader": "racer-check",
+        "idle_timeout_s": None if anthropic_run else args.idle_timeout, "prompt": args.spec.prompt,
+        "grader": "grade_reply" if args.spec.is_design else "racer-check",
         "task_dir": str(args.spec.dir.relative_to(ROOT)),
         # None: each check file's own random_seeds.
         "random_seeds": args.random_seeds,

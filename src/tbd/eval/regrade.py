@@ -58,11 +58,14 @@ def regrade(attempt_dir: Path) -> dict:
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         out_dir = attempt_dir / f"regrade-{stamp}"
         out_dir.mkdir()
-        code = extract_code(text)
-        if code is None:
+        spec = job_spec(attempt_dir)
+        code = None if spec.is_design else extract_code(text)
+        if spec.is_design:
+            new, asm_rec = spec.grade_reply(text, out_dir), None
+        elif code is None:
             new, asm_rec = Grade(False, "no_code"), None
         else:
-            asm_rec, new = grade_program(job_spec(attempt_dir), code, out_dir)
+            asm_rec, new = grade_program(spec, code, out_dir)
     record = {
         "attempt": str(attempt_dir.relative_to(ROOT)),
         "regraded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
