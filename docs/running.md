@@ -403,8 +403,8 @@ models:
 ```
 
 The key itself is only sent in the request's `Authorization` header. It is
-never written to `request.json`, `config.json` or a log; `config.json` records
-only the variable's name. Before a job makes its folder, case0 checks that the
+never written to `request.json` or `config.json`; `config.json` records only
+the variable's name. Before a job makes its folder, case0 checks that the
 variable is set and that `GET {base_url}/models` answers. That request costs
 nothing on any of these servers.
 
@@ -413,8 +413,8 @@ What each attempt records, beyond what every provider records:
 - **Usage and cost.** `attempt.json` holds the `usage` the server reported.
   On OpenRouter that includes `cost` in dollars, which also goes to
   `cost_usd`; the client asks OpenRouter for it, and only OpenRouter, because
-  OpenAI's own API rejects fields it doesn't know. Other servers leave
-  `cost_usd` empty.
+  OpenAI's own API rejects fields it doesn't know. Other servers normally
+  report no cost, which leaves `cost_usd` empty.
 - **Identity.** A gateway can route one model name to different providers or
   quantizations, so the name sent (`requested_model`) is kept beside the name
   the reply gives (`served_model`). OpenRouter's reply also names the provider
@@ -440,8 +440,8 @@ seed. Some models reject a temperature, and OpenAI's own API wants
 `max_completion_tokens` for its reasoning models; neither case is handled
 yet, so use those models through a gateway that translates. The provider has
 no thinking switch: `think` is not sent, because the API has no standard
-field for it. A 429 or 5xx reply before the stream starts is retried twice,
-within the request's deadline; after that, and for any other HTTP error, the
+field for it. A 429, 500, 502, 503 or 504 reply before the stream starts is
+retried twice, within the request's deadline; after that, and for any other HTTP error, the
 attempt is a server error.
 
 ## Secrets
