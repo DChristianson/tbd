@@ -22,7 +22,7 @@ def test_well_formed_reply_passes_and_writes_its_files(tmp_path):
     g = grade(REPLY, tmp_path)
     assert g.ok and g.category == "pass"
     design = json.loads((tmp_path / "design.json").read_text())
-    assert design["name"] == "Little Guy" and design["rows"] == ROWS and design["ok"]
+    assert design["name"] == "Little Guy" and design["rows"] == ROWS
     assert (tmp_path / "design.png").read_bytes().startswith(b"\x89PNG")
 
 
@@ -43,7 +43,7 @@ def test_wrong_width_names_the_row(tmp_path):
     text = REPLY.replace("01111110", "011111100")
     g = grade(text, tmp_path)
     assert g.category == "wrong_width" and "row 4" in g.detail
-    assert json.loads((tmp_path / "design.json").read_text())["category"] == "wrong_width"
+    assert json.loads((tmp_path / "design.json").read_text())["rows"][3] == "011111100"
     assert not (tmp_path / "design.png").exists()
 
 

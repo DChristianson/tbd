@@ -117,8 +117,9 @@ def grade_sprite_reply(text: str, workdir: Path, *, width: int = 8, min_rows: in
     grade = grade_sprite(sprite, problem, width=width, min_rows=min_rows, max_rows=max_rows)
     workdir.mkdir(parents=True, exist_ok=True)
     if sprite.rows:
-        (workdir / "design.json").write_text(json.dumps(
-            {**sprite.to_dict(), "ok": grade.ok, "category": grade.category}, indent=2) + "\n")
+        # The design only: the grade is attempt.json's, and case0 may still
+        # change it (a failing reply cut off at the length limit is truncated).
+        (workdir / "design.json").write_text(json.dumps(sprite.to_dict(), indent=2) + "\n")
     if grade.ok:
         (workdir / "design.png").write_bytes(sprite_png(sprite.rows))
     return grade
