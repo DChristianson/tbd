@@ -1,7 +1,7 @@
 # Character design study (Task 6)
 
 **Status:** plan. Nothing here is built yet. The beads are under the epic
-named in the last section.
+tbd-2u0.
 
 ## Why
 
@@ -18,7 +18,7 @@ The study asks three questions instead:
    its description is to the subject that was asked for.
 3. **Can you tell who drew it? (authorship)** We train a classifier on the
    catalog and measure how well it predicts which model drew a sprite it has
-   not seen. Human-drawn sprites take part as one more author.
+   not seen. Human-drawn sprites can take part as one more author.
 
 The decisions a reviewer should check are in the sections below. Each one says
 what was chosen and why.
@@ -94,10 +94,11 @@ temperature: 0.7
 ```
 
 The sample count is the main cost knob. The authorship classifier needs enough
-examples per model, and 50 per subject gives 200 per model. That is small for a
-classifier but large enough to compare against chance. The first run should
-use `samples: 1` as a dry request for the user to inspect, as with every other
-task.
+examples per model. With 50 per subject, each model gets 250 across the five
+subjects. That is small for a classifier but large enough to compare against
+chance. Before the full run, a run with `samples: 1` sends one real request per
+job, so the user can inspect the request and reply before any more samples are
+spent. Every other task does the same.
 
 ## The catalog
 
@@ -195,8 +196,10 @@ result, because a change to them could change the scores.
 
 The study uses several describers, at least two from different model families.
 A single describer's taste would otherwise become part of every fidelity
-score. `--describer` can be given more than once, and each describer runs the
-whole pipeline on its own (repeats, judge, human calibration). The report shows
+score. `--describer` can be given more than once. Each describer gets its own
+repeats, embedding scores and human calibration. The judge described below is
+one fixed model, shared by all describers, so that differences between
+describers are not mixed with differences between judges. The report shows
 fidelity per describer first. The headline score is the mean across describers,
 and it is shown only next to the per-describer scores. A model that ranks high
 with one describer and low with another has drawn something only one of them
@@ -219,13 +222,14 @@ baselines that are computed the same way:
 - the human-drawn sprites, as a reference point.
 
 A second score uses the same descriptions. An LLM judge sees the description
-and picks the subject it matches from the four subjects plus "none of these".
+and picks the subject it matches from the five subjects plus "none of these".
 The result is a confusion matrix, which is easier to interpret than a cosine.
 The judge's answer also checks the embedding score: if the two disagree a lot,
 the embedding is the suspect.
 
-The matrix is built separately for each author, and the human sprites' matrix
-calibrates the describer and judge together. It answers a narrow question:
+The matrix is built separately for each describer and each author. For a
+given describer, the human sprites' matrix calibrates that describer and the
+shared judge together. It answers a narrow question:
 given a sprite that a person drew of that subject, can the describer and judge
 recover the subject at this resolution? If human frogs mostly come back as
 "frog", a model whose frogs don't has drawn an unrecognizable frog. If human
@@ -234,7 +238,7 @@ say little. The human result is not a ceiling, because a model could draw a
 clearer frog than our human artists did. It also depends on how good the human
 sprites are, so they should be drawn to be recognizable, not to be clever.
 
-Two more inputs bound the matrix. Random bitmaps should come back mostly as
+Two more checks help read the matrix. Random bitmaps should come back mostly as
 "none of these". If they don't, the judge is guessing. Some confusions are
 expected from the subjects themselves. A plumber is a person, so plumber
 sprites read as "a little person" are partly right, and that cell should be
@@ -254,17 +258,22 @@ classifies among the models only. Human sprites join as one more author when
 they exist, and the report then shows the results with and without them.
 
 `python -m tbd.eval.authorship <exp>` trains a classifier to predict the author
-(each model, plus `human` when there are human sprites) from the bitmap alone. Each sprite is padded to
-8 × 16, giving 128 binary features. The first classifier is logistic
+(each model, plus `human` when there are human sprites) from the bitmap alone.
+Each sprite is used as the model wrote it, top row first, and padded with
+blank rows at the bottom to 8 × 16, giving 128 binary features. The classifier
+does not get the position-normalized bitmap that the catalog uses. Where a
+model places its figure, such as leaving a blank row on top, can be part of
+its style. A second run on normalized bitmaps shows how much of the accuracy
+comes from placement alone. The first classifier is logistic
 regression. It is quick to train, and a linear model on 128 binary pixels is a
 reasonable baseline at this data size. A small CNN is a follow-up if the linear
 model beats chance only slightly.
 
-The classifier trains and tests on every sample, duplicates included. Models
-repeat themselves, so the same bitmap can appear in training and test, and
-then the classifier only memorizes it. To avoid this, the split is grouped by
-distinct design: all copies of an exact design go to the same fold (grouped
-k-fold cross-validation). Designs that differ by a pixel or two may still land
+Models repeat themselves, so a random split would put copies of the same
+bitmap in both training and test, and the classifier would only have to
+memorize them. To avoid this, the split is grouped by distinct design: all
+copies of an exact design go to the same fold (grouped k-fold
+cross-validation). Every sample is still used, duplicates included. Designs that differ by a pixel or two may still land
 in different folds, and that is intended. A model that keeps drawing small
 variations of the same figure has a recognizable style, and that style is what
 this score measures. The report gives accuracy against chance (1 / number of
@@ -327,9 +336,9 @@ copying rather than designing.
 
 ## Open questions for the user
 
-- **The describers and the embedding model.** Which vision models to use as
-  describers (any provider; see the fidelity section), and which local Ollama
-  model to use for the embeddings.
+- **The describers, the judge and the embedding model.** The fidelity section
+  proposes a default pair of describers, to be confirmed. The judge model and
+  the local Ollama embedding model are not chosen yet.
 - **Human sprites.** Who draws them, and whether the homebrew manifest is worth
   building. Neither one blocks the authorship test.
 - **Models.** Which models are in the first run. Authorship accuracy depends on
@@ -337,6 +346,6 @@ copying rather than designing.
 
 ## Beads
 
-Epic: "Character design study (Task 6)". Its children follow the sections
+Epic tbd-2u0, "Character design study (Task 6)". Its children follow the sections
 above: the task folder and `grade_reply` hook, the experiment, the catalog, the
 describer and fidelity score, the authorship classifier and the human sprites.
