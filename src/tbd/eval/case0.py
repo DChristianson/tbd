@@ -177,6 +177,9 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
             "provider": args.provider, "requested_model": args.model,
             "served_model": resp.get("served_model", args.model),
             "fallback_ran": resp.get("fallback_ran", False), "cost_usd": resp.get("cost_usd"),
+            # openai-compat: the provider's usage as reported (tokens, and cost on
+            # OpenRouter) and the provider a gateway routed the request to.
+            "usage": resp.get("usage"), "served_provider": resp.get("served_provider"),
         }
         (workdir / "attempt.json").write_text(json.dumps(record, indent=2))
         log.write(json.dumps(record) + "\n")
@@ -215,6 +218,12 @@ def chat(args, messages: list[dict], seed: int, workdir: Path) -> dict:
         return claude_chat(args.model, messages, max_tokens=effective_max_tokens(args),
                            effort=args.effort,
                            timeout_s=args.timeout, save_to=workdir)
+    if args.provider == "openai-compat":
+        from tbd.eval.openai_compat_client import openai_chat
+        return openai_chat(args.base_url, args.model, messages, temperature=args.temperature,
+                           seed=seed, max_tokens=effective_max_tokens(args),
+                           api_key_env=args.api_key_env, timeout_s=args.timeout,
+                           idle_timeout_s=args.idle_timeout, save_to=workdir)
     if args.provider == "runpod":
         from tbd.eval.runpod_client import runpod_chat
         return runpod_chat(args.endpoint, args.model, messages, temperature=args.temperature,
@@ -248,7 +257,11 @@ ANTHROPIC_MAX_TOKENS = 64000
 
 
 def model_host(args) -> str | None:
-    """Where the model was served: the Ollama URL, or runpod:<endpoint id>."""
+    """Where the model was served: the Ollama URL, runpod:<endpoint id>, or an
+    OpenAI-compatible base URL (without credentials)."""
+    if args.provider == "openai-compat":
+        from tbd.eval.openai_compat_client import host
+        return host(args.base_url)
     if args.provider == "runpod":
         return f"runpod:{args.endpoint}"
     if args.provider == "ollama":
@@ -266,8 +279,19 @@ def effective_max_tokens(args) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("--provider", choices=("ollama", "anthropic", "runpod"), default="ollama",
-                   help="runpod: Ollama on a RunPod serverless endpoint (--endpoint)")
+    p.add_argument("--provider", choices=("ollama", "anthropic", "runpod", "openai-compat"),
+                   default="ollama",
+                   help="runpod: Ollama on a RunPod serverless endpoint (--endpoint); "
+                        "openai-compat: POST {--base-url}/chat/completions")
+    p.add_argument("--base-url", default=None,
+                   help="openai-compat only: the API root, e.g. https://openrouter.ai/api/v1 "
+                        "or http://127.0.0.1:8080/v1")
+    p.add_argument("--api-key-env", default=None,
+                   help="openai-compat only: the environment variable holding the API key "
+                        "(unset: no key is sent). The key itself is never recorded.")
+    p.add_argument("--runtime-record", default=None,
+                   help="openai-compat only: a JSON file a self-hosted server writes at "
+                        "start (runtime, quantization, weights_hash), recorded in config.json")
     p.add_argument("--endpoint", default=None,
                    help="runpod only: the serverless endpoint id (default: TBD_RUNPOD_ENDPOINT "
                         "from the environment or .env.runpod)")
@@ -357,6 +381,25 @@ def main(argv: list[str] | None = None) -> int:
         except RunPodError as e:
             p.error(f"RunPod endpoint {args.endpoint} not usable: {e}")
 
+    runtime_record = None
+    if args.provider == "openai-compat":
+        # Check the key and the server before any run folder exists. GET /models
+        # costs nothing on any of the servers this provider targets.
+        from tbd.eval.openai_compat_client import (EndpointError, check_endpoint,
+                                                   read_runtime_record)
+        if not args.base_url:
+            p.error("--provider openai-compat needs --base-url")
+        try:
+            listed = check_endpoint(args.base_url, args.api_key_env)
+        except EndpointError as e:
+            p.error(f"endpoint not usable for {args.model}: {e}")
+        if listed and args.model not in listed:
+            print(f"warning: {model_host(args)}/models doesn't list {args.model}", flush=True)
+        try:
+            runtime_record = read_runtime_record(args.runtime_record)
+        except (OSError, ValueError) as e:
+            p.error(f"--runtime-record: {e}")
+
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     exp_id = args.experiment or f"case0-{stamp}"
     exp_dir = args.out / exp_id
@@ -368,12 +411,18 @@ def main(argv: list[str] | None = None) -> int:
 
     anthropic_run = args.provider == "anthropic"
     runpod_run = args.provider == "runpod"
+    compat_run = args.provider == "openai-compat"
+    record = runtime_record or {}
     config = {
         "provider": args.provider,
         "model": args.model,
-        # The RunPod worker doesn't expose Ollama's model list, so no digest there.
-        "model_digest": None if anthropic_run or runpod_run else model_digest(args.model),
-        "runtime": "anthropic-api" if anthropic_run else "ollama",
+        # The RunPod worker doesn't expose Ollama's model list, so no digest
+        # there. An OpenAI-compatible server reports none; a self-hosted one's
+        # runtime record may carry its weights hash.
+        "model_digest": (record.get("weights_hash") if compat_run
+                         else None if anthropic_run or runpod_run else model_digest(args.model)),
+        "runtime": ("anthropic-api" if anthropic_run
+                    else record.get("runtime", "openai-compat") if compat_run else "ollama"),
         "model_host": model_host(args),
         "compute": compute(),
         "run_code": run_code(),
@@ -400,6 +449,15 @@ def main(argv: list[str] | None = None) -> int:
         # Per job: the manifest only has the experiment's first job's toolchain.
         "toolchain": toolchain(),
     }
+    if compat_run:
+        # The variable's name, never its value.
+        config["api_key_env"] = args.api_key_env
+        config["quantization"] = record.get("quantization")
+        config["runtime_record"] = runtime_record
+        # Not sent: the server sets its own context window, and this API has
+        # no standard thinking switch.
+        config["num_ctx"] = None
+        config["thinking"] = None
     manifest = exp_dir / "manifest.json"
     if not manifest.exists():
         manifest.write_text(json.dumps({"experiment_id": exp_id, "created": stamp,

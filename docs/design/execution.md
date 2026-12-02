@@ -137,7 +137,10 @@ There are two clients, one per kind of API:
 - **OpenAI-compatible (in the cloud):** llama.cpp server and vLLM expose only
   `/v1/chat/completions`. That API has no standard way to report the weights
   hash or the chat template, so the pod records them itself when it starts
-  (for example, by hashing the GGUF file).
+  (for example, by hashing the GGUF file). The `openai-compat` provider
+  (`openai_compat_client.openai_chat`) is this client; it also serves hosted
+  APIs and gateways. docs/running.md, "OpenAI-compatible endpoints", describes
+  its settings and what it records.
 
 ## Experiment definition
 
@@ -148,7 +151,8 @@ are tracked in `experiments.d/` (`experiments/` is output); the T1 baseline is
 
 ```yaml
 experiment: t1-baseline            # the folder: experiments/t1-baseline/
-models:                            # provider (ollama | anthropic, default ollama),
+models:                            # provider (ollama | anthropic | runpod |
+                                   #   openai-compat, default ollama),
   - { provider: ollama, model: llama3.1 }    # model, and any setting below
   - { model: "qwen2.5-coder:14b", num_ctx: 16384 }   # as a per-model override
 facts: [none]                      # fact conditions
