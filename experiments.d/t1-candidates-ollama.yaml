@@ -1,0 +1,51 @@
+# Task 1 with contributed facts and tool feedback: mid-size open-weight models
+# between qwen3.6:27b and the frontier (tbd-dpu.16). Same settings, seed and
+# gate as t1-baseline-facts.yaml, so each row compares directly with
+# qwen3.6:27b's results there (13/60 passed; 0/10 on pal and split-lr).
+# qwen3.6:27b is not rerun.
+#
+# Why these three:
+# - qwen3.8:27b: qwen3.6:27b's successor at the same size, so any difference
+#   comes from the newer generation, not from size.
+# - qwen3-coder-next: 80B mixture of experts, 3B active per token. A coding
+#   model that fits one 80 GB card.
+# - gpt-oss:120b: open weights from OpenAI, the maker of Codex's model on
+#   GameCraft-Bench.
+#
+# Hardware: one 80 GB card (A100 or H100). qwen3-coder-next is 52 GB and
+# gpt-oss:120b about 65 GB; the pod runner loads one model at a time.
+#
+# Gate: each model runs canonical first, and its five other variants run only
+# if some canonical attempt passed. 3 to 18 jobs.
+#
+# Run t1-candidates-ollama-dry.yaml first and inspect its replies.
+#
+#   python -m tbd.eval.podrunner experiments.d/t1-candidates-ollama.yaml --no-sync --dry-run
+experiment: t1-candidates-ollama
+
+models:
+  - { provider: ollama, model: "qwen3.8:27b", num_ctx: 20480, max_tokens: 16384,
+      timeout: 1800, idle_timeout: 300 }
+  - { provider: ollama, model: qwen3-coder-next, num_ctx: 20480, max_tokens: 16384,
+      timeout: 1800, idle_timeout: 300 }
+  - { provider: ollama, model: "gpt-oss:120b", num_ctx: 20480, max_tokens: 16384,
+      timeout: 1800, idle_timeout: 300 }
+
+facts: [contributed]
+
+tasks:
+  - { id: t1, variants: all }
+
+modes: [tool-feedback]
+
+gate: [t1/canonical]
+gate_on: pass
+
+samples: 10
+seed: 42
+temperature: 0.7
+num_ctx: 8192
+max_tokens: 4096
+retries: 3
+timeout: 900
+parallel: 1
