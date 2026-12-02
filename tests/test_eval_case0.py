@@ -222,6 +222,12 @@ def test_anthropic_default_max_tokens(monkeypatch):
     assert case0.effective_max_tokens(args) == 4096
     args = fake_main_args(["--provider", "anthropic", "--model", "x", "--max-tokens", "1000"])
     assert case0.effective_max_tokens(args) == 1000
+    args = fake_main_args(["--provider", "openai-compat", "--model", "x",
+                           "--base-url", "http://127.0.0.1:1/v1"])
+    assert case0.effective_max_tokens(args) == 32000
+    args = fake_main_args(["--provider", "openai-compat", "--model", "x",
+                           "--base-url", "http://127.0.0.1:1/v1", "--max-tokens", "1000"])
+    assert case0.effective_max_tokens(args) == 1000
 
 
 def _ref():

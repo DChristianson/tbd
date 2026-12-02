@@ -254,6 +254,10 @@ def num_thread(args) -> int | None:
 # Claude requests stream, so a large cap is safe and only what's used is billed;
 # 4096 truncated Claude Haiku 5.5 mid-thinking. Local models keep 4096.
 ANTHROPIC_MAX_TOKENS = 64000
+# The same reasoning for openai-compat, which also streams and bills only what
+# is generated, but lower: some models behind these APIs cap output near 32K
+# (Kimi at 32,768), and a gateway may reject a request above a model's cap.
+OPENAI_COMPAT_MAX_TOKENS = 32000
 
 
 def model_host(args) -> str | None:
@@ -274,7 +278,8 @@ def model_host(args) -> str | None:
 def effective_max_tokens(args) -> int:
     if args.max_tokens:
         return args.max_tokens
-    return ANTHROPIC_MAX_TOKENS if args.provider == "anthropic" else MAX_OUTPUT_TOKENS
+    return {"anthropic": ANTHROPIC_MAX_TOKENS,
+            "openai-compat": OPENAI_COMPAT_MAX_TOKENS}.get(args.provider, MAX_OUTPUT_TOKENS)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -308,7 +313,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--temperature", type=float, default=0.7)
     p.add_argument("--max-tokens", type=int, default=None,
                    help=f"output cap, including thinking (default: {ANTHROPIC_MAX_TOKENS} for "
-                        f"anthropic, {MAX_OUTPUT_TOKENS} for ollama)")
+                        f"anthropic, {OPENAI_COMPAT_MAX_TOKENS} for openai-compat, "
+                        f"{MAX_OUTPUT_TOKENS} for ollama and runpod)")
     p.add_argument("--num-ctx", type=int, default=None,
                    help="context window (default: max(16384, max-tokens + 4096))")
     p.add_argument("--num-thread", type=int, default=None,

@@ -395,7 +395,6 @@ models:
     model: deepseek/deepseek-v4-flash         # the model ID, exactly as the server expects it
     base_url: https://openrouter.ai/api/v1
     api_key_env: OPENROUTER_API_KEY           # the variable's name, not the key
-    max_tokens: 32000                         # the default (4096) is too small for reasoning models
   - provider: openai-compat
     model: qwen2.5-coder-14b-q4_k_m
     base_url: http://127.0.0.1:8080/v1        # llama.cpp server; no key
@@ -435,7 +434,10 @@ when it starts, for example `{"runtime": "llamacpp", "quantization":
 `openai-compat` and the other two are empty. Nothing yet writes the record
 on a pod, and case0 reads it only from a local path.
 
-Requests send `seed`, `temperature` and `max_tokens`. Some servers ignore the
+Requests send `seed`, `temperature` and `max_tokens`. `max_tokens` defaults to
+32000 for this provider, not 4096 as for Ollama, because a reasoning model's
+thinking counts against it; some models behind these APIs cap output near
+32K. Some servers ignore the
 seed. Some models reject a temperature, and OpenAI's own API wants
 `max_completion_tokens` for its reasoning models; neither case is handled
 yet, so use those models through a gateway that translates. The provider has
