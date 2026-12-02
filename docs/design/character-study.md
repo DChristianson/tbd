@@ -1,0 +1,342 @@
+# Character design study (Task 6)
+
+**Status:** plan. Nothing here is built yet. The beads are under the epic
+named in the last section.
+
+## Why
+
+The other tasks ask a model for a program and grade whether it runs. Task 6
+asks for a picture: an 8-pixel-wide, one-color Atari 2600 player sprite of a
+named subject. There is no right answer, so the question is not "did it pass".
+The study asks three questions instead:
+
+1. **What does each model draw?** We sample many designs per model and subject,
+   then catalog the distinct ones. This shows how varied each model's output is
+   and whether different models converge on the same few drawings.
+2. **Is the drawing recognizable? (fidelity)** A separately configured model
+   describes the sprite without seeing the prompt. We then measure how close
+   its description is to the subject that was asked for.
+3. **Can you tell who drew it? (authorship)** We train a classifier on the
+   catalog and measure how well it predicts which model drew a sprite it has
+   not seen. Human-drawn sprites take part as one more author.
+
+The decisions a reviewer should check are in the sections below. Each one says
+what was chosen and why.
+
+## The task folder
+
+`tasks/t6/tiny-bitmap-dude/prompt.md` holds the canonical prompt: "a little
+person", 8 to 16 rows, with a NAME / NOTE / ROWS reply format. The task loader
+(`tbd.eval.tasks`) looks for `tasks/<task>/<variant>/prompt.txt`, so the
+prompt moves to `tasks/t6/canonical/prompt.txt`. Each subject becomes a sibling
+variant:
+
+```
+tasks/t6/canonical/   a little person (today's prompt)
+tasks/t6/crab/
+tasks/t6/plumber/
+tasks/t6/frog/
+tasks/t6/robot/
+    prompt.txt        canonical with the subject swapped; nothing else changes
+    subject.txt       the subject in a few words; what fidelity compares to
+    check.py          defines grade_reply(); shared logic lives in a helper module
+    reference.txt     a well-formed reply; proves the parser accepts one
+    broken/*.txt      replies that must be rejected (9-wide row, 20 rows, no ROWS:)
+    human/*.txt       optional: human-drawn sprites in the same format, with NOTICE.md
+```
+
+Only the subject changes between variants. If anything else differed, a
+difference between subjects could come from the wording instead of the
+subject. The "plumber" prompt names an occupation, not a character. Whether
+models converge on a famous video game plumber is one of the results to look
+for in the catalog, so the prompt must not suggest one.
+
+## Grading a reply
+
+A design task has no program to assemble, so the program grader cannot be
+used. The plan adds one optional hook. If a variant's `check.py` defines
+`grade_reply(text, workdir) -> Grade`, case0 calls it instead of extracting
+code and assembling. This keeps the task's own logic in the task folder, as
+the task-spec doc requires. `grading.py` stays task-agnostic.
+
+`grade_reply` parses NAME, NOTE and ROWS, then writes `design.json`
+(`{name, note, rows}`) and `design.png` into the attempt folder. A reply passes
+when it is well-formed. The failure categories are `malformed` (missing
+fields), `wrong_width` (a row that is not 8 characters of 0 and 1),
+`height_out_of_range` (fewer than 8 or more than 16 rows) and `blank` (no
+pixel set). These categories tell us how often each model fails to follow the
+format, which is a cheap result on its own. Well-formedness is the only gate,
+because a pass/fail on the picture's content is what the fidelity score
+measures.
+
+The study runs one-shot only. Tool feedback ("row 3 is 9 characters") could be
+added later. The study leaves it out because a retry also changes the design,
+and that would mix format repair into the authorship signal.
+
+`tests/test_tasks.py` treats a design variant differently from a program
+variant. A design variant needs `reference.txt` instead of `reference.asm`.
+The test checks that the reference passes `grade_reply`, that every
+`broken/*.txt` fails it, and that every `human/*.txt` passes it.
+
+## Running it
+
+The experiment definition format does not change:
+
+```yaml
+experiment: t6-character-study
+models: [...]                  # every model we can reach
+facts: [none]
+tasks: [{ id: t6, variants: all }]
+modes: [one-shot]
+samples: 50
+seed: 42
+temperature: 0.7
+```
+
+The sample count is the main cost knob. The authorship classifier needs enough
+examples per model, and 50 per subject gives 200 per model. That is small for a
+classifier but large enough to compare against chance. The first run should
+use `samples: 1` as a dry request for the user to inspect, as with every other
+task.
+
+## The catalog
+
+`python -m tbd.eval.catalog experiments/t6-character-study` reads every
+`design.json` and writes `experiments/<exp>/catalog/`. The catalog is a
+derived view. It is rebuilt from scratch each time, and it never changes the
+attempts.
+
+Two designs count as the same design only when their pixels match exactly,
+apart from position. The match ignores blank rows above and below the figure,
+and blank columns to its left. This makes a sprite drawn one pixel lower or
+further right equal to the original, because the prompt fixes neither position.
+Nothing else is treated as equal. A sprite that differs by a single pixel, or
+one that is a mirror image, is a different design. At this resolution one pixel
+can be an eye, a hand or a hat brim, so any looser rule would merge characters
+that a viewer would see as different. Each attempt's `design.json` also keeps
+the bitmap exactly as the model wrote it.
+
+The catalog can also show near neighbours: designs a few pixels apart, placed
+next to each other on the contact sheet. This is only a way to browse the
+catalog. Neighbours are never merged, and no score or metric uses them.
+
+The catalog reports two diversity metrics per model and subject. The first is
+distinct designs per sample (for example 12 of 50), which is easy to read. The
+second is the entropy of the model's design distribution. Entropy separates a
+model that draws one design 40 times plus ten one-offs from a model that draws
+five designs ten times each, although their distinct counts could be close.
+
+The output is `index.html`, a contact sheet per subject. Each distinct design
+appears once, with how often each model drew it and the names the models gave
+it. The output also includes `catalog.json` for the scoring steps. PNGs are
+written with the standard library (`zlib` and a hand-written PNG chunk writer),
+so the catalog needs no new dependency.
+
+## Fidelity score
+
+`python -m tbd.eval.describe <exp> --describer <provider:model>` sends each
+distinct design to the describer and asks what the sprite depicts, in one short
+sentence. The describer never sees the prompt, the NAME or the NOTE. Those
+would give the answer away. Each distinct design is described a fixed number
+of times (`--repeats`, default 3), whether one sample drew it or 30. A design's
+score is the mean over its repeats. The spread across repeats is reported
+separately as the describer's own inconsistency. Keeping that spread apart
+stops a describer that answers differently each time from looking like a model
+whose drawings are hard to recognize. Because only exact matches are merged,
+no two different drawings ever share a description.
+
+Each model's score is the mean over all of its samples, not over its distinct
+designs. A design drawn 30 times counts 30 times. This weighting means that
+deduplicating saves requests without shrinking the sample. Confidence intervals
+come from resampling the attempts.
+
+The describer receives the sprite as an image by default (the PNG, scaled up
+with square pixels). An image is closest to what "recognizable" means. A
+text-rows mode (`--as rows`) exists for describers without vision, and as an
+ablation. A model reading 0s and 1s may recognize a shape that it would miss in
+the picture, or the reverse.
+
+The describer can be any model on the providers the experiments already use.
+No one provider is assumed. Each provider can take an image:
+
+- **Ollama** accepts base64 images in a message's `images` field on `/api/chat`
+  for vision models such as `gemma3`, `qwen2.5vl`, `llama3.2-vision` and
+  `llava`.
+- **RunPod** passes messages through unchanged to an Ollama worker, so the same
+  field works, as long as the endpoint serves a vision model.
+- **Anthropic** takes an image content block in the message.
+
+The model clients gain an optional image argument, and each one sends it in
+its provider's own form. A text-only model can still be a describer through
+`--as rows`. A describer should not be one of the models being scored, because
+it may recognize its own drawings more easily. For the same reason, it is
+better if it is not from the same family as a scored model.
+
+Recommended starting describers, all small enough for Ollama on one machine:
+
+| Model | Family | Size | Why |
+|---|---|---|---|
+| `gemma3:12b` | Google | 12B | strong general image understanding for its size |
+| `llama3.2-vision:11b` | Meta | 11B | a second family, widely used as a baseline |
+| `qwen2.5vl:7b` | Alibaba | 7B | good at small details, but the same family as the Qwen models we score |
+| `moondream` | Moondream | 1.8B | a deliberately weak floor; shows how much the describer's ability matters |
+
+The first two are the default pair, since they come from different families
+and neither has been a scored model so far. Qwen2.5-VL is a candidate only if
+no Qwen model is being scored. Newer vision models may exist by the time of
+the run, so check the Ollama library first. A larger or hosted describer can be
+added later as a further describer, as a check on the small ones.
+
+Small vision models are poor at tiny images. The PNG sent to them is scaled up
+with nearest-neighbour scaling to about 256 pixels tall, so each sprite pixel
+becomes a sharp block. It is drawn dark on a plain light background with a
+margin around the sprite. The image settings are recorded with each describer
+result, because a change to them could change the scores.
+
+The study uses several describers, at least two from different model families.
+A single describer's taste would otherwise become part of every fidelity
+score. `--describer` can be given more than once, and each describer runs the
+whole pipeline on its own (repeats, judge, human calibration). The report shows
+fidelity per describer first. The headline score is the mean across describers,
+and it is shown only next to the per-describer scores. A model that ranks high
+with one describer and low with another has drawn something only one of them
+can read. That disagreement is a result in itself, so the report lists the
+designs on which the describers disagree most. Each describer's human
+calibration is shown beside its scores, so a weak describer can be discounted
+on evidence rather than by choice.
+
+Scoring embeds the description and the variant's `subject.txt` with an
+embedding model and takes their cosine similarity. The embedding model is
+Ollama's `/api/embed` (for example `nomic-embed-text`), which runs locally.
+Anthropic has no embeddings API. `subject.txt` is used instead of the prompt
+because the prompt is mostly format instructions, and those would dominate the
+embedding.
+
+Raw cosine similarity has no fixed scale, so the score is reported next to two
+baselines that are computed the same way:
+
+- random bitmaps with the same height and pixel density, as the floor;
+- the human-drawn sprites, as a reference point.
+
+A second score uses the same descriptions. An LLM judge sees the description
+and picks the subject it matches from the four subjects plus "none of these".
+The result is a confusion matrix, which is easier to interpret than a cosine.
+The judge's answer also checks the embedding score: if the two disagree a lot,
+the embedding is the suspect.
+
+The matrix is built separately for each author, and the human sprites' matrix
+calibrates the describer and judge together. It answers a narrow question:
+given a sprite that a person drew of that subject, can the describer and judge
+recover the subject at this resolution? If human frogs mostly come back as
+"frog", a model whose frogs don't has drawn an unrecognizable frog. If human
+frogs also fail, the describer is the limit, and that subject's model scores
+say little. The human result is not a ceiling, because a model could draw a
+clearer frog than our human artists did. It also depends on how good the human
+sprites are, so they should be drawn to be recognizable, not to be clever.
+
+Two more inputs bound the matrix. Random bitmaps should come back mostly as
+"none of these". If they don't, the judge is guessing. Some confusions are
+expected from the subjects themselves. A plumber is a person, so plumber
+sprites read as "a little person" are partly right, and that cell should be
+read apart from a frog read as a robot.
+
+Results are saved under `experiments/<exp>/describe/<describer-id>/`, with
+one record per design (the request, the reply, the embedding model and the
+score). A different describer gets a different folder, so describers can be
+compared and none of them overwrites another.
+
+## Authorship score
+
+The authorship test stands on its own. It needs only the experiment's designs
+and the catalog's grouping of exact duplicates. It does not wait for the
+describers, the fidelity score or the human sprites. The first version
+classifies among the models only. Human sprites join as one more author when
+they exist, and the report then shows the results with and without them.
+
+`python -m tbd.eval.authorship <exp>` trains a classifier to predict the author
+(each model, plus `human` when there are human sprites) from the bitmap alone. Each sprite is padded to
+8 × 16, giving 128 binary features. The first classifier is logistic
+regression. It is quick to train, and a linear model on 128 binary pixels is a
+reasonable baseline at this data size. A small CNN is a follow-up if the linear
+model beats chance only slightly.
+
+The classifier trains and tests on every sample, duplicates included. Models
+repeat themselves, so the same bitmap can appear in training and test, and
+then the classifier only memorizes it. To avoid this, the split is grouped by
+distinct design: all copies of an exact design go to the same fold (grouped
+k-fold cross-validation). Designs that differ by a pixel or two may still land
+in different folds, and that is intended. A model that keeps drawing small
+variations of the same figure has a recognizable style, and that style is what
+this score measures. The report gives accuracy against chance (1 / number of
+authors) and against always guessing the most common author, a per-author
+confusion matrix, and the accuracy per subject. The per-subject results show
+whether a model has a recognizable style or only a recognizable frog.
+
+The classifier sees only the bitmap. NAME and NOTE probably identify a model
+more easily than the drawing does, so a text-based classifier would answer a
+different question. It can be added later as a separate score.
+
+This step adds numpy and scikit-learn as a new optional extra, `study`, so the
+base install stays light.
+
+## Human examples
+
+Human sprites are optional for the study as a whole. Authorship runs without
+them. Fidelity also runs without them, but its scores then have only the
+random-bitmap floor and nothing to compare against at the top. The human author
+is a single class. Splitting it by artist would need more sprites per artist
+than we are likely to have.
+
+### Drawn for the project (the main source)
+
+People we know draw sprites from the exact prompt of each variant, about 10 per
+subject. They go in `tasks/t6/<variant>/human/*.txt` in the reply format, so
+the same parser reads them, and NOTICE.md records who drew them. Drawing them
+for the project solves two problems. First, there is no licensing question.
+Second, they are the right calibration for fidelity, because they were drawn
+to be recognized from the same prompt the models got.
+
+### Homebrew games (optional, never redistributed)
+
+Sprites from Atari 2600 homebrew games are a possible second source. Only
+games released in 2019 or earlier qualify. The cutoff is there to make sure a
+person drew each sprite, because tools that could generate pixel art became
+common in 2021–2022.
+
+A homebrew game is its author's copyrighted work, even when it is free to
+download. Crediting the author does not give us permission to copy it. Using
+the sprites privately for research, and publishing only scores, is a much
+weaker claim on the author's work than redistributing the sprites. So this
+source is set up to never redistribute them, unless a game's license allows
+reuse (GPL, MIT, Creative Commons) or its author gives permission:
+
+- The repo holds only a manifest: game, author, year, the URL of the published
+  source and which sprite table to read.
+- A script fetches the source and extracts the sprites into a gitignored folder
+  at run time.
+- The catalog and reports never show a homebrew sprite. They show only scores.
+
+Extraction reads the `.byte` tables in assembly or the `player0:` blocks in
+batari Basic. It keeps only 8-wide sprites that are 8 to 16 rows tall, and only
+the first frame of each animation. Each sprite is assigned to a subject by
+hand, from what the game says it is.
+
+Models have probably seen pre-2020 homebrews in training. The catalog flags any
+model design that exactly matches a human sprite and counts it per model, as
+copying rather than designing.
+
+## Open questions for the user
+
+- **The describers and the embedding model.** Which vision models to use as
+  describers (any provider; see the fidelity section), and which local Ollama
+  model to use for the embeddings.
+- **Human sprites.** Who draws them, and whether the homebrew manifest is worth
+  building. Neither one blocks the authorship test.
+- **Models.** Which models are in the first run. Authorship accuracy depends on
+  how many authors there are, so the list should be fixed before the run.
+
+## Beads
+
+Epic: "Character design study (Task 6)". Its children follow the sections
+above: the task folder and `grade_reply` hook, the experiment, the catalog, the
+describer and fidelity score, the authorship classifier and the human sprites.
