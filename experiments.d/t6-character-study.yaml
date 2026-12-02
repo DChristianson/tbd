@@ -1,0 +1,39 @@
+# Task 6 character design study (tbd-2u0.2): each model draws an 8-pixel-wide
+# sprite of each subject (a person, a crab, a plumber, a frog, a robot), 50
+# times. The designs feed the catalog, the fidelity score and the authorship
+# score. Plan: docs/design/character-study.md.
+#
+# The models are general models from four different makers, chosen so the
+# authorship test has four distinct authors. Changing the list changes what
+# authorship accuracy means, so add models as a new experiment rather than
+# editing this one.
+#
+# Before this run, t6-character-study-dry.yaml sends 1 sample per job, so the
+# requests and replies can be inspected first.
+#
+#   python -m tbd.eval.experiment experiments.d/t6-character-study.yaml --dry-run
+#   python -m tbd.eval.experiment experiments.d/t6-character-study.yaml
+#
+# Rerunning resumes: completed jobs are skipped. Output: experiments/t6-character-study/.
+experiment: t6-character-study
+
+models:
+  - { provider: ollama, model: llama3.1 }            # 8B, Meta
+  # gpt-oss and qwen3.5 think before they answer. The larger output cap and
+  # context keep the thinking from cutting off the reply.
+  - { provider: ollama, model: gpt-oss, num_ctx: 20480, max_tokens: 16384 }   # 20B, OpenAI
+  - { provider: ollama, model: gemma4 }               # Google
+  - { provider: ollama, model: qwen3.5, num_ctx: 20480, max_tokens: 16384 }   # Alibaba
+
+facts: [none]
+
+tasks:
+  - { id: t6, variants: all }
+
+# One-shot only: a retry would change the design as well as the format.
+modes: [one-shot]
+
+samples: 50
+seed: 42
+temperature: 0.7
+timeout: 900
