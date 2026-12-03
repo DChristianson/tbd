@@ -54,7 +54,7 @@ Metergraph ran nine Tier 1 problems on frontier models, once each, with up to th
 
 ## Coming next
 
-The same Tier 1 runs for Claude Opus, Fable and Haiku; Qwen 3.8; Qwen 3 Coder Next; GPT-OSS 120B; and frontier models from OpenAI, Moonshot, Z.ai and DeepSeek.
+Tier 1 runs with notes and retries for Claude Opus, Fable and Haiku, Qwen 3.8, Qwen 3 Coder Next and GPT-OSS 120B, and for frontier models from OpenAI, Moonshot, Z.ai and DeepSeek.
 
 ## Run it yourself
 

@@ -44,7 +44,7 @@ All results so far are for Tier 1. The table counts the Tier 1 challenges each m
 |---|---|---|---|---|---|---|
 | Sol 6.2 | Closed | Paid | 9 | 9 | 100% | Metergraph, Dec 2026 |
 | Sol 6.1 | Closed | Paid | 9 | 9 | 100% | Metergraph, Dec 2026 |
-| Terra 6.1 | Closed | Paid | 9 | 9 | 100% | Metergraph, Dec 2026 |
+| Terra 6.1 | Closed | Paid | 9 | 9 | 100% | Metergraph, Dec 2026 (one challenge reworded) |
 | Claude Haiku 5.5 | Closed | Paid | 8 | 9 | 89% | Metergraph, Dec 2026 |
 | Kimi K2.7 Code | Open | Free | 8 | 9 | 89% | Metergraph, Dec 2026 |
 | Qwen 3.6, 27B | Open | Free | 4 | 6 | 67% | TIAxAI, Dec 2026 |

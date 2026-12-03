@@ -9,17 +9,17 @@ The tasks come in two groups.
 
 Every challenge asks for a complete 2600 program. We build it, run it in an emulator for 100 frames, and check what comes out. Each tier has a **canonical challenge** and others that each change one thing, such as the color or the TV standard, to show what a model really understands.
 
-## Tier 1: Maintain a stable picture
+## Tier 1: Frame timing
 
 Draw a steady screen. The TV expects 262 lines per frame, with a short signal at the top of each one. The model must get that count exactly right, every frame.
 
 Challenges: solid red, blue, cycling colors, the European (PAL) TV standard, split left and right, split top and bottom, and rainbow colors across the screen in three patterns.
 
-## Tier 2: Playfield
+## Tier 2: Background graphics
 
-Draw large shapes with the 2600's background graphics: a checkerboard, a flag, a gate, stripes, tiles and words. The 2600 draws the left half of the screen, then mirrors or repeats it, so the model has to plan around that.
+Draw large shapes with the 2600's background graphics: a checkerboard, a flag, a gate, stripes, tiles, a word and two words. The 2600 draws the left half of the screen, then mirrors or repeats it, so the model has to plan around that.
 
-## Tier 3: Objects
+## Tier 3: Sprite placement
 
 Draw a small ship at an exact spot. The 2600 has only five small objects: two players, two missiles and a ball. Placing one means writing to the chip at the moment the TV beam passes that spot.
 
@@ -27,17 +27,17 @@ Challenges: a ball, a missile, two or four objects, flicker, moving objects, pad
 
 ## Coming later
 
-- **Tier 4, Input:** move an object with the joystick or paddle.
-- **Tier 5, Collision:** notice when two objects touch, and react.
-- **Tier 6, Sound:** play a given tone, then a short tune.
-- **Tier 7, Text and numbers:** draw numbers that change.
-- **Tier 8, Simple games:** Pong and a two-player shooter.
+- **Tier 4, Controller input:** move an object with the joystick, then with the paddle.
+- **Tier 5, Collision detection:** notice when two objects touch, and react.
+- **Tier 6, Sound:** play a single tone, then a short tune.
+- **Tier 7, Text rendering:** show a number that changes, then text.
+- **Tier 8, Game loop:** Pong, then a two-player shooter.
 
 Tiers 4 to 8 need checks that press buttons, listen to the sound or watch over time.
 
 ## How a check works
 
-Each task has a reference program that passes, and a list of rules the picture must follow. For example: the screen is red on lines 40 to 231, and black everywhere else. A program passes when every rule holds on every frame, from 100 different random start-up states. The check is automatic: no one judges the picture by eye.
+Each task has a reference program that passes, and a list of rules the picture must follow. For example: the screen is red on lines 40 to 231, and black everywhere else. A program passes when every rule holds on every frame, from 100 different random start-up states. A program that fails only by a line or two is recorded as a near miss, but it still fails. The check is automatic: no one judges the picture by eye.
 
 # Design
 
