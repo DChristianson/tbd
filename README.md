@@ -40,7 +40,7 @@ These tasks cover graphic, sound and game design, in three levels. Design is sub
 
 These are early results from Tier 1, frame timing. The folks at [Metergraph](https://www.metergraph.dev/) ran Tier 1 challenges against a number of frontier models, and their results are shown alongside ours. Metergraph first tried 3 challenges on each model, then all 9 on its five finalists.
 
-Each row is a model's best run from one tester, so a model tested by both appears twice. *One try* is a single answer. With *retries*, the model sees its errors and tries again. With *notes*, it also gets 18 short reference notes about the 2600. Cost is for all 9 Tier 1 challenges, failed attempts and retries included. For models reached through a paid service, it is what the service charged. For open models we ran ourselves, it is time on a GPU server at $0.70 an hour. Where a model tried fewer than 9 challenges, the cost is its average per challenge times 9, marked ~.
+Each row is a model's best run from one tester, so a model tested by both appears twice. With *retries*, the model sees its errors and tries again. With *notes*, it also gets 18 short reference notes about the 2600. Cost is for all 9 Tier 1 challenges, failed attempts and retries included. For models reached through a paid service, it is what the service charged. For open models we ran ourselves, it is time on a GPU server at $0.70 an hour. Where a model tried fewer than 9 challenges, the cost is its average per challenge times 9, marked ~.
 
 | Model | Weights | Passed | Tried | % passed | Cost, 9 challenges | Tested by |
 |---|---|---|---|---|---|---|
@@ -49,9 +49,6 @@ Each row is a model's best run from one tester, so a model tested by both appear
 | Grok 4.7 | Closed | 3 | 3 | 100% | ~$0.38 | Metergraph, retries |
 | Qwen4-Max | Closed | 3 | 3 | 100% | ~$0.67 | Metergraph, retries |
 | Gemini 4 Argon | Closed | 3 | 3 | 100% | ~$0.92 | Metergraph, retries |
-| Claude Opus 5.5 | Closed | 1 | 1 | 100% | ~$0.26 | TIAxAI, one try |
-| Claude Sonnet 5.5 | Closed | 1 | 1 | 100% | ~$0.16 | TIAxAI, one try |
-| Claude Haiku 5.5 | Closed | 1 | 1 | 100% | ~$0.02 | TIAxAI, one try |
 | Terra 6.1 | Closed | 8 | 9 | 89% | $0.23 | Metergraph, retries |
 | Claude Haiku 5.5 | Closed | 8 | 9 | 89% | $0.15 | Metergraph, retries |
 | Kimi K2.7 Code | Open | 8 | 9 | 89% | $1.11 | Metergraph, retries |
