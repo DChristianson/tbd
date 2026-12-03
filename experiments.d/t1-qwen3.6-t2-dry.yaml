@@ -1,0 +1,29 @@
+# Dry run for t1-qwen3.6-t2.yaml: one sample per job (3 requests, plus
+# retries), so the replies can be inspected before the 10-sample run. Only
+# the experiment name and the sample count differ.
+#
+# On the pod, TBD_DEFINITIONS=experiments.d/t1-qwen3.6-t2-dry.yaml runs it.
+# To list its jobs without sending a request:
+#
+#   python -m tbd.eval.podrunner experiments.d/t1-qwen3.6-t2-dry.yaml --no-sync --dry-run
+experiment: t1-qwen3.6-t2-dry
+
+models:
+  - { provider: ollama, model: "qwen3.6:27b", num_ctx: 20480, max_tokens: 16384,
+      timeout: 1800, idle_timeout: 300 }
+
+facts: [contributed]
+
+tasks:
+  - { id: t2, variants: all }
+
+modes: [tool-feedback]
+
+samples: 1
+seed: 42
+temperature: 0.7
+num_ctx: 8192
+max_tokens: 4096
+retries: 3
+timeout: 900
+parallel: 1
