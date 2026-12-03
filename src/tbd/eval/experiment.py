@@ -16,7 +16,8 @@ The definition (docs/design/execution.md, "Experiment definition"):
     modes: [one-shot, tool-feedback]
     samples: 3                     # settings: samples, seed, temperature, retries,
     seed: 42                       #   max_tokens, num_ctx, num_thread, timeout, idle_timeout,
-    temperature: 0.7               #   think, effort, random_seeds, fix_syntax;
+    temperature: 0.7               #   think, effort, random_seeds, fix_syntax,
+                                   #   endpoint, base_url, api_key_env, runtime_record;
                                    #   unset ones take case0's defaults
     parallel: 1                    # jobs at once (default 1; --parallel overrides)
     gate: [t1/canonical, t1/blue]  # optional, see "Gate" below
@@ -79,13 +80,18 @@ from tbd.eval import case0, facts, report, tasks
 from tbd.paths import ROOT, TASKS
 
 MODES = ("one-shot", "tool-feedback")
-PROVIDERS = ("ollama", "anthropic", "runpod")
+PROVIDERS = ("ollama", "anthropic", "runpod", "openai-compat")
 # Definition key -> case0 flag. Each may be set at the top level or per model.
 SETTINGS = {"samples": "--samples", "seed": "--seed", "temperature": "--temperature",
             "retries": "--retries", "max_tokens": "--max-tokens", "num_ctx": "--num-ctx",
             "num_thread": "--num-thread",
             "timeout": "--timeout", "idle_timeout": "--idle-timeout", "endpoint": "--endpoint", "think": "--think", "effort": "--effort",
-            "random_seeds": "--random-seeds", "fix_syntax": "--fix-syntax"}
+            "random_seeds": "--random-seeds", "fix_syntax": "--fix-syntax",
+            # openai-compat: where to send requests, the environment variable that
+            # holds the key (its name, never the key), and a self-hosted server's
+            # runtime record.
+            "base_url": "--base-url", "api_key_env": "--api-key-env",
+            "runtime_record": "--runtime-record"}
 # Settings given as true/false in YAML and as on/off to case0.
 ON_OFF = {"think", "fix_syntax"}
 # config.json keys added after jobs were already recorded: an older job's
@@ -179,6 +185,8 @@ def expand(defn: dict, root: Path = TASKS) -> list[Job]:
             raise DefinitionError(f"model {m['model']}: provider must be one of {PROVIDERS}")
         settings = {k: defn[k] for k in SETTINGS if k in defn}
         settings.update({k: m[k] for k in SETTINGS if k in m})
+        if provider == "openai-compat" and not settings.get("base_url"):
+            raise DefinitionError(f"model {m['model']}: provider openai-compat needs base_url")
         models.append((provider, str(m["model"]), settings))
 
     conditions = [str(c) for c in _list(defn, "facts")]
@@ -311,6 +319,10 @@ def expected_config(job: Job) -> dict:
     # isn't a mismatch. Only ollama requests carry it (case0.num_thread).
     if ns.num_thread is not None and job.provider == "ollama":
         want["num_thread"] = ns.num_thread
+    if job.provider == "openai-compat":
+        # Another server is another row, even under the same model name.
+        want["model_host"] = case0.model_host(ns)
+        want["num_ctx"] = None   # not sent: the server sets its own
     return want
 
 

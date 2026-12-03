@@ -20,7 +20,9 @@ configuration is three choices:
 - **What the model runs on:** CPU or GPU.
 
 Each model in a definition names its provider: `ollama` (at the URL in
-`OLLAMA_HOST`), `runpod` (a serverless endpoint) or `anthropic`. So, apart
+`OLLAMA_HOST`), `runpod` (a serverless endpoint), `anthropic`, or
+`openai-compat` (any server with an OpenAI-compatible API; see
+"OpenAI-compatible endpoints"). So, apart
 from the one row blocked on tbd-f78.28, moving between configurations means
 changing the image, its command, the environment and the definition, not the
 code. Every row except the out-of-scope one has a smoke-test bead under
@@ -377,6 +379,72 @@ These steps stand in for three pieces that aren't built: a published image
 3. **Watch** the pod's log, or the results arriving in the bucket.
 4. **Read the results** from the bucket with the normal report.
 5. **Check the pod stopped.** Until tbd-f78.22, stop it by hand.
+
+## OpenAI-compatible endpoints
+
+Hosted models from other makers, gateways such as OpenRouter, and self-hosted
+llama.cpp server or vLLM all serve the same API: `POST
+{base_url}/chat/completions`. The `openai-compat` provider sends requests to
+that API, so one provider covers all of them. A model entry names the server
+with `base_url`. If the server needs a key, the entry also names the
+environment variable that holds it with `api_key_env`:
+
+```yaml
+models:
+  - provider: openai-compat
+    model: deepseek/deepseek-v4-flash         # the model ID, exactly as the server expects it
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: OPENROUTER_API_KEY           # the variable's name, not the key
+  - provider: openai-compat
+    model: qwen2.5-coder-14b-q4_k_m
+    base_url: http://127.0.0.1:8080/v1        # llama.cpp server; no key
+    runtime_record: /workspace/runtime.json   # optional, see below
+```
+
+The key itself is only sent in the request's `Authorization` header. It is
+never written to `request.json` or `config.json`; `config.json` records only
+the variable's name. Before a job makes its folder, case0 checks that the
+variable is set and that `GET {base_url}/models` answers. That request costs
+nothing on any of these servers.
+
+What each attempt records, beyond what every provider records:
+
+- **Usage and cost.** `attempt.json` holds the `usage` the server reported.
+  On OpenRouter that includes `cost` in dollars, which also goes to
+  `cost_usd`; the client asks OpenRouter for it, and only OpenRouter, because
+  OpenAI's own API rejects fields it doesn't know. Other servers normally
+  report no cost, which leaves `cost_usd` empty.
+- **Identity.** A gateway can route one model name to different providers or
+  quantizations, so the name sent (`requested_model`) is kept beside the name
+  the reply gives (`served_model`). OpenRouter's reply also names the provider
+  that served it (`served_provider`). The job's `model_host` is the base URL.
+  If a definition later points a completed job's model at another server,
+  the experiment runner reports that job as a mismatch instead of skipping it
+  as done.
+- **Reasoning.** Reasoning output goes to `thinking.md`, whether the server
+  sends it as `reasoning_content` (vLLM, llama.cpp) or `reasoning`
+  (OpenRouter).
+
+A self-hosted server's weights, quantization and runtime aren't reported by
+the API (docs/design/execution.md, "Model identity across runtimes"). With
+`runtime_record`, case0 reads them from a JSON file the server's pod writes
+when it starts, for example `{"runtime": "llamacpp", "quantization":
+"Q4_K_M", "weights_hash": "sha256:..."}`. They go to `config.json` as
+`runtime`, `quantization` and `model_digest`. Without a record, `runtime` is
+`openai-compat` and the other two are empty. Nothing yet writes the record
+on a pod, and case0 reads it only from a local path.
+
+Requests send `seed`, `temperature` and `max_tokens`. `max_tokens` defaults to
+32000 for this provider, not 4096 as for Ollama, because a reasoning model's
+thinking counts against it; some models behind these APIs cap output near
+32K. Some servers ignore the
+seed. Some models reject a temperature, and OpenAI's own API wants
+`max_completion_tokens` for its reasoning models; neither case is handled
+yet, so use those models through a gateway that translates. The provider has
+no thinking switch: `think` is not sent, because the API has no standard
+field for it. A 429, 500, 502, 503 or 504 reply before the stream starts is
+retried twice, within the request's deadline; after that, and for any other HTTP error, the
+attempt is a server error.
 
 ## Secrets
 
