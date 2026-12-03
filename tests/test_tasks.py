@@ -16,7 +16,7 @@ from tbd.eval.designs import DESIGN_CATEGORIES
 from tbd.eval.grading import assemble_program, property_names, run_racer_check, with_rom
 from tbd.paths import RACER_CHECK
 
-SPECS = tasks.all_specs()
+SPECS = tasks.every_spec()
 PROGRAMS = [s for s in SPECS if not s.is_design]
 DESIGNS = [s for s in SPECS if s.is_design]
 needs_racer = pytest.mark.skipif(not RACER_CHECK.exists(), reason="racer-check not built")
@@ -120,3 +120,48 @@ def test_broken_reply_fails(spec, path, tmp_path):
 def test_human_design_passes(spec, path, tmp_path):
     grade = spec.grade_reply(path.read_text(), tmp_path)
     assert grade.ok, grade.detail
+
+
+# ---------------------------------------------------------------- archive
+
+def test_old_task_ids_resolve_through_the_archive():
+    from tbd.paths import TASK_ARCHIVE
+    d = tasks.task_dir("t1")
+    assert d.parent.parent == TASK_ARCHIVE and (d / "canonical" / "prompt.txt").exists()
+    assert tasks.load("t1", "canonical").dir == d / "canonical"
+
+
+def test_task_ids_never_escape_tasks():
+    for bad in ("", "..", "archive", "archive/2026-12/t1", "../src"):
+        with pytest.raises(FileNotFoundError):
+            tasks.task_dir(bad)
+
+
+def test_a_live_task_shadows_an_archived_one(tmp_path):
+    for d in (tmp_path / "t1" / "canonical", tmp_path / "archive" / "old" / "t1" / "canonical",
+              tmp_path / "archive" / "old" / "t9" / "canonical"):
+        d.mkdir(parents=True)
+        (d / "prompt.txt").write_text("p\n")
+    assert tasks.task_dir("t1", tmp_path) == tmp_path / "t1"
+    assert tasks.task_dir("t9", tmp_path) == tmp_path / "archive" / "old" / "t9"
+    assert [s.id for s in tasks.all_specs(tmp_path)] == ["t1/canonical"]
+    assert [s.id for s in tasks.archived_specs(tmp_path)] == ["t9/canonical"]
+
+
+def test_every_saved_definition_still_expands():
+    from tbd.eval.experiment import expand
+    import yaml
+    from tbd.paths import ROOT
+    for f in sorted((ROOT / "experiments.d").glob("*.yaml")):
+        assert expand(yaml.safe_load(f.read_text())), f.name
+
+
+@pytest.mark.parametrize("task,variant", [("t1", "pal"), ("t2", "bands"), ("t3", "flag"),
+                                          ("t4", "ball"), ("t6", "frog")])
+def test_regrade_finds_an_old_jobs_task(tmp_path, task, variant):
+    import json
+    from tbd.eval import regrade
+    attempt = tmp_path / "job" / "sample-00" / "attempt-1"
+    attempt.mkdir(parents=True)
+    (tmp_path / "job" / "config.json").write_text(json.dumps({"task": task, "variant": variant}))
+    assert regrade.job_spec(attempt).dir == tasks.task_dir(task) / variant

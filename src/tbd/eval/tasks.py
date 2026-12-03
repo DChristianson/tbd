@@ -8,6 +8,11 @@
     check.py              optional: check(racer), relaxed(racer), INFORMATIONAL
     broken/*.asm          optional: programs that must fail the strict check
 
+Earlier task layouts are frozen under tasks/archive/<date>/<task>/<variant>/.
+An id that has no folder in tasks/ resolves there (task_dir), so experiment
+definitions, saved runs and regrade.py keep working with the old ids. The
+archive is never edited; tasks/ and the archive use ids that don't clash.
+
 A design variant (docs/design/character-study.md) asks for a picture instead
 of a program. Its check.py defines grade_reply(text, workdir) -> Grade, which
 case0 calls instead of extracting and assembling code, and the folder holds
@@ -94,8 +99,24 @@ def _load_module(task: str, variant: str, path: Path) -> ModuleType:
     return module
 
 
+def task_dir(task: str, root: Path = TASKS) -> Path:
+    """The folder for a task id: root/<task>, or else the first archive
+    snapshot (oldest name first) that has it. Raises FileNotFoundError."""
+    if task in ("", ".", "..", "archive") or "/" in task:
+        raise FileNotFoundError(f"not a task id: {task!r}")
+    if (root / task).is_dir():
+        return root / task
+    for snap in sorted((root / "archive").glob("*")):
+        if (snap / task).is_dir():
+            return snap / task
+    raise FileNotFoundError(f"no task {task!r} in {root} or its archive")
+
+
 def load(task: str, variant: str = "canonical", root: Path = TASKS) -> TaskSpec:
-    d = root / task / variant
+    try:
+        d = task_dir(task, root) / variant
+    except FileNotFoundError:
+        d = root / task / variant
     if not (d / "prompt.txt").exists():
         raise FileNotFoundError(f"no task spec at {d} (needs prompt.txt)")
     py = d / "check.py"
@@ -103,6 +124,25 @@ def load(task: str, variant: str = "canonical", root: Path = TASKS) -> TaskSpec:
 
 
 def all_specs(root: Path = TASKS) -> list[TaskSpec]:
-    """Every folder tasks/<task>/<variant>/ with a prompt.txt."""
+    """Every folder tasks/<task>/<variant>/ with a prompt.txt. The archive is
+    one level deeper, so it isn't included."""
     return [load(p.parent.parent.name, p.parent.name, root)
             for p in sorted(root.glob("*/*/prompt.txt"))]
+
+
+def archived_specs(root: Path = TASKS) -> list[TaskSpec]:
+    """Every archived variant, tasks/archive/<date>/<task>/<variant>/, as its
+    old id resolves it. An id that tasks/ also has is left out."""
+    seen, out = set(), []
+    for p in sorted(root.glob("archive/*/*/*/prompt.txt")):
+        task, variant = p.parent.parent.name, p.parent.name
+        if (task, variant) in seen or (root / task).is_dir():
+            continue
+        seen.add((task, variant))
+        out.append(load(task, variant, root))
+    return out
+
+
+def every_spec(root: Path = TASKS) -> list[TaskSpec]:
+    """all_specs() plus archived_specs(): every variant that an id resolves to."""
+    return all_specs(root) + archived_specs(root)

@@ -160,8 +160,13 @@ def _check_keys(where: str, d: dict, allowed: set) -> None:
 
 
 def all_variants(task: str, root: Path = TASKS) -> list[str]:
-    """Every tasks/<task>/<variant>/ with a prompt.txt, canonical first."""
-    names = sorted(p.parent.name for p in (root / task).glob("*/prompt.txt"))
+    """Every tasks/<task>/<variant>/ with a prompt.txt, canonical first. An old
+    task id resolves through the archive (tasks.task_dir)."""
+    try:
+        d = tasks.task_dir(task, root)
+    except FileNotFoundError:
+        d = root / task
+    names = sorted(p.parent.name for p in d.glob("*/prompt.txt"))
     return sorted(names, key=lambda n: n != "canonical")
 
 

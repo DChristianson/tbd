@@ -49,4 +49,4 @@ Design tasks give the model creative input, such as a subject or a theme, and as
 
 # Tiers and task folders
 
-The folders in `tasks/` still use the old numbers: Tier 1 is `t1` and `t2`, Tier 2 is `t3`, and Tier 3 is `t4`. The character study is in `t6`.
+The tasks written before the tiers are kept, unchanged, in `tasks/archive/2026-12/`, under their old ids: Tier 1 is `t1` and `t2`, Tier 2 is `t3`, and Tier 3 is `t4`. The character study is `t6`, and `t7` is a batari Basic game. Experiment definitions and saved runs that use those ids still work: an id with no folder in `tasks/` is looked up in the archive.

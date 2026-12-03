@@ -80,7 +80,9 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   expand a YAML definition (`experiments.d/*.yaml`) into case0 jobs, run them,
   resume.
 - `tasks/<task>/<variant>/` — prompt, reference program, check files, optional
-  `check.py`; see docs/design/task-spec.md.
+  `check.py`; see docs/design/task-spec.md. `tasks/archive/<date>/` holds
+  earlier layouts, frozen: an id with no folder in `tasks/` resolves there, so
+  old experiment definitions and saved runs keep working. Never edit it.
 - `vendor/` — racer-check (the grader) and DASM's headers. `stella-core/` —
   optional reference emulator (GPL).
 - `experiments/` — eval output, gitignored. Runs are never deleted or overwritten.

@@ -29,17 +29,17 @@ from pathlib import Path
 
 import pytest
 
-from tbd.eval import case0
+from tbd.eval import case0, tasks
 from tbd.eval.fixer import assemble_with_fixer, fix, map_errors
 from tbd.eval.grading import assemble_program
-from tbd.paths import RACER_CHECK, TASKS
+from tbd.paths import RACER_CHECK
 
 FIXER = Path(__file__).parent / "fixtures" / "fixer"
 CASES = sorted((FIXER / "cases").glob("*.asm"))
 EXPECTED = FIXER / "expected"
 RULES = EXPECTED / "rules.txt"
 MODEL_CASES = [p for p in CASES if p.stem.startswith("model-")]
-REFERENCES = sorted(TASKS.glob("*/*/reference.asm"))
+REFERENCES = [s.reference for s in tasks.every_spec() if not s.is_design]
 UPDATE = bool(os.environ.get("UPDATE_GOLDEN"))
 
 
@@ -112,7 +112,7 @@ def test_errors_map_back_to_the_models_lines():
 # ---------------------------------------------------------------- what an attempt keeps
 
 def test_program_that_assembles_is_not_touched(tmp_path):
-    code = (TASKS / "t1" / "canonical" / "reference.asm").read_text()
+    code = (tasks.task_dir("t1") / "canonical" / "reference.asm").read_text()
     asm, failed, rec = assemble_with_fixer(code, tmp_path)
     assert asm["ok"] and failed is None
     assert rec == {"assembled_as_written": True, "assembled_after_fix": True, "rules": []}

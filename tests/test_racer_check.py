@@ -13,11 +13,12 @@ import subprocess
 import pytest
 
 from tbd.eval.grading import with_rom
-from tbd.paths import HEADERS, RACER_CHECK, TASKS
+from tbd.eval import tasks
+from tbd.paths import HEADERS, RACER_CHECK
 from tbd.tools.assembler import assemble
 
-REFERENCE = TASKS / "t1" / "canonical" / "reference.asm"
-CHECK = TASKS / "t1" / "canonical" / "check.toml"
+REFERENCE = tasks.task_dir("t1") / "canonical" / "reference.asm"
+CHECK = tasks.task_dir("t1") / "canonical" / "check.toml"
 
 pytestmark = pytest.mark.skipif(
     not RACER_CHECK.exists(),

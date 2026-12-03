@@ -8,7 +8,6 @@ import pytest
 
 from tbd.eval import case0, facts, tasks
 from tbd.eval.grading import Grade
-from tbd.paths import TASKS
 
 STORE = facts.load()
 
@@ -57,7 +56,7 @@ def test_repo_facts_do_not_quote_reference_solutions():
     """Reference programs are solutions; none of their comment or code lines may
     reach a prompt through a fact."""
     texts = [f.text.lower() for f in STORE]
-    for ref in sorted(TASKS.glob("*/*/reference.asm")):
+    for ref in [s.reference for s in tasks.every_spec() if not s.is_design]:
         for line in ref.read_text().splitlines():
             line = line.strip().lstrip(";").strip().lower()
             if len(line) >= 20:

@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from tbd.eval import case0, experiment
+from tbd.eval import case0, experiment, tasks
 from tbd.eval.experiment import DefinitionError, expand
 from tbd.paths import ROOT
 
@@ -62,7 +62,7 @@ def test_idle_timeout_reaches_case0_and_its_expected_config():
 def test_variants_all_is_every_folder_with_a_prompt_canonical_first():
     jobs = expand(defn(tasks=[{"id": "t1", "variants": "all"}], models=["llama3.1"],
                        modes=["one-shot"]))
-    on_disk = {p.parent.name for p in (ROOT / "tasks" / "t1").glob("*/prompt.txt")}
+    on_disk = {p.parent.name for p in tasks.task_dir("t1").glob("*/prompt.txt")}
     assert {j.variant for j in jobs} == on_disk
     assert jobs[0].variant == "canonical"
     # t2 has a NOTICE.md beside its variant folders; only folders with a prompt count
