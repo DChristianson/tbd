@@ -61,13 +61,20 @@ Full scores and method: [docs/results.md](docs/results.md)
 
 ## Credits
 
-TIAxAI stands on the work of the Atari 2600 community. Thank you to:
+This work would not be possible without the [AtariAge forums](https://www.atariage.com/forums) and all the tools and resources developed by the Atari 2600 homebrew community, including:
 
-- **The DASM team**, for the assembler and the standard `vcs.h` and `macro.h` headers.
-- **The Stella team**, for the emulator we use to cross-check our grader.
-- **batari Basic's authors**, for the BASIC compiler behind our game tasks.
-- **Metergraph**, for running the frontier models in the results above.
-- **The 2600 homebrew community**, whose decades of notes, tutorials and games taught us what these tasks should ask.
+- [MiniDig](http://www.qotile.net/minidig/), the collected know-how of the Stella mailing list
+- [Random Terrain's Atari 2600 pages](https://www.randomterrain.com/atari-2600-memories.html)
+- [8bitworkshop](https://8bitworkshop.com/), for learning 2600 programming in the browser
+
+Thanks also to the folks at [Metergraph](https://www.metergraph.dev/), who graciously ran the first Tier 1 tests on frontier models. Metergraph shows which parts of an app drive its AI costs, and tests cheaper models against the app's own work.
+
+## Tools and libraries
+
+- [DASM](https://dasm-assembler.github.io/), the assembler, and its standard `vcs.h` and `macro.h` headers
+- [Stella](https://stella-emu.github.io/), the emulator we use to cross-check our grader
+- [batari Basic](https://github.com/batari-Basic/batari-Basic), the BASIC compiler behind our game tasks
+- racer, the cycle-accurate simulator and checker that grades every program
 
 ## Learn more
 
