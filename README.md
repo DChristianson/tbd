@@ -36,26 +36,39 @@ These tasks cover graphic, sound and game design, in three levels. Design is sub
 | 2 | Sound effects and music | A jump sound effect | Planned |
 | 3 | Game concepts | A one-screen game idea | Planned |
 
-## Latest results
+## Preliminary results
 
-All results so far are for Tier 1. The table counts the Tier 1 challenges each model tried and passed, out of 9.
+These are early results from Tier 1, frame timing. The folks at [Metergraph](https://www.metergraph.dev/) ran Tier 1 challenges against a number of frontier models, and their results are shown alongside ours. Metergraph first tried 3 challenges on each model, then all 9 on its five finalists.
 
-| Model | Weights | Cost | Passed | Tried | % passed | Tested by |
+Each row is a model's best run from one tester, so a model tested by both appears twice. *One try* is a single answer. With *retries*, the model sees its errors and tries again. With *notes*, it also gets 18 short reference notes about the 2600. Cost is for one pass through the challenges tried. For models reached through a paid service, it is what the service charged. For open models we ran ourselves, it is the average time per challenge at $0.70 an hour of GPU server time.
+
+| Model | Weights | Passed | Tried | % passed | Cost | Tested by |
 |---|---|---|---|---|---|---|
-| Sol 6.2 | Closed | Paid | 9 | 9 | 100% | Metergraph, Dec 2026 |
-| Sol 6.1 | Closed | Paid | 9 | 9 | 100% | Metergraph, Dec 2026 |
-| Terra 6.1 | Closed | Paid | 9 | 9 | 100% | Metergraph, Dec 2026 (one challenge reworded) |
-| Claude Haiku 5.5 | Closed | Paid | 8 | 9 | 89% | Metergraph, Dec 2026 |
-| Kimi K2.7 Code | Open | Free | 8 | 9 | 89% | Metergraph, Dec 2026 |
-| Qwen 3.6, 27B | Open | Free | 4 | 6 | 67% | TIAxAI, Dec 2026 |
-| Claude Opus 5.5 | Closed | Paid | 1 | 1 | 100% | TIAxAI, Nov 2026 |
-| Qwen 2.5 Coder, 14B | Open | Free | 0 | 1 | 0% | TIAxAI, Dec 2026 |
-| Qwen 3 Coder, 30B | Open | Free | 0 | 1 | 0% | TIAxAI, Dec 2026 |
-| GLM 4.7 Flash | Open | Free | 0 | 1 | 0% | TIAxAI, Dec 2026 |
-| Llama 3.1, 8B | Open | Free | 0 | 1 | 0% | TIAxAI, Dec 2026 |
-| Qwen 2.5 Coder, 7B | Open | Free | 0 | 1 | 0% | TIAxAI, Dec 2026 |
+| Sol 6.2 | Closed | 9 | 9 | 100% | $0.19 | Metergraph, retries |
+| Sol 6.1 | Closed | 9 | 9 | 100% | $0.34 | Metergraph, retries |
+| Grok 4.7 | Closed | 3 | 3 | 100% | $0.13 | Metergraph, retries |
+| Qwen4-Max | Closed | 3 | 3 | 100% | $0.22 | Metergraph, retries |
+| Gemini 4 Argon | Closed | 3 | 3 | 100% | $0.31 | Metergraph, retries |
+| Claude Opus 5.5 | Closed | 1 | 1 | 100% | $0.03 | TIAxAI, one try |
+| Claude Sonnet 5.5 | Closed | 1 | 1 | 100% | $0.02 | TIAxAI, one try |
+| Claude Haiku 5.5 | Closed | 1 | 1 | 100% | < $0.01 | TIAxAI, one try |
+| Terra 6.1 | Closed | 8 | 9 | 89% | $0.23 | Metergraph, retries |
+| Claude Haiku 5.5 | Closed | 8 | 9 | 89% | $0.15 | Metergraph, retries |
+| Kimi K2.7 Code | Open | 8 | 9 | 89% | $1.11 | Metergraph, retries |
+| Qwen 3.6, 27B | Open | 4 | 6 | 67% | $0.67 | TIAxAI, notes and retries |
+| Luna 6 | Closed | 2 | 3 | 67% | $0.02 | Metergraph, retries |
+| Muse Ember | Closed | 2 | 3 | 67% | $0.03 | Metergraph, retries |
+| DeepSeek Flash 1017 | Open | 1 | 3 | 33% | $0.21 | Metergraph, retries |
+| Mistral Large 4 | Open | 1 | 3 | 33% | $0.16 or more | Metergraph, retries (1 timed out) |
+| MiniMax M3 | Open | 1 | 3 | 33% | $0.18 or more | Metergraph, retries (1 timed out) |
+| GLM 5.3 Flash | Open | 1 | 3 | 33% | under $0.01 | Metergraph, retries (2 timed out) |
+| GLM 4.7 Flash | Open | 0 | 1 | 0% | $0.05 | TIAxAI, notes and retries |
+| Qwen 2.5 Coder, 14B | Open | 0 | 1 | 0% | $0.02 | TIAxAI, notes and retries |
+| Qwen 3 Coder, 30B | Open | 0 | 1 | 0% | $0.01 | TIAxAI, notes and retries |
+| Llama 3.1, 8B | Open | 0 | 1 | 0% | $0.01 | TIAxAI, notes and retries |
+| Qwen 2.5 Coder, 7B | Open | 0 | 1 | 0% | < $0.01 | TIAxAI, notes and retries |
 
-*Open* weights can be downloaded and run by anyone. *Free* means free to download; *Paid* means use through a paid service. Kimi K2.7 Code is free to download but needs a large server to run.
+*Open* weights can be downloaded and run by anyone. Results use each challenge as written: Terra 6.1 passed all 9 after Metergraph reworded one challenge.
 
 Full scores and method: [docs/results.md](docs/results.md)
 
