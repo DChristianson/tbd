@@ -1,4 +1,4 @@
-# Dry run for t1-candidates-anthropic.yaml: one sample per job (18 requests,
+# Dry run for t1-candidates-anthropic.yaml: one sample per job (27 requests,
 # plus retries), so the replies and the cost per attempt can be checked before
 # the 10-sample run. Only the experiment name and the sample count differ.
 #
@@ -16,6 +16,7 @@ facts: [contributed]
 
 tasks:
   - { id: t1, variants: all }
+  - { id: t2, variants: all }
 
 modes: [tool-feedback]
 

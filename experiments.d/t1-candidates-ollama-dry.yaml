@@ -1,7 +1,8 @@
-# Dry run for t1-candidates-ollama.yaml: one sample per job, canonical only,
+# Dry run for t1-candidates-ollama.yaml: one sample per job, the two canonical
+# challenges only (tasks/t1 and tasks/t2),
 # so the requests and replies can be inspected before the 10-sample run.
 # Only the experiment name, the sample count and the variants differ, and
-# there is no gate, since canonical is the only variant.
+# there is no gate, since only canonical challenges run.
 #
 # On the pod, TBD_DEFINITIONS=experiments.d/t1-candidates-ollama-dry.yaml runs it.
 # To list its jobs without sending a request:
@@ -21,6 +22,7 @@ facts: [contributed]
 
 tasks:
   - { id: t1, variants: [canonical] }
+  - { id: t2, variants: [canonical] }
 
 modes: [tool-feedback]
 

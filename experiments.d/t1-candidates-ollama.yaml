@@ -4,6 +4,10 @@
 # qwen3.6:27b's results there (13/60 passed; 0/10 on pal and split-lr).
 # qwen3.6:27b is not rerun.
 #
+# Tasks: all nine Tier 1 challenges, the six in tasks/t1 and the three
+# per-line color challenges in tasks/t2 (docs/tasks.md). t1-baseline-facts.yaml
+# ran tasks/t1 only, so its rows cover six of the nine.
+#
 # Why these three:
 # - qwen3.8:27b: qwen3.6:27b's successor at the same size, so any difference
 #   comes from the newer generation, not from size.
@@ -15,8 +19,8 @@
 # Hardware: one 80 GB card (A100 or H100). qwen3-coder-next is 52 GB and
 # gpt-oss:120b about 65 GB; the pod runner loads one model at a time.
 #
-# Gate: each model runs canonical first, and its five other variants run only
-# if some canonical attempt passed. 3 to 18 jobs.
+# Gate: each model runs t1/canonical first, and its eight other challenges run
+# only if some canonical attempt passed. 3 to 27 jobs.
 #
 # Run t1-candidates-ollama-dry.yaml first and inspect its replies.
 #
@@ -35,6 +39,7 @@ facts: [contributed]
 
 tasks:
   - { id: t1, variants: all }
+  - { id: t2, variants: all }
 
 modes: [tool-feedback]
 

@@ -8,8 +8,8 @@
 # 2026-12-01 report on this benchmark.
 #
 # No gate: frontier models nearly all passed canonical in that report, so
-# canonical alone won't separate them. Every model runs all six variants:
-# 18 jobs, 180 samples.
+# canonical alone won't separate them. Every model runs all nine Tier 1
+# challenges (six in tasks/t1, three in tasks/t2): 27 jobs, 270 samples.
 #
 # Output limit: thinking counts against max_tokens, so it is far above the
 # Ollama rows' 4096. Metergraph allowed 64,000. Effort is high, which is also
@@ -19,7 +19,7 @@
 #
 # Cost: each attempt's cost is recorded (claude_client.PRICES). The rough
 # estimate is tens of dollars, mostly Fable and Opus. Run the dry file first:
-# its 18 requests give a per-attempt cost to check that estimate against.
+# its 27 requests give a per-attempt cost to check that estimate against.
 #
 # Needs TBD_ANTHROPIC_API_KEY. Runs from a checkout; no pod.
 #
@@ -35,6 +35,7 @@ facts: [contributed]
 
 tasks:
   - { id: t1, variants: all }
+  - { id: t2, variants: all }
 
 modes: [tool-feedback]
 
