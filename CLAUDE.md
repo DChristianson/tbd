@@ -60,7 +60,7 @@ This protocol applies when ending a Beads implementation workflow. It is subordi
 
 ## Build & Test
 
-See [README.md](README.md) for building DASM, racer-check and (optionally)
+See [docs/building.md](docs/building.md) for building DASM, racer-check and (optionally)
 stella-core, in the dev container or on a Mac.
 
 ```bash
