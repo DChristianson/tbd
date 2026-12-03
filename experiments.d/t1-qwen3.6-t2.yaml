@@ -1,0 +1,35 @@
+# qwen3.6:27b on the three Tier 1 challenges in tasks/t2, with contributed
+# facts and tool feedback. t1-baseline-facts.yaml ran tasks/t1 only, so
+# qwen3.6:27b has results for six of Tier 1's nine challenges; this run adds
+# the other three. Its settings, seed and model overrides are copied from
+# that file, and the contributed facts are unchanged since (snapshot
+# 50aceac3e0f8), so the two runs together cover all nine.
+#
+# No gate: qwen3.6:27b already passed t1/canonical in t1-baseline-facts.
+# 3 jobs, 30 samples. That run averaged about 10 minutes per sample, retries
+# included, so expect about 5 hours of pod time (about $3.50 at $0.70 an hour).
+#
+# Run t1-qwen3.6-t2-dry.yaml first and inspect its replies.
+#
+#   python -m tbd.eval.podrunner experiments.d/t1-qwen3.6-t2.yaml --no-sync --dry-run
+experiment: t1-qwen3.6-t2
+
+models:
+  - { provider: ollama, model: "qwen3.6:27b", num_ctx: 20480, max_tokens: 16384,
+      timeout: 1800, idle_timeout: 300 }
+
+facts: [contributed]
+
+tasks:
+  - { id: t2, variants: all }
+
+modes: [tool-feedback]
+
+samples: 10
+seed: 42
+temperature: 0.7
+num_ctx: 8192
+max_tokens: 4096
+retries: 3
+timeout: 900
+parallel: 1
