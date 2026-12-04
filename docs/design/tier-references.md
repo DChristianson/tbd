@@ -7,20 +7,23 @@ A reference program shows that a challenge can be passed. It is not eval
 data. Its header comments describe the solution, so they must never appear in
 a prompt.
 
-This page assigns every program in racer's `reference/` folder to a tier. It
+This page assigns every program in racer's `reference/` folder to a tier.
+`objects-2f` is listed twice, under Tiers 3 and 5, because it fits both. It
 also marks which program could be each tier's canonical challenge, which
 challenges are already in `tasks/`, and which tiers still need a program
 written. It was made from racer's `main` branch. No commit there since
 `9cc7b1d`, the commit tbd vendors racer-check from, changes `reference/` or
 the checker, so every check file below runs on the vendored racer-check.
+Tier 1's `sweep` and `sweep-bar` were imported from an earlier racer commit,
+`b54543d`, as their NOTICE says.
 
 ## Before importing more
 
 - **The grader can already script input.** A check file's `[[input]]` entries
   drive the joysticks, the console switches and the paddles, and tbd passes
   check files to racer-check unchanged. `docs/design/experiment-grid.md`
-  still says that tasks with input wait for the emulator, but that note
-  applies only to the Stella wrapper used in tests, not to grading. No tbd
+  used to say that tasks with input wait for the emulator. That applied only
+  to the Stella wrapper used in tests, and this change corrects it. No tbd
   task uses `[[input]]` yet, so the first one will be the first test of it.
 - **Moving and sound checks grade exact values on every frame.** An `object`
   property lists a position for every frame. `audio_registers` lists the
@@ -61,15 +64,15 @@ C marks a candidate canonical challenge.
 | | audio-4b | Not imported | The bouncing ball with the tune and a bounce sound |
 | 7 Text rendering | — | — | **No program.** A canonical, such as a fixed two-digit score, needs writing. game-6c's and game-7c's score displays are the source material, and playfield-3c (`tier2/word`) draws a fixed word. |
 | 8 Game loop | game-6b (C) | Not imported | One player against a computer paddle, with a hit sound and no score |
-| | game-7d | Not imported | Pong on two paddles. Its `paddle` properties read RAM; drop them, since the bats' positions already show the readings. |
-| | game-6c | Not imported | Full Pong with title, scores and tunes. Each screen is tied to exact frame numbers, so it is very hard to specify in a prompt. |
+| | game-7d | Not imported | A paddle game for two players, on two paddle controllers. Its `paddle` properties read RAM; drop them, since the bats' positions already show the readings. |
+| | game-6c | Not imported | The full paddle game, with title, scores and tunes. Each screen is tied to exact frame numbers, so it is very hard to specify in a prompt. |
 | | game-7c | Not imported | A two-player maze shooter. The hardest; it needs everything above. |
 | None | probe-* (12 programs), Makefile | — | Hardware experiments for checking emulators |
 
 ## What this changes in tbd-dpu.11
 
 tbd-dpu.11 mapped racer's remaining programs onto the old Task 5 to 8 plan
-(scoreboards, Pong, a shooter). Under the tiers:
+(scoreboards, a paddle game, a shooter). Under the tiers:
 
 - **Tier 4:** input-6a, then input-7a.
 - **Tier 5:** game-7b, with one of its two behaviors chosen. A simpler
