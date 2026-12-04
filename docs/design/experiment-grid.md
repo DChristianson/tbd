@@ -123,6 +123,9 @@ is in [execution.md](execution.md).
 4. `contributed` column (minimal seed: `vcs.h` registers, frame timing).
 5. Discovery loop on baseline failures → `discovered` and `both` columns.
 6. Discovered model row.
-7. T5–T8 once the emulator takes input.
+7. Tiers 4–8 (docs/tasks.md). The grader already scripts joystick, console and
+   paddle input from a check file's `[[input]]` entries; only the Stella
+   wrapper used in tests lacks input. docs/design/tier-references.md maps
+   racer's reference programs to the tiers.
 
 Work items for all of this are tracked in beads (`bd ready`, `bd list`).
