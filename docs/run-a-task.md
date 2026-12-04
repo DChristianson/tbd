@@ -1,6 +1,21 @@
 # Running a task
 
-How to run one task against one model with `tbd.eval.case0`, and what it saves. Running a whole experiment, locally or on a RunPod GPU pod, is in [running.md](running.md). This page was moved from the README, where the first task was called Case 0.
+How to run one task against one model with `tbd.eval.case0`, and what it saves. Before any of these commands work, DASM and racer-check must be built: see [building.md](building.md).
+
+## Which command to use
+
+| You want to | Command | Guide |
+|---|---|---|
+| Check that the build works, with no model | `python -m pytest tests/test_tasks.py` | [building.md](building.md) |
+| Run one challenge against one model | `python -m tbd.eval.case0` | this page |
+| Run a grid of models and challenges from a YAML definition | `python -m tbd.eval.experiment` | [running.md](running.md) |
+| Run that grid on a rented RunPod GPU | `python -m tbd.eval.podrunner` | [running.md](running.md) |
+| Turn saved results into a table or an HTML page | `python -m tbd.eval.report` | [running.md](running.md) |
+| Grade saved replies again after the grader changes | `python -m tbd.eval.regrade` | [below](#re-grading-saved-attempts) |
+
+The command is called `case0` because the first task, the red screen, was once called Case 0. It runs any task.
+
+## Run one challenge
 
 ```sh
 python -m tbd.eval.case0 --model llama3.1 --samples 1 --experiment my-first-run
