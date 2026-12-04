@@ -1,0 +1,31 @@
+Create a kernel with stable framerate that draws a maze and a white ($0E) ship that the left joystick (joystick 0) moves through it. The maze's walls stop the ship. Positions are those of an image's top-left corner: the left end of its top row is at pixel x (0-159, counting from the left edge) on visible line y (0-191, counting from the top). Frames are counted from 0, the first frame drawn.
+
+The maze covers the whole screen. It is 40 cells wide and 12 cells tall, and each cell is 4 pixels wide and 16 scanlines tall. In the picture, "#" is a wall cell, in blue ($84), and "." is black ($00):
+
+    ########################################
+    #.........#.........#.........#........#
+    #.........#.........#.........#........#
+    #...................#..................#
+    #...................#..................#
+    #.........#.........#.........#........#
+    #.........#.........#.........#........#
+    #.........#...................#........#
+    #.........#...................#........#
+    #.........#.........#.........#........#
+    #.........#.........#.........#........#
+    ########################################
+
+The ship is this image, where each row is one scanline, "#" is a pixel in the ship's color, and "." shows the maze behind it:
+
+    ...##...
+    ..####..
+    .######.
+    ########
+    ########
+    .######.
+    ..#..#..
+    .#....#.
+
+On frame 0 the ship is at x = 20, y = 20. Read the joystick once a frame, after that frame's picture is drawn, and move the ship then, so a move first shows on the next frame. Take each direction the joystick is pushed in the order left, right, up, down. Each one tries to move the ship 1 step: left, x goes down by 1; right, x goes up by 1; up, y goes down by 1; down, y goes up by 1. The step is made only if none of the ship's "#" pixels would be on a wall cell at the new position. Otherwise the ship stays where it is, so it is never drawn over a wall. A diagonal push tries both of its directions. Nothing else moves the ship.
+
+Target: Atari 2600, NTSC. Write 6502 assembly for the DASM assembler. The standard headers are available: include "vcs.h" and include "macro.h". Reply with the complete program in a single ```asm code block.

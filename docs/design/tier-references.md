@@ -53,18 +53,18 @@ C marks a candidate canonical challenge.
 | | playfield-1d, playfield-3d-write | Not imported | Draw the same pictures as sweep-1c and 3d, so they add nothing as graded tasks |
 | 3 Sprite placement | objects-2a (C) | `tier3/canonical` | |
 | | objects-2b to 2j, kernel-4obj-claude | The other `tier3/` challenges | |
-| | objects-3a-player | Not imported | A ship in front of the gate picture; bridges Tiers 2 and 3 |
+| | objects-3a-player | `tier3/ship-in-front` | A ship in front of the gate picture; bridges Tiers 2 and 3 |
 | | kernel-7c-claude | Not imported | Its check file has only `write_window` properties, so it grades almost nothing as it is |
-| 4 Controller input | input-6a (C) | Not imported | A ship moved by joystick 0, held inside the picture |
-| | input-7a | Not imported | Two ships on two joysticks |
-| 5 Collision detection | game-7b (C, provisional) | Not imported | A ship that walls stop. It has two check files, one for each way to stop the ship. Each rejects the other's behavior, so the prompt must choose one. It also needs Tiers 2 to 4. |
+| 4 Controller input | input-6a (C) | `tier4/canonical` | A ship moved by joystick 0, held inside the picture |
+| | input-7a | `tier4/two-joysticks` | Two ships on two joysticks |
+| 5 Collision detection | game-7b (C, provisional) | `tier5/canonical` | A ship that walls stop. It has two check files, one for each way to stop the ship. Each rejects the other's behavior, so the prompt chooses one: the walls stop the ship before it enters them. It also needs Tiers 2 to 4. |
 | | objects-2f | `tier3/paddles` | Decides hits from positions, not the collision hardware |
 | | probe-collisions | — | Records the collision latches in RAM; a source for facts, not a task |
-| 6 Sound | audio-4a (C) | Not imported | A five-note tune on a blue screen. The prompt must give the voice, volumes and note timing, or the check could grade only pitch. |
-| | audio-4b | Not imported | The bouncing ball with the tune and a bounce sound |
+| 6 Sound | audio-4a (C) | `tier6/canonical` | A five-note tune on a blue screen. The prompt must give the voice, volumes and note timing, or the check could grade only pitch. |
+| | audio-4b | `tier6/ball-and-tune` | The bouncing ball with the tune and a bounce sound |
 | 7 Text rendering | — | — | **No program.** A canonical, such as a fixed two-digit score, needs writing. game-6c's and game-7c's score displays are the source material, and playfield-3c (`tier2/word`) draws a fixed word. |
-| 8 Game loop | game-6b (C) | Not imported | One player against a computer paddle, with a hit sound and no score |
-| | game-7d | Not imported | A paddle game for two players, on two paddle controllers. Its `paddle` properties read RAM; drop them, since the bats' positions already show the readings. |
+| 8 Game loop | game-6b (C) | `tier8/canonical` | One player against a computer paddle, with a hit sound and no score |
+| | game-7d | `tier8/two-paddles` | A paddle game for two players, on two paddle controllers. Its `paddle` properties read RAM, so the import drops them; the bats' positions already show the readings. |
 | | game-6c | Not imported | The full paddle game, with title, scores and tunes. Each screen is tied to exact frame numbers, so it is very hard to specify in a prompt. |
 | | game-7c | Not imported | A two-player maze shooter. The hardest; it needs everything above. |
 | None | probe-* (12 programs), Makefile | — | Hardware experiments for checking emulators |

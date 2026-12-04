@@ -4,7 +4,7 @@ These challenges were copied from `tasks/archive/2026-12/t4/`, with the same var
 
 All of these come from [racer](https://github.com/DChristianson/racer)
 (private, same author), commit `9cc7b1d8550427d224f52958ca83abaadacee4fb`.
-All but `four-objects/` are racer's object series, in which each step adds
+All but `four-objects/` and `ship-in-front/` are racer's object series, in which each step adds
 one thing to the one before:
 
 | Variant | From | What it draws |
@@ -21,6 +21,7 @@ one thing to the one before:
 | `two-colors-flicker/reference.asm` | `reference/objects-2i-flicker.asm` | the same, free to meet, each shown on alternate frames |
 | `two-colors-sides/reference.asm` | `reference/objects-2j.asm` | the same, on the same lines but on opposite sides |
 | `four-objects/reference.asm` | `reference/kernel-4obj-claude.asm` | two players and two missiles, all moving |
+| `ship-in-front/reference.asm` | `reference/objects-3a-player.asm` | the diagonal ship, in front of `tier2/gate`'s picture |
 
 The code is unchanged. Only the first paragraph of each header was
 rewritten; the rest of the comments are racer's. They refer to racer's files
@@ -38,7 +39,8 @@ test suite's time down.
 Each object's position on every frame is graded. Racer's properties for when
 the reference writes each register are kept but reported, not graded. tbd
 adds one property, `background`, which racer's files do not have: every
-clock that no object covers must be black. Without it a program could draw
+clock that no object covers must be black. `ship-in-front/` doesn't need it,
+because its `image` property already grades every clock. Without it a program could draw
 stray pixels and still pass. It skips the first 8 visible clocks of each
 line, which an HMOVE blanks; the comment above it in each `check.toml` says
 why.
