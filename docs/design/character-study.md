@@ -21,6 +21,19 @@ The study asks three questions instead:
    catalog and measure how well it predicts which model drew a sprite it has
    not seen. Human-drawn sprites can take part as one more author.
 
+Authorship needs a word of explanation, because it is not a quality score. It
+asks whether a model's sprites carry a signature: shown a sprite with no label,
+could you say which model drew it? We answer with a classifier, not a person,
+so that the answer can be repeated. A classifier that does much better than
+guessing has found something consistent in that model's drawings, such as a
+habit of drawing heads three pixels wide. A classifier no better than guessing
+means the model's sprites can't be told apart from the other models'. Either
+result can be interesting. A distinctive model may have a style, or it may
+keep drawing one sprite. An indistinct one may draw well, but the same way
+as everyone else. The score says how distinctive a model is. Fidelity says
+whether its sprites are recognizable. Neither one says whether a sprite is
+good.
+
 The decisions a reviewer should check are in the sections below. Each one says
 what was chosen and why.
 

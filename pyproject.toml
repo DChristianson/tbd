@@ -1,7 +1,7 @@
 [project]
 name = "tbd"
 version = "0.0.0"
-description = "Atari 2600 game synthesis agent with an attributed corpus and clean-room discovery loop"
+description = "TIAxAI Benchmark Dojo: a benchmark of how well AI models write Atari 2600 programs, graded by a cycle-accurate simulator"
 requires-python = ">=3.10"
 # PyYAML: experiment definitions (tbd.eval.experiment)
 dependencies = ["PyYAML>=6"]
