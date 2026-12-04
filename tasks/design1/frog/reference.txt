@@ -1,0 +1,11 @@
+NAME: Pond Hopper
+NOTE: Seen from above: big eyes on top and bent back legs spread wide.
+ROWS:
+01100110
+11111111
+10111101
+11111111
+01111110
+00111100
+01100110
+11000011

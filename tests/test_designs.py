@@ -87,7 +87,7 @@ def test_png_is_valid_and_scaled():
 
 
 def _design_args():
-    spec = tasks.load("t6", "canonical")
+    spec = tasks.load("design1", "canonical")
     return Namespace(seed=1, mode="one-shot", retries=0, spec=spec, selected_facts=[],
                      fact_ids=[], provider="ollama", model="stub", random_seeds=None,
                      fix_syntax="off")

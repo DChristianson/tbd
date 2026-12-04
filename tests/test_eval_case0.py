@@ -297,7 +297,7 @@ def _lifecycle(tmp_path, monkeypatch, run_job):
     monkeypatch.setattr(case0, "run_job", run_job)
     argv = ["--model", "stub", "--samples", "2", "--out", str(tmp_path / "x"),
             "--experiment", "e", "--timeout", "30"]
-    return argv, tmp_path / "x" / "e" / "jobs" / "stub-t1-canonical-none-one-shot"
+    return argv, tmp_path / "x" / "e" / "jobs" / "stub-tier1-canonical-none-one-shot"
 
 
 def _metrics(job_dir):
@@ -362,7 +362,7 @@ def test_every_job_config_records_its_toolchain(tmp_path, monkeypatch):
     exp = job_dir.parent.parent
     assert json.loads((exp / "manifest.json").read_text())["toolchain"] == tc1
     assert json.loads((job_dir / "config.json").read_text())["toolchain"] == tc1
-    second = exp / "jobs" / "stub-t1-canonical-none-tool-feedback" / "config.json"
+    second = exp / "jobs" / "stub-tier1-canonical-none-tool-feedback" / "config.json"
     assert json.loads(second.read_text())["toolchain"] == tc2
 
 
@@ -387,7 +387,7 @@ def test_a_later_pass_keeps_the_first_attempt_category(tmp_path, monkeypatch):
     monkeypatch.setattr(case0, "grade_attempt", fake_grade)
     argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
     assert case0.main(argv + ["--mode", "tool-feedback", "--retries", "2"]) == 0
-    m = _metrics(job_dir.with_name("stub-t1-canonical-none-tool-feedback"))
+    m = _metrics(job_dir.with_name("stub-tier1-canonical-none-tool-feedback"))
     assert m["passed"] == 2 and m["attempts_total"] == 4
     assert m["first_attempt_categories"] == {"pass": 1, "output_mismatch": 1}
     assert m["pass_at_1_first_attempt"] == 0.5
@@ -417,7 +417,7 @@ def _attempts(job_dir):
 def test_a_server_error_is_its_own_category_and_ends_the_sample(tmp_path, monkeypatch):
     monkeypatch.setattr(case0, "chat", _server_error_chat(lambda s, a: True))
     argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
-    job_dir = job_dir.with_name("stub-t1-canonical-none-tool-feedback")
+    job_dir = job_dir.with_name("stub-tier1-canonical-none-tool-feedback")
     assert case0.main(argv + ["--mode", "tool-feedback"]) == 1
     attempts = _attempts(job_dir)
     # no feedback retry: there was no reply to give feedback on

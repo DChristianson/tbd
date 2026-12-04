@@ -56,7 +56,7 @@ def test_repo_facts_do_not_quote_reference_solutions():
     """Reference programs are solutions; none of their comment or code lines may
     reach a prompt through a fact."""
     texts = [f.text.lower() for f in STORE]
-    for ref in [s.reference for s in tasks.every_spec() if not s.is_design]:
+    for ref in [s.reference for s in tasks.all_specs() if not s.is_design]:
         for line in ref.read_text().splitlines():
             line = line.strip().lstrip(";").strip().lower()
             if len(line) >= 20:
@@ -165,7 +165,7 @@ def test_render_tags_each_fact(tmp_path):
 
 
 def test_no_facts_leaves_the_prompt_unchanged():
-    spec = tasks.load("t1", "canonical")
+    spec = tasks.load("tier1", "canonical")
     args = case0.build_parser().parse_args(["--model", "m"])
     assert args.facts == "none"
     args.spec, args.selected_facts = spec, facts.select(STORE, "none")
@@ -202,7 +202,7 @@ def test_contributed_run_records_ids_and_snapshot(tmp_path, monkeypatch):
     job, config, attempts, seen = _fake_run(tmp_path, monkeypatch, "contributed")
     selected = facts.select(STORE, "contributed")
     ids = [f.fact_id for f in selected]
-    assert job.name == "m-t1-canonical-contributed-tool-feedback"
+    assert job.name == "m-tier1-canonical-contributed-tool-feedback"
     assert config["facts"] == "contributed"
     assert config["fact_snapshot"] == facts.snapshot(selected)
     assert config["fact_ids"] == ids
@@ -210,7 +210,7 @@ def test_contributed_run_records_ids_and_snapshot(tmp_path, monkeypatch):
     assert all(a["fact_ids_in_context"] == ids for a in attempts)
     first = seen[0][0]["content"]
     assert first.startswith("Reference notes:\n[F001] ")
-    assert first.endswith("\n\n" + tasks.load("t1", "canonical").prompt)
+    assert first.endswith("\n\n" + tasks.load("tier1", "canonical").prompt)
     assert attempts[0]["prompt"] == first
     # The retry's feedback carries no facts; the notes stay in the first message only.
     assert "Reference notes" not in seen[1][-1]["content"]
@@ -219,7 +219,7 @@ def test_contributed_run_records_ids_and_snapshot(tmp_path, monkeypatch):
 
 def test_none_run_is_unchanged(tmp_path, monkeypatch):
     job, config, attempts, seen = _fake_run(tmp_path, monkeypatch, "none")
-    assert job.name == "m-t1-canonical-none-tool-feedback"
+    assert job.name == "m-tier1-canonical-none-tool-feedback"
     assert config["facts"] == "none" and config["fact_snapshot"] is None
-    assert seen[0][0]["content"] == tasks.load("t1", "canonical").prompt
+    assert seen[0][0]["content"] == tasks.load("tier1", "canonical").prompt
     assert all(a["fact_ids_in_context"] == [] for a in attempts)

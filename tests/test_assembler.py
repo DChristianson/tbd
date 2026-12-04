@@ -10,7 +10,7 @@ from tbd.eval import tasks
 from tbd.paths import HEADERS
 from tbd.tools.assembler import assemble
 
-FIXTURE = tasks.task_dir("t1") / "canonical" / "reference.asm"
+FIXTURE = tasks.task_dir("tier1") / "canonical" / "reference.asm"
 
 pytestmark = pytest.mark.skipif(
     not FIXTURE.exists(),

@@ -49,4 +49,13 @@ Design tasks give the model creative input, such as a subject or a theme, and as
 
 # Tiers and task folders
 
-The tasks written before the tiers are kept, unchanged, in `tasks/archive/2026-12/`, under their old ids: Tier 1 is `t1` and `t2`, Tier 2 is `t3`, and Tier 3 is `t4`. The character study is `t6`, and `t7` is a batari Basic game. Experiment definitions and saved runs that use those ids still work: an id with no folder in `tasks/` is looked up in the archive.
+Each tier is a folder in `tasks/`, and each challenge is a folder inside it. The canonical challenge is always `canonical/`.
+
+| Tier or level | Folder | Challenges | Copied from |
+|---|---|---|---|
+| Tier 1, Frame timing | `tasks/tier1/` | canonical, blue, cycle, pal, split-lr, split-tb, sweep, bands, sweep-bar | `t1`, and `t2` (whose `canonical` is now `sweep`) |
+| Tier 2, Background graphics | `tasks/tier2/` | canonical, flag, gate, stripes, tiles, word, two-words | `t3` |
+| Tier 3, Sprite placement | `tasks/tier3/` | canonical, ball, diagonal, flicker, four-objects, missile, paddles, two-colors-apart, two-colors-flicker, two-colors-sides, vertical, zones | `t4` |
+| Design level 1, Sprite art | `tasks/design1/` | canonical (a person), crab, frog, plumber, robot | `t6` |
+
+The tasks written before the tiers are kept, unchanged, in `tasks/archive/2026-12/`, under their old ids `t1` to `t7`. Experiment definitions and saved runs that use those ids still work: an id with no folder in `tasks/` is looked up in the archive. Each copy in the tier folders has the same prompt and check files as its original. `t7`, a batari Basic game, has no copy yet.

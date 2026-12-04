@@ -16,7 +16,7 @@ from tbd.eval.designs import DESIGN_CATEGORIES
 from tbd.eval.grading import assemble_program, property_names, run_racer_check, with_rom
 from tbd.paths import RACER_CHECK
 
-SPECS = tasks.every_spec()
+SPECS = tasks.all_specs()
 PROGRAMS = [s for s in SPECS if not s.is_design]
 DESIGNS = [s for s in SPECS if s.is_design]
 needs_racer = pytest.mark.skipif(not RACER_CHECK.exists(), reason="racer-check not built")
@@ -32,7 +32,7 @@ HUMAN = [(s, p) for s in DESIGNS for p in s.human]
 
 
 def test_there_are_tasks():
-    assert any(s.id == "t1/canonical" for s in SPECS)
+    assert any(s.id == "tier1/canonical" for s in SPECS)
 
 
 @by_id(PROGRAMS)
@@ -170,3 +170,17 @@ def test_regrade_finds_an_old_jobs_task(tmp_path, task, variant):
     attempt.mkdir(parents=True)
     (tmp_path / "job" / "config.json").write_text(json.dumps({"task": task, "variant": variant}))
     assert regrade.job_spec(attempt).dir == tasks.task_dir(task) / variant
+
+
+# Where each archived task's challenges were copied in the tier layout.
+# t7 (a batari Basic game) has no copy yet.
+TIER_COPIES = {"t1": ("tier1", {}), "t2": ("tier1", {"canonical": "sweep"}),
+               "t3": ("tier2", {}), "t4": ("tier3", {}), "t6": ("design1", {})}
+
+
+@by_id([s for s in tasks.archived_specs() if s.task in TIER_COPIES])
+def test_archived_challenge_has_an_identical_tier_copy(spec):
+    tier, renames = TIER_COPIES[spec.task]
+    copy = tasks.load(tier, renames.get(spec.variant, spec.variant))
+    assert copy.prompt == spec.prompt
+    assert copy.check_files == spec.check_files

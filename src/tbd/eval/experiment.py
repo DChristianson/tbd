@@ -12,7 +12,7 @@ The definition (docs/design/execution.md, "Experiment definition"):
       - { provider: ollama, model: "qwen2.5-coder:14b", num_ctx: 16384 }
     facts: [none]                  # fact conditions (tbd.eval.facts.CONDITIONS)
     tasks:
-      - { id: t1, variants: all }  # all = every tasks/t1/<variant>/ with a prompt.txt
+      - { id: tier1, variants: all }  # all = every tasks/tier1/<variant>/ with a prompt.txt
     modes: [one-shot, tool-feedback]
     samples: 3                     # settings: samples, seed, temperature, retries,
     seed: 42                       #   max_tokens, num_ctx, num_thread, timeout, idle_timeout,

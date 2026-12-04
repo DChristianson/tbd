@@ -303,7 +303,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--model", required=True)
     p.add_argument("--effort", choices=("low", "medium", "high", "xhigh", "max"), default="high",
                    help="anthropic only: thinking depth (claude-opus-5-5 defaults to medium)")
-    p.add_argument("--task", default="t1")
+    p.add_argument("--task", default="tier1")
     p.add_argument("--variant", default="canonical")
     p.add_argument("--samples", type=int, default=10)
     p.add_argument("--facts", choices=tuple(facts.CONDITIONS), default="none",

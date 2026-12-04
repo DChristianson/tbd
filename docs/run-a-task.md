@@ -6,8 +6,9 @@ How to run one task against one model with `tbd.eval.case0`, and what it saves. 
 python -m tbd.eval.case0 --model llama3.1 --samples 1 --experiment my-first-run
 ```
 
-`--task` and `--variant` pick the task (default `t1` / `canonical`, from
-`tasks/t1/canonical/`). Each sample sends the variant's `prompt.txt` as a single user message (no system
+`--task` and `--variant` pick the task (default `tier1` / `canonical`, from
+`tasks/tier1/canonical/`; old ids such as `t1` still work, see
+[tasks.md](tasks.md)). Each sample sends the variant's `prompt.txt` as a single user message (no system
 prompt, no other context unless `--facts` adds reference notes), pulls the program out of the reply, assembles it,
 and checks it with `racer-check`.
 
@@ -55,7 +56,7 @@ error.
 
 ```
 experiments/<experiment>/manifest.json            git commit the run started from
-experiments/<experiment>/jobs/<model>-t1-canonical-none-<mode>/
+experiments/<experiment>/jobs/<model>-tier1-canonical-none-<mode>/
     config.json          every setting, the prompt, the model's digest or ID
     metrics.json         status (running/completed/interrupted/failed), pass rate, near misses
     attempts.jsonl       one record per attempt
@@ -78,13 +79,13 @@ but failed a property), `assemble_error`, `no_code`, `truncated`, `timeout`,
 `refusal`, `crash`, or `unsupported_opcode`.
 
 - **Strict check**
-  ([check.toml](../tasks/t1/canonical/check.toml)):
+  ([check.toml](../tasks/tier1/canonical/check.toml)):
   262-line frames; VSYNC starting on line 0 for 2 to 4 lines; nothing shown
   outside lines 40-231; every visible clock on those lines red. Red means
   `$42` to `$46`. A VSYNC of exactly 3 lines from the start of line 0 is also
   checked, but only recorded.
 - **Relaxed tier**
-  ([relaxed.check.toml](../tasks/t1/canonical/relaxed.check.toml)):
+  ([relaxed.check.toml](../tasks/tier1/canonical/relaxed.check.toml)):
   run when the strict check fails. 260-264 lines, and the 192-line red picture
   may start on lines 38-42. Failing strict and passing this is a **near
   miss**.

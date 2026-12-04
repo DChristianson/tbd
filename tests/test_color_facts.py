@@ -69,7 +69,7 @@ def _named_in(prompt: str) -> list[str]:
     return [n for n in NAMED["NTSC"] if re.search(rf"\b{n}\b", prompt, re.I)]
 
 
-VARIANTS = [s.dir for s in tasks.every_spec()]
+VARIANTS = [s.dir for s in tasks.all_specs()]
 COLORED = [v for v in VARIANTS if _named_in((v / "prompt.txt").read_text())]
 
 
