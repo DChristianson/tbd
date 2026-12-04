@@ -182,12 +182,13 @@ TIER_COPIES = {"t1": ("tier1", {}), "t2": ("tier1", {"canonical": "sweep"}),
 def test_archived_challenge_has_an_identical_tier_copy(spec):
     tier, renames = TIER_COPIES[spec.task]
     copy = tasks.load(tier, renames.get(spec.variant, spec.variant))
-    assert copy.prompt == spec.prompt
+    # Prompts and check.py may change after the copy (colors are named in
+    # the tier prompts); the check files and reference must still match.
     assert copy.check_files == spec.check_files
 
     def without_comments(path):
         return [line for line in path.read_text().splitlines()
                 if not line.lstrip().startswith(("#", ";"))]
-    for name in spec.check_files + ["check.py", "reference.asm", "reference.txt"]:
+    for name in spec.check_files + ["reference.asm", "reference.txt"]:
         if (spec.dir / name).exists():
             assert without_comments(copy.dir / name) == without_comments(spec.dir / name), name

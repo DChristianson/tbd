@@ -91,7 +91,10 @@ _RUN_COLOR = "[0x{:02x},"  # an image run, [color, length]
 
 def within_steps(shown: int, required: int, steps: int) -> bool:
     """Whether `shown` is the same hue as `required` and within `steps`
-    luminance steps of it. A step is 2: $44, $46 and $48 are one step apart."""
+    luminance steps of it. A step is 2: $44, $46 and $48 are one step apart.
+    Black ($00) is exact: a dark grey background is not black."""
+    if required == 0x00:
+        return shown == 0x00
     return shown >> 4 == required >> 4 and abs((shown & 0x0F) - (required & 0x0F)) <= 2 * steps
 
 

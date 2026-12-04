@@ -88,7 +88,8 @@ def relaxed(racer: Racer) -> dict:   # optional: the near-miss tier
     of giving its value. Any color the check file requires, as a `color` or
     in an image's runs, also passes when the program shows the same hue
     within that many luminance steps of it. A step is 2: with `near=1`, red
-    $46 accepts $44, $46 and $48. Failing properties that show such a shade
+    $46 accepts $44, $46 and $48. Black ($00) stays exact, since a dark grey
+    background is not black. Failing properties that show such a shade
     are re-checked with it swapped in, over a few rounds for a picture with
     several colors. The re-run counts only if no swapped property still
     fails; otherwise the program is graded as written. `accepted` records

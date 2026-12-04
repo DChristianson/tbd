@@ -14,7 +14,8 @@ def test_one_step_is_the_same_hue_and_two_luminance_values_away():
     assert within_steps(0x48, 0x46, 1) and within_steps(0x44, 0x46, 1)
     assert not within_steps(0x4A, 0x46, 1)          # two steps
     assert not within_steps(0x56, 0x46, 1)          # another hue
-    assert within_steps(0x0C, 0x0E, 1) and within_steps(0x02, 0x00, 1)
+    assert within_steps(0x0C, 0x0E, 1)
+    assert not within_steps(0x02, 0x00, 1)          # black is exact
 
 
 # (task, challenge, a line of the reference, that line with another color, passes?)
