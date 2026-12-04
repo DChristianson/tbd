@@ -1,8 +1,11 @@
 # Character design study (Task 6)
 
 **Status:** plan. The task folder and the `grade_reply` hook are built
-(tbd-2u0.1); the rest is not. The beads are under the epic
-tbd-2u0.
+(tbd-2u0.1), and so is the catalog (tbd-2u0.3); the rest is not. The beads
+are under the epic tbd-2u0. The design tasks have since moved to
+`tasks/design1/` ("Design level 1" in [docs/tasks.md](../tasks.md)). Runs made
+before the move use the old id `t6`, which is archived under
+`tasks/archive/2026-12/t6`.
 
 ## Why
 
@@ -26,18 +29,16 @@ what was chosen and why.
 
 ## The task folder
 
-`tasks/t6/tiny-bitmap-dude/prompt.md` holds the canonical prompt: "a
-person", 8 to 16 rows, with a NAME / NOTE / ROWS reply format. The task loader
-(`tbd.eval.tasks`) looks for `tasks/<task>/<variant>/prompt.txt`, so the
-prompt moves to `tasks/t6/canonical/prompt.txt`. Each subject becomes a sibling
-variant:
+`tasks/design1/canonical/prompt.txt` holds the canonical prompt: "a
+person", 8 to 16 rows, with a NAME / NOTE / ROWS reply format. Each subject is
+a sibling variant:
 
 ```
-tasks/t6/canonical/   a person (today's prompt)
-tasks/t6/crab/
-tasks/t6/plumber/
-tasks/t6/frog/
-tasks/t6/robot/
+tasks/design1/canonical/   a person
+tasks/design1/crab/
+tasks/design1/plumber/
+tasks/design1/frog/
+tasks/design1/robot/
     prompt.txt        canonical with the subject swapped; nothing else changes
     subject.txt       the subject in a few words; what fidelity compares to
     check.py          defines grade_reply(); shared logic lives in a helper module
@@ -87,7 +88,7 @@ The experiment definition format does not change:
 experiment: t6-character-study
 models: [...]                  # every model we can reach
 facts: [none]
-tasks: [{ id: t6, variants: all }]
+tasks: [{ id: design1, variants: all }]
 modes: [one-shot]
 samples: 50
 seed: 42
@@ -104,9 +105,11 @@ spent. Every other task does the same.
 ## The catalog
 
 `python -m tbd.eval.catalog experiments/t6-character-study` reads every
-`design.json` and writes `experiments/<exp>/catalog/`. The catalog is a
-derived view. It is rebuilt from scratch each time, and it never changes the
-attempts.
+`design.json` and writes `experiments/<exp>/catalog/` (or the folder given
+with `--out`). The catalog is a derived view. It is rebuilt from scratch each
+time, and it never changes the attempts. It reads the experiment's `jobs/`
+folder and also the `jobs/` folder inside each run-code folder, which is where
+a pod run puts its jobs.
 
 Two designs count as the same design only when their pixels match exactly,
 apart from position. The match ignores blank rows above and below the figure,
@@ -118,9 +121,25 @@ can be an eye, a hand or a hat brim, so any looser rule would merge characters
 that a viewer would see as different. Each attempt's `design.json` also keeps
 the bitmap exactly as the model wrote it.
 
+In practice the match crops each bitmap to the bounding box of its set pixels.
+Blank columns on the right are dropped as well as those on the left. Without
+that, a sprite moved one pixel right would lose a blank column on the right and
+no longer match the original.
+
+Only samples whose grade passed are catalogued, because a malformed reply has
+no well-formed design to compare. Each sample contributes one design, from its
+first passing attempt. The study is one-shot, so that is its only attempt.
+
+Subjects are catalogued per task and variant. A run made under the old id `t6`
+and one made under `design1` therefore get separate sections, even for the
+same subject. Merging them would assume that the two prompts never differed.
+
 The catalog can also show near neighbours: designs a few pixels apart, placed
 next to each other on the contact sheet. This is only a way to browse the
-catalog. Neighbours are never merged, and no score or metric uses them.
+catalog. Neighbours are never merged, and no score or metric uses them. Two
+designs are neighbours when at most three pixels differ, with one shifted by
+up to a pixel in each direction. The contact sheet draws a box around each
+chain of neighbours.
 
 The catalog reports two diversity metrics per model and subject. The first is
 distinct designs per sample (for example 12 of 50), which is easy to read. The
@@ -132,7 +151,15 @@ The output is `index.html`, a contact sheet per subject. Each distinct design
 appears once, with how often each model drew it and the names the models gave
 it. The output also includes `catalog.json` for the scoring steps. PNGs are
 written with the standard library (`zlib` and a hand-written PNG chunk writer),
-so the catalog needs no new dependency.
+so the catalog needs no new dependency. The PNGs are inlined in the page, so
+the folder holds only those two files.
+
+Each distinct design gets a short id, the first 12 hex digits of the SHA-1 of
+its cropped bitmap. The id is stable across rebuilds, so the describer can name
+its result files after it. The scoring steps import the grouping from
+`tbd.eval.catalog` (`load_designs`, `design_key`, `group_designs`), so they
+agree with the catalog on what counts as the same design. The module docstring
+lists that interface and the `catalog.json` schema.
 
 ## Fidelity score
 
@@ -300,7 +327,7 @@ than we are likely to have.
 ### Drawn for the project (the main source)
 
 People we know draw sprites from the exact prompt of each variant, about 10 per
-subject. They go in `tasks/t6/<variant>/human/*.txt` in the reply format, so
+subject. They go in `tasks/design1/<variant>/human/*.txt` in the reply format, so
 the same parser reads them, and NOTICE.md records who drew them. Drawing them
 for the project solves two problems. First, there is no licensing question.
 Second, they are the right calibration for fidelity, because they were drawn
