@@ -24,7 +24,7 @@ extra, numpy and scikit-learn: `pip install -e '.[study]'`. Its tests skip witho
 
 ## On a Mac, without the container
 
-Needs Homebrew, Python 3.10+ and Rust (`rustup`).
+Needs Homebrew, Python 3.11+ and Rust (`rustup`).
 
 ```sh
 brew install dasm
