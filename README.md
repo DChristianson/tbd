@@ -1,13 +1,13 @@
 # TBD: the TIAxAI Benchmark Dojo
 
-**TBD is a benchmark that asks AI models to write Atari 2600 programs, then runs each program in a cycle-accurate simulator to check what it draws.**
+**TBD is a series of benchmarks that ask AI models to write Atari 2600 programs, then run each program in a cycle-accurate simulator to check what it draws.**
 
 <!-- Hero animation goes here: reference programs running, plus one pass next to
      a near miss. Plan: docs/plan/visuals.md (bead tbd-7f9.2). -->
 
-The Atari 2600 is a game console from 1977. It can't store a picture. A program draws each line of the screen as the TV shows it, by writing to the console's graphics chip, the TIA, at exactly the right moments. If the timing is off, the picture breaks. That makes the 2600 a hard, precise test for an AI coding agent: a program either draws the right picture on every frame, or it doesn't.
+The Atari 2600 is a game console from 1977. It can't store a picture. A program draws each line of the screen as the TV shows it, by writing to the console's graphics chip, the TIA, at exactly the right moments. If the timing is off, the picture breaks. That makes the 2600 a hard, precise test for an AI model that writes code: a program either draws the right picture on every frame, or it doesn't.
 
-TBD is a series of benchmarks that test how well agents can write code in this demanding environment. It exists to help anyone learning how to either build their own or improve an existing coding agent: TBD shows what models already get right and where they fail, so an agent's builder knows what to fix.
+TBD is a series of benchmarks that test how well AI models can write code in this demanding environment. Some runs give the model its errors and let it try again. A model with retries is the simplest coding agent. TBD exists to help anyone building a coding agent, or improving one, for the 2600: it shows what models already get right and where they fail, so an agent's builder knows what to fix.
 
 ## The tasks
 
