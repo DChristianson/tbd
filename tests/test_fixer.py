@@ -173,3 +173,10 @@ def test_case0_records_the_fixer(tmp_path, monkeypatch, setting):
         assert attempt["fix"]["assembled_after_fix"] is True
         assert attempt["assemble"]["ok"] and attempt["grade"]["category"] != "assemble_error"
         assert (job / "sample-00" / "attempt-1" / "prog.orig.asm").read_text() == code
+
+
+def test_a_data_label_named_like_a_mnemonic_stays_in_column_0():
+    code = "    processor 6502\n    seg.u vars\n    org $80\nBit ds 1\nLo  dc.b 2\n"
+    f = fix(code)
+    assert "indent_col0" not in f.rules
+    assert "\nBit ds 1\n" in f.text and "\nLo  dc.b 2\n" in f.text
