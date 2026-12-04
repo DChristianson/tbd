@@ -314,7 +314,34 @@ more easily than the drawing does, so a text-based classifier would answer a
 different question. It can be added later as a separate score.
 
 This step adds numpy and scikit-learn as a new optional extra, `study`, so the
-base install stays light.
+base install stays light. CI installs the extra, so the authorship tests run
+there instead of skipping.
+
+Decisions made while building it (`src/tbd/eval/authorship.py` holds the
+details and the output schema):
+
+- **Too little data is a result, not an error.** An author with fewer than
+  `--min-per-author` samples (default 10) is left out of a run, and the report
+  lists it. With fewer than two authors left, or fewer than two distinct
+  designs, the run is reported as too little data, with the reason and no
+  score. Ten samples per author is a floor that makes a test fold meaningful,
+  not a power calculation. The dry run, with five samples for most models,
+  stops here.
+- **Fewer designs than folds.** The run then uses one fold per distinct design
+  and records how many folds it used.
+- **Folds are stratified by author as well as grouped.** Grouped folds alone
+  can leave an author with almost no examples in some training folds. Splitting
+  with scikit-learn's `StratifiedGroupKFold`, shuffled by `--seed`, keeps the
+  authors balanced as far as the groups allow.
+- **Groups span subjects.** The group is the design key alone, so the same
+  bitmap drawn for two subjects also shares a fold.
+- **Human sprites are read for the experiment's subjects only.** They come from
+  `tasks/<task>/<variant>/human/*.txt`, with archived tasks such as `t6` found
+  the way task ids are resolved. A sprite of a subject no model drew could be
+  told apart by what it shows rather than by its style, so it is not read. A
+  file that would fail the design grade is skipped and counted.
+- **The normalized pass places the cropped figure top-left** and pads it to the
+  same 8 × 16, so both passes have the same 128 features.
 
 ## Human examples
 

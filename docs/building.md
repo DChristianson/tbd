@@ -19,6 +19,9 @@ then builds:
 For the Claude API, also install the eval extra: `pip install -e '.[eval]'`.
 Details, including the safety setup: [.devcontainer/README.md](../.devcontainer/README.md).
 
+For the authorship score (`python -m tbd.eval.authorship`), install the study
+extra, numpy and scikit-learn: `pip install -e '.[study]'`. Its tests skip without it.
+
 ## On a Mac, without the container
 
 Needs Homebrew, Python 3.10+ and Rust (`rustup`).

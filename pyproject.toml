@@ -10,6 +10,9 @@ dependencies = ["PyYAML>=6"]
 test = ["pytest"]
 # Claude through the Anthropic API, for tbd.eval (beads tbd-1nx.6)
 eval = ["anthropic==2.8.0"]
+# The authorship classifier, tbd.eval.authorship (beads tbd-2u0.5). numpy 2.4
+# needs Python 3.11 or later, as the dev container and CI have.
+study = ["numpy==2.4.6", "scikit-learn==1.9.1"]
 
 [build-system]
 requires = ["setuptools>=68"]

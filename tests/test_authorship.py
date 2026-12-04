@@ -1,0 +1,267 @@
+"""The authorship score (tbd.eval.authorship): features, grouped folds, the
+too-little-data handling, human sprites, and that a classifier beats chance
+only when the authors' styles differ."""
+
+import json
+import random
+from pathlib import Path
+
+import pytest
+
+from tbd.eval import authorship
+from tbd.eval.authorship import build, features, fold_assignments, load_human, pad, score
+from tbd.eval.catalog import Design, design_key
+from tests.test_catalog import DUDE, write_job
+
+try:
+    import numpy  # noqa: F401
+    import sklearn  # noqa: F401
+    HAVE_STUDY = True
+except ImportError:
+    HAVE_STUDY = False
+
+needs_study = pytest.mark.skipif(
+    not HAVE_STUDY, reason="numpy/scikit-learn not installed: pip install -e '.[study]'")
+
+
+def design(model, rows, task="design1", variant="crab", sample=0):
+    return Design(model=model, task=task, variant=variant, run=None, job=f"{model}-{variant}",
+                  sample=sample, attempt=1, path=Path("."), rows=tuple(rows), name=None,
+                  note=None, key=design_key(rows))
+
+
+def noisy(rng, base, flips=4, height=12):
+    """base (8-wide rows, padded to height) with a few random pixels flipped."""
+    bits = [list(r) for r in (base + ["00000000"] * height)[:height]]
+    for _ in range(flips):
+        y, x = rng.randrange(height), rng.randrange(8)
+        bits[y][x] = "1" if bits[y][x] == "0" else "0"
+    rows = ["".join(r) for r in bits]
+    return rows if any("1" in r for r in rows) else ["10000000"] + rows[1:]
+
+
+TOP_HEAVY = ["11111111", "11111111", "11111111", "11111111"]
+BOTTOM_HEAVY = ["00000000"] * 8 + ["11111111"] * 4
+LEFT = ["11100000"] * 12
+
+
+def authors_with(styles, n=40, seed=1, variants=("crab", "frog")):
+    rng = random.Random(seed)
+    return [design(model, noisy(rng, style), variant=variants[i % len(variants)], sample=i)
+            for model, style in styles.items() for i in range(n)]
+
+
+# ---------------------------------------------------------------- features
+
+def test_padding_keeps_placement_and_fills_to_8_by_16():
+    rows = ["00000000", "00011000", "00111100", "00011000",
+            "00000000", "00000000", "00000000", "00000000"]
+    bitmap = pad(rows)
+    assert len(bitmap) == 16 and all(len(r) == 8 for r in bitmap)
+    assert bitmap[:8] == rows and bitmap[8:] == ["00000000"] * 8
+    f = features(rows)
+    assert len(f) == 128 and set(f) <= {0, 1}
+    assert f[8 + 3] == 1 and f[3] == 0   # row 1, column 3; the blank top row stays
+    # Normalised, the same sprite moves to the top-left corner.
+    n = features(rows, normalized=True)
+    assert n[:4] == [0, 1, 1, 0] and sum(n) == sum(f)
+    assert len(features(["1" * 8] * 20)) == 128   # too tall: cut to 16 rows
+
+
+# ---------------------------------------------------------------- too little data
+
+def test_authors_with_too_few_samples_are_left_out():
+    ds = authors_with({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, n=12) \
+        + authors_with({"c": LEFT}, n=3)
+    run = score(ds, min_per_author=10) if HAVE_STUDY else None
+    if run:
+        assert run["excluded"] == {"c": 3} and run["authors"] == ["a", "b"]
+    run = score(ds, min_per_author=20)   # nobody qualifies: no training, no crash
+    assert run["status"] == "too_little_data"
+    assert "at least 2 are needed" in run["reason"] and "c 3" in run["reason"]
+    assert "accuracy" not in run
+
+
+def test_one_distinct_design_is_too_little_data():
+    ds = [design("a", DUDE, sample=i) for i in range(10)] + \
+         [design("b", DUDE, sample=i) for i in range(10)]
+    run = score(ds, min_per_author=5)
+    assert run["status"] == "too_little_data" and "distinct design" in run["reason"]
+
+
+def test_empty_experiment_is_too_little_data():
+    assert score([])["status"] == "too_little_data"
+
+
+@needs_study
+def test_fewer_designs_than_folds_uses_one_fold_per_design():
+    ds = ([design("a", TOP_HEAVY, sample=i) for i in range(6)]
+          + [design("b", DUDE, sample=i) for i in range(6)]
+          + [design("a", LEFT, sample=9)])
+    run = score(ds, folds=5, min_per_author=2)
+    assert run["status"] == "ok" and run["folds_used"] == 3 and run["samples"] == 13
+
+
+# ---------------------------------------------------------------- folds and scores
+
+@needs_study
+def test_copies_of_a_design_share_a_fold():
+    rng = random.Random(3)
+    ds = []
+    for model, style in {"a": TOP_HEAVY, "b": BOTTOM_HEAVY, "c": LEFT}.items():
+        for i in range(30):
+            rows = noisy(rng, style, flips=1)   # few flips: many repeats
+            ds.append(design(model, rows, sample=i))
+    assert len({d.key for d in ds}) < len(ds)   # there are copies to separate
+    fold = fold_assignments(ds, 5, seed=42)
+    key_folds = {}
+    for d, k in zip(ds, fold):
+        key_folds.setdefault(d.key, set()).add(k)
+    assert all(len(ks) == 1 for ks in key_folds.values())
+    assert set(fold) == set(range(5))
+    assert fold == fold_assignments(ds, 5, seed=42)   # seeded
+
+
+@needs_study
+def test_distinct_styles_beat_chance():
+    ds = authors_with({"a": TOP_HEAVY, "b": BOTTOM_HEAVY, "c": LEFT})
+    run = score(ds)
+    assert run["status"] == "ok" and run["samples"] == 120
+    assert run["chance"] == pytest.approx(1 / 3, abs=1e-3)
+    assert run["accuracy"] > 0.9
+    assert run["accuracy"] > run["majority"]["accuracy"]
+    m = run["confusion"]["matrix"]
+    assert run["confusion"]["labels"] == ["a", "b", "c"]
+    assert sum(map(sum, m)) == 120 and all(sum(r) == 40 for r in m)
+    assert [(s["task"], s["variant"]) for s in run["per_subject"]] == \
+        [("design1", "crab"), ("design1", "frog")]
+
+
+@needs_study
+def test_identical_styles_are_near_chance():
+    rng = random.Random(7)
+    ds = [design(m, noisy(rng, DUDE, flips=6), sample=i)
+          for i in range(60) for m in ("a", "b", "c")]
+    run = score(ds)
+    assert run["status"] == "ok"
+    assert abs(run["accuracy"] - 1 / 3) < 0.15
+
+
+@needs_study
+def test_placement_alone_is_lost_when_normalized():
+    """Two authors draw the same figures, one a row lower: only placement
+    tells them apart, so the normalised pass drops to about chance."""
+    rng = random.Random(5)
+    ds = []
+    for i in range(60):
+        rows = noisy(rng, DUDE, flips=3, height=8)
+        ds.append(design("high", rows + ["00000000"] * 4, sample=i))
+        ds.append(design("low", ["00000000"] * 4 + rows, sample=i))
+    runs = {r["name"]: r for r in build(ds, normalized=True)}
+    assert runs["models/as_written"]["accuracy"] > 0.9
+    assert runs["models/normalized"]["accuracy"] < 0.7
+
+
+@needs_study
+def test_old_and_new_subjects_stay_separate():
+    ds = authors_with({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, n=12)
+    ds += [Design(**{**d.__dict__, "task": "t6"}) for d in ds]
+    subjects = [(s["task"], s["variant"]) for s in score(ds)["per_subject"]]
+    assert subjects == [("design1", "crab"), ("design1", "frog"), ("t6", "crab"), ("t6", "frog")]
+
+
+# ---------------------------------------------------------------- human sprites
+
+def write_human(root, task, variant, sprites):
+    folder = root / task / variant / "human"
+    folder.mkdir(parents=True)
+    for i, rows in enumerate(sprites):
+        (folder / f"{i:02d}.txt").write_text(
+            f"NAME: Human {i}\nNOTE: drawn by a person.\nROWS:\n" + "\n".join(rows) + "\n")
+
+
+def test_human_sprites_are_read_from_the_task_folders(tmp_path):
+    rng = random.Random(9)
+    write_human(tmp_path, "design1", "crab", [noisy(rng, LEFT) for _ in range(3)]
+                + [["0101"] * 8])   # wrong width: rejected
+    (tmp_path / "archive" / "2026-11-01" / "t6" / "frog").mkdir(parents=True)
+    write_human(tmp_path / "archive" / "2026-11-01", "t6", "frog", [DUDE])
+    human, rejected = load_human({("design1", "crab"), ("t6", "frog"), ("design1", "robot")},
+                                 root=tmp_path)
+    assert [(d.model, d.task, d.variant) for d in human] == \
+        [("human", "design1", "crab")] * 3 + [("human", "t6", "frog")]
+    assert rejected == {"design1/crab": 1}
+    assert human[-1].key == design_key(DUDE)
+    # Subjects the experiment doesn't have are not read.
+    assert load_human({("design1", "frog")}, root=tmp_path) == ([], {})
+
+
+@needs_study
+def test_human_author_adds_runs_with_and_without(tmp_path):
+    ds = authors_with({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, n=20, variants=("crab",))
+    rng = random.Random(11)
+    write_human(tmp_path, "design1", "crab", [noisy(rng, LEFT) for _ in range(15)])
+    human, _ = load_human({d.subject for d in ds}, root=tmp_path)
+    runs = build(ds, human, normalized=True)
+    assert [r["name"] for r in runs] == ["models/as_written", "models/normalized",
+                                         "models+human/as_written", "models+human/normalized"]
+    assert runs[0]["authors"] == ["a", "b"]
+    assert runs[2]["authors"] == ["a", "b", "human"] and runs[2]["samples"] == 55
+    assert runs[2]["chance"] == pytest.approx(1 / 3, abs=1e-3)
+    assert runs[2]["per_author"]["human"]["accuracy"] > 0.8
+
+
+def test_no_human_sprites_means_models_only():
+    ds = authors_with({"a": TOP_HEAVY}, n=3)
+    assert [r["name"] for r in build(ds, [])] == ["models/as_written"]
+
+
+# ---------------------------------------------------------------- CLI
+
+@pytest.fixture
+def experiment(tmp_path):
+    rng = random.Random(13)
+    exp = tmp_path / "exp"
+    for model, style in {"model-a": TOP_HEAVY, "model-b": BOTTOM_HEAVY}.items():
+        write_job(exp / "jobs", f"{model}-crab", model=model, variant="crab",
+                  designs=[(noisy(rng, style), True, "n", "x") for _ in range(12)])
+    return exp
+
+
+@needs_study
+def test_cli_writes_json_and_report_without_touching_attempts(experiment):
+    before = sorted(p for p in experiment.rglob("*"))
+    assert authorship.main([str(experiment), "--normalized"]) == 0
+    out = experiment / "authorship"
+    assert sorted(p for p in experiment.rglob("*") if out not in p.parents and p != out) == before
+    result = json.loads((out / "authorship.json").read_text())
+    assert result["authorship_version"] == 1 and result["human"]["sprites"] == 0
+    assert [r["name"] for r in result["runs"]] == ["models/as_written", "models/normalized"]
+    assert result["runs"][0]["status"] == "ok"
+    assert "Confusion" in (out / "report.md").read_text()
+    assert authorship.main([str(experiment)]) == 0   # an earlier output is rebuilt
+
+
+def test_cli_reports_too_little_data(experiment, tmp_path, capsys):
+    out = tmp_path / "scratch"
+    assert authorship.main([str(experiment), "--out", str(out),
+                            "--min-per-author", "50"]) == 0
+    printed = capsys.readouterr().out
+    assert "too little data" in printed and "model-a 12" in printed
+    run = json.loads((out / "authorship.json").read_text())["runs"][0]
+    assert run["status"] == "too_little_data"
+    assert "Too little data" in (out / "report.md").read_text()
+
+
+def test_cli_refuses_a_folder_it_did_not_write(experiment, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "keep.txt").write_text("mine")
+    with pytest.raises(SystemExit):
+        authorship.main([str(experiment), "--out", str(other)])
+    assert (other / "keep.txt").exists()
+    with pytest.raises(SystemExit):   # inside a job folder
+        authorship.main([str(experiment), "--out", str(experiment / "jobs" / "model-a-crab" / "x")])
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert authorship.main([str(experiment), "--out", str(empty), "--min-per-author", "50"]) == 0
