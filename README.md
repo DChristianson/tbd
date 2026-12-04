@@ -37,8 +37,8 @@ Results recorded before December 2026 use the older task IDs `t1` to `t7`. Those
 
 These tasks cover graphic, sound and game design, in three levels. There is no right answer, so each result is scored on dimensions such as these:
 
-- **Fidelity:** does the result show what was asked for? Another AI model describes the sprite without seeing the prompt, and we measure how close its description is to the subject.
-- **Authorship:** could you tell which model made it? We train a simple classifier on each model's sprites. Then we check how often it names the right model for sprites it hasn't seen, compared with guessing. A high score means the model has a style you could recognize. A score near chance means its work looks like every other model's. Neither is better in itself: authorship measures how distinctive a model's output is, not how good it is.
+- **Fidelity** (in progress): does the result show what was asked for? Another AI model describes the sprite without seeing the prompt, and we measure how close its description is to the subject.
+- **Authorship** (in progress): could you tell which model made it? We train a simple classifier on each model's sprites. Then we check how often it names the right model for sprites it hasn't seen, compared with guessing. A high score means the model has a style you could recognize. A score near chance means its work looks like every other model's. Neither is better in itself: authorship measures how distinctive a model's output is, not how good it is.
 
 | Level | Kind of task | Canonical challenge | Status | Folder |
 |---|---|---|---|---|

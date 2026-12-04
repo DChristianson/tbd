@@ -62,8 +62,8 @@ How passes are counted across attempts, samples and challenges is explained in [
 
 Design tasks give the model creative input, such as a subject or a theme, and ask for something that works on the 2600. There is no single right answer, so results are scored on several dimensions rather than passed or failed. Each level picks the dimensions that suit it. Level 1 uses these two:
 
-- **Fidelity: does it show what was asked for?** Another AI model, the *describer*, looks at the sprite without seeing the prompt and says what it shows. We score how close that description is to the subject that was asked for. Sprites drawn by people, from the same prompt, show how well the describer can do at this size.
-- **Authorship: could you tell which model made it?** We train a simple classifier on the sprites from every model in the run. Then we measure how often it names the right model for sprites it was not trained on, and compare that with guessing. High accuracy means the model has a recognizable style, or keeps drawing the same few sprites. Accuracy near chance means its sprites look like everyone else's. Authorship is a measure of how distinctive a model is, not of how good its drawings are.
+- **Fidelity: does it show what was asked for?** (In progress.) Another AI model, the *describer*, looks at the sprite without seeing the prompt and says what it shows. We score how close that description is to the subject that was asked for. Sprites drawn by people, from the same prompt, show how well the describer can do at this size.
+- **Authorship: could you tell which model made it?** (In progress.) We train a simple classifier on the sprites from every model in the run. Then we measure how often it names the right model for sprites it was not trained on, and compare that with guessing. High accuracy means the model has a recognizable style, or keeps drawing the same few sprites. Accuracy near chance means its sprites look like everyone else's. Authorship is a measure of how distinctive a model is, not of how good its drawings are.
 
 The levels:
 
