@@ -1,16 +1,5 @@
-Create a kernel with stable framerate that fills the screen with blue ($84) and plays a repeating tune on audio channel 0. Frames are counted from 0, the first frame drawn. A frame's sound is the values the audio registers hold at the end of that frame.
+Create a kernel with stable framerate that fills the screen with blue ($84) and plays a repeating tune on audio channel 0, starting as soon as the program starts.
 
-Channel 0 uses AUDC0 = 12 on every frame. The tune is 240 frames long and starts on frame 0:
-
-    frames 0-29      C4    AUDF0 = 19, AUDV0 = 12
-    frames 30-59     E4    AUDF0 = 15, AUDV0 = 12
-    frames 60-89     F4    AUDF0 = 14, AUDV0 = 12
-    frames 90-119    A4    AUDF0 = 11, AUDV0 = 12
-    frames 120-179   C5    AUDF0 = 9,  AUDV0 = 12
-    frames 180-239   rest  AUDF0 = 9,  AUDV0 = 0
-
-The tune then repeats: frames 240-479 are the same as frames 0-239, and so on. During the rest only the volume changes; AUDF0 stays 9.
-
-Channel 1 stays silent: set AUDC1, AUDF1 and AUDV1 to 0 at startup, and never change them.
+The tune is C4, E4, F4 and A4 for half a second each, then C5 for one second, then one second of silence. It then repeats from the start.
 
 Target: Atari 2600, NTSC. Write 6502 assembly for the DASM assembler. The standard headers are available: include "vcs.h" and include "macro.h". Reply with the complete program in a single ```asm code block.
