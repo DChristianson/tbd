@@ -91,7 +91,7 @@ Full scores and method: [docs/results.md](docs/results.md)
 
 ## Try it
 
-Everything runs from Python 3.10 or later, but it needs two programs built first: DASM, the assembler, and racer-check, the grader, which is built with Rust. The dev container installs and builds both. [docs/building.md](docs/building.md) gives the steps for the container and for a Mac.
+Everything runs from Python 3.11 or later, but it needs two programs built first: DASM, the assembler, and racer-check, the grader, which is built with Rust. The dev container installs and builds both. [docs/building.md](docs/building.md) gives the steps for the container and for a Mac.
 
 **1. Check the build.** This builds every task's reference program and grades it, which takes about ten minutes. It needs no model.
 
