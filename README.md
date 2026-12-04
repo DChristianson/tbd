@@ -1,4 +1,4 @@
-# TBD: the TIAxAI Benchmark Dojo
+# TBD: the TIA Benchmark Dojo
 
 **TBD is a series of benchmarks that ask AI models to write Atari 2600 programs, then run each program in a cycle-accurate simulator to check what it draws.**
 
@@ -72,18 +72,18 @@ Each row is a model's best run from one tester, so a model tested by both appear
 | Terra 6.1 | Closed | 8 | 9 | 89% | $0.23 | Metergraph, retries |
 | Claude Haiku 5.5 | Closed | 8 | 9 | 89% | $0.15 | Metergraph, retries |
 | Kimi K2.7 Code | Open | 8 | 9 | 89% | $1.11 | Metergraph, retries |
-| Qwen 3.6, 27B | Open | 4 | 6 | 67% | ~$1.01 | TIAxAI, notes and retries |
+| Qwen 3.6, 27B | Open | 4 | 6 | 67% | ~$1.01 | TBD, notes and retries |
 | Luna 6 | Closed | 2 | 3 | 67% | ~$0.07 | Metergraph, retries |
 | Muse Ember | Closed | 2 | 3 | 67% | ~$0.10 | Metergraph, retries |
 | DeepSeek Flash 1017 | Open | 1 | 3 | 33% | ~$0.63 | Metergraph, retries |
 | Mistral Large 4 | Open | 1 | 3 | 33% | ~$0.48 or more | Metergraph, retries (1 timed out) |
 | MiniMax M3 | Open | 1 | 3 | 33% | ~$0.53 or more | Metergraph, retries (1 timed out) |
 | GLM 5.3 Flash | Open | 1 | 3 | 33% | ~$0.01 or more | Metergraph, retries (2 timed out) |
-| GLM 4.7 Flash | Open | 0 | 1 | 0% | ~$0.45 | TIAxAI, notes and retries |
-| Qwen 2.5 Coder, 14B | Open | 0 | 1 | 0% | ~$0.14 | TIAxAI, notes and retries |
-| Qwen 3 Coder, 30B | Open | 0 | 1 | 0% | ~$0.05 | TIAxAI, notes and retries |
-| Llama 3.1, 8B | Open | 0 | 1 | 0% | ~$0.07 | TIAxAI, notes and retries |
-| Qwen 2.5 Coder, 7B | Open | 0 | 1 | 0% | ~$0.04 | TIAxAI, notes and retries |
+| GLM 4.7 Flash | Open | 0 | 1 | 0% | ~$0.45 | TBD, notes and retries |
+| Qwen 2.5 Coder, 14B | Open | 0 | 1 | 0% | ~$0.14 | TBD, notes and retries |
+| Qwen 3 Coder, 30B | Open | 0 | 1 | 0% | ~$0.05 | TBD, notes and retries |
+| Llama 3.1, 8B | Open | 0 | 1 | 0% | ~$0.07 | TBD, notes and retries |
+| Qwen 2.5 Coder, 7B | Open | 0 | 1 | 0% | ~$0.04 | TBD, notes and retries |
 
 *Open* weights can be downloaded and run by anyone. Results use each challenge as written: Terra 6.1 passed all 9 after Metergraph reworded one challenge.
 
