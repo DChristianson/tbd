@@ -157,6 +157,15 @@ def test_a_server_error_mid_reply_keeps_the_partial_reply(fake_runpod, tmp_path)
     assert (tmp_path / "response.md").read_text() == "par"
 
 
+def test_images_pass_through_in_ollamas_form(fake_runpod):
+    fake_runpod["polls"] = [{"status": "COMPLETED", "stream": [
+        {"output": line("a frog", done=True, done_reason="stop")}]}]
+    png = b"\x89PNG\r\n\x1a\nxyz"
+    assert chat(images=[png])["message"]["content"] == "a frog"
+    [msg] = fake_runpod["runs"][0]["input"]["messages"]
+    assert msg == {"role": "user", "content": "hi", "images": ["iVBORw0KGgp4eXo="]}
+
+
 def test_key_from_the_env_file(monkeypatch, tmp_path):
     monkeypatch.delenv(runpod_client.KEY_ENV, raising=False)
     env = tmp_path / ".env.runpod"

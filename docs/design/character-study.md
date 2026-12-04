@@ -273,9 +273,61 @@ sprites read as "a person" are partly right, and that cell should be
 read apart from a frog read as a robot.
 
 Results are saved under `experiments/<exp>/describe/<describer-id>/`, with
-one record per design (the request, the reply, the embedding model and the
+one record per design and repeat (the request, the reply, the embedding model and the
 score). A different describer gets a different folder, so describers can be
 compared and none of them overwrites another.
+
+### Decisions made in the implementation
+
+`tbd.eval.describe` settles the points this plan left open as follows. The
+module docstring has the command line and the output layout.
+
+- **What the describer sees.** It gets the design's cropped bitmap (its
+  catalog key), centred in the 8-pixel sprite width. A design drawn at
+  different positions is one catalog entry, so it needs one picture. The PNG
+  has a margin of two sprite pixels, and its scale is the whole number that
+  brings it closest to 256 pixels tall. The prompt says only that the image is
+  a tiny one-color pixel-art sprite and asks for one short sentence on what it
+  depicts. It does not mention games or characters, because either word would
+  hint at an answer.
+- **Rows mode is its own describer.** `--as rows` writes to a folder ending in
+  `-rows`. It is an ablation, so its results sit beside the image results
+  instead of replacing them.
+- **Repeats differ by seed.** Repeat k uses the base seed plus k − 1, at
+  temperature 0.7. With one seed, a local model would give the same answer
+  three times, and the spread would always be zero. Anthropic models take no
+  seed, so their repeats are independent draws.
+- **The judge.** It is a required option with no default. It runs at
+  temperature 0 with a fixed seed. Its options are the distinct `subject.txt`
+  texts of the experiment's subjects, numbered in a fixed order, then "none of
+  these". Its answer is read from the first number in the reply. The order is
+  the same for every question, so a judge that favours the first option would
+  bias every author alike.
+- **Embeddings.** The description is embedded as written, with no task prefix.
+  Each record keeps its cosine against every subject, not only its own.
+- **Random baseline.** Each subject gets 20 random bitmaps by default
+  (`--random`). Each one copies the height and set-pixel count of a model
+  sprite of that subject, picked with a seeded random choice, and places the
+  pixels uniformly. Their author is `random`.
+- **Human baseline.** Human sprites that fail to parse are skipped with a
+  warning. When there are none, the summary simply has no `human` author.
+- **Confusion matrices.** A cell counts sample × repeat, so a design drawn 30
+  times and described 3 times adds 90.
+- **Confidence intervals.** They are percentile bootstraps with 2,000
+  resamples of an author's samples, and the seed is fixed.
+- **Resume and settings.** Each record is written once, after all three of its
+  requests succeed. A rerun skips the records it finds, so raising `--repeats`
+  sends only the new repeats. A failed request saves nothing, and the next run
+  retries it. `settings.json` holds everything that would change a result,
+  including the judge's options. A run with other settings is refused, and
+  `--tag` starts a separate folder. A new subject in the experiment changes
+  the options, so it also needs a new folder.
+- **A small first run.** `--limit N` describes only the N most-drawn designs,
+  so the user can check a few real replies before the full run. `--dry-run`
+  prints the requests and sends nothing.
+- **Across describers.** `describe/summary.json` is rebuilt from every
+  describer's summary on each run. It has the per-describer scores, their
+  mean, and the 20 designs whose mean cosine differs most between describers.
 
 ## Authorship score
 

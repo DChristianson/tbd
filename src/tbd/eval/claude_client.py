@@ -29,7 +29,7 @@ import os
 import time
 from pathlib import Path
 
-from tbd.eval.models import RequestTimeout
+from tbd.eval.models import RequestTimeout, b64, image_media_type, last_user_index
 
 DEFAULT_MODEL = "claude-opus-5-5"
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
@@ -58,21 +58,45 @@ def cost_usd(model: str, input_tokens: int, output_tokens: int) -> float | None:
     return round(input_tokens / 1e6 * price[0] + output_tokens / 1e6 * price[1], 6)
 
 
-def claude_chat(model: str, messages: list[dict], *, max_tokens: int, effort: str,
-                timeout_s: float, save_to: Path | None) -> dict:
-    """One streamed request. Past the deadline it raises RequestTimeout,
-    carrying the partial output."""
-    import anthropic  # optional dependency: pip install -e '.[eval]'
+def with_claude_images(messages: list[dict], images: list[bytes] | None) -> list[dict]:
+    """The messages with `images` as base64 image content blocks, placed before
+    the text of the last user message. A copy; the input is unchanged."""
+    if not images:
+        return messages
+    out = [dict(m) for m in messages]
+    i = last_user_index(out)
+    content = out[i].get("content")
+    text = ([{"type": "text", "text": content}] if isinstance(content, str)
+            else list(content or []))
+    blocks = [{"type": "image", "source": {"type": "base64", "media_type": image_media_type(img),
+                                           "data": b64(img)}} for img in images]
+    out[i]["content"] = blocks + text
+    return out
 
-    body = {
+
+def claude_body(model: str, messages: list[dict], *, max_tokens: int, effort: str,
+                images: list[bytes] | None = None) -> dict:
+    """The request claude_chat streams (also what a dry run prints)."""
+    return {
         "model": model,
         "max_tokens": max_tokens,
-        "messages": messages,
+        "messages": with_claude_images(messages, images),
         "thinking": {"type": "adaptive", "display": "summarized"},
         "output_config": {"effort": effort},
         "fallbacks": "default",
         "betas": [FALLBACK_BETA],
     }
+
+
+def claude_chat(model: str, messages: list[dict], *, max_tokens: int, effort: str,
+                timeout_s: float, save_to: Path | None,
+                images: list[bytes] | None = None) -> dict:
+    """One streamed request. Past the deadline it raises RequestTimeout,
+    carrying the partial output. `images` (PNG or JPEG bytes) go with the last
+    user message as image content blocks."""
+    import anthropic  # optional dependency: pip install -e '.[eval]'
+
+    body = claude_body(model, messages, max_tokens=max_tokens, effort=effort, images=images)
     if save_to:
         save_to.mkdir(parents=True, exist_ok=True)
         (save_to / "request.json").write_text(json.dumps(body, indent=2))
