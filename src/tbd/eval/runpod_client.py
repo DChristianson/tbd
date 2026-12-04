@@ -24,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from tbd.eval.models import (IDLE_TIMEOUT_S, MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_S,
-                             RequestFailed, RequestTimeout, ServerError)
+                             RequestFailed, RequestTimeout, ServerError, with_ollama_images)
 from tbd.paths import ROOT
 
 KEY_ENV = "TBD_RUNPOD_API_KEY"
@@ -86,22 +86,34 @@ def health(endpoint: str) -> dict:
     return _call("GET", f"{API}/{endpoint}/health")
 
 
+def runpod_input(messages: list[dict], *, temperature: float, seed: int, think: bool | None,
+                 max_tokens: int = MAX_OUTPUT_TOKENS, num_ctx: int | None = None,
+                 images: list[bytes] | None = None) -> dict:
+    """The job input runpod_chat posts to /run (also what a dry run prints)."""
+    num_ctx = num_ctx or max(16384, max_tokens + 4096)
+    inp = {"messages": with_ollama_images(messages, images), "stream": True,
+           "options": {"temperature": temperature, "seed": seed, "num_ctx": num_ctx,
+                       "num_predict": max_tokens}}
+    if think is not None:
+        inp["think"] = think
+    return inp
+
+
 def runpod_chat(endpoint: str, model: str, messages: list[dict], *, temperature: float,
                 seed: int, think: bool | None, max_tokens: int = MAX_OUTPUT_TOKENS,
                 num_ctx: int | None = None, timeout_s: float = REQUEST_TIMEOUT_S,
-                idle_timeout_s: float = IDLE_TIMEOUT_S, save_to: Path | None = None) -> dict:
-    """Streamed chat request through a RunPod job. `timeout_s` is a total deadline;
+                idle_timeout_s: float = IDLE_TIMEOUT_S, save_to: Path | None = None,
+                images: list[bytes] | None = None) -> dict:
+    """Streamed chat request through a RunPod job. `images` (PNG or JPEG bytes)
+    go with the last user message in Ollama's form, which the worker passes
+    through unchanged; the endpoint must serve a vision model. `timeout_s` is a total deadline;
     `idle_timeout_s` bounds the time without a new chunk, which includes waiting in
     RunPod's queue and a cold worker loading the model. A job that runs out of
     time is cancelled on RunPod. A job that fails or is cancelled elsewhere, an
     error from Ollama on the worker, or RunPod's API failing while polling raises
     ServerError."""
-    num_ctx = num_ctx or max(16384, max_tokens + 4096)
-    inp = {"messages": messages, "stream": True,
-           "options": {"temperature": temperature, "seed": seed, "num_ctx": num_ctx,
-                       "num_predict": max_tokens}}
-    if think is not None:
-        inp["think"] = think
+    inp = runpod_input(messages, temperature=temperature, seed=seed, think=think,
+                       max_tokens=max_tokens, num_ctx=num_ctx, images=images)
     if save_to:
         save_to.mkdir(parents=True, exist_ok=True)
         (save_to / "request.json").write_text(json.dumps({"endpoint": endpoint, "input": inp},

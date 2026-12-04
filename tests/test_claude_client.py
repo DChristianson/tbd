@@ -90,3 +90,19 @@ def test_deadline_keeps_partial_output(tmp_path, monkeypatch):
                                   save_to=tmp_path)
     assert e.value.partial["message"]["content"] == "part"
     assert (tmp_path / "response.md").read_text() == "part"
+
+
+def test_images_go_as_content_blocks_before_the_text(monkeypatch):
+    final = NS(stop_reason="end_turn", model="claude-haiku-5-5",
+               usage=NS(input_tokens=1, output_tokens=1, iterations=None),
+               content=[], model_dump=lambda mode=None: {"id": "msg_1"})
+    seen = {}
+    monkeypatch.setattr(anthropic, "Anthropic", fake_client([], final, seen))
+    png = b"\x89PNG\r\n\x1a\nxyz"
+    claude_client.claude_chat("claude-haiku-5-5", [{"role": "user", "content": "what?"}],
+                              max_tokens=100, effort="low", timeout_s=60, save_to=None,
+                              images=[png])
+    assert seen["messages"] == [{"role": "user", "content": [
+        {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                     "data": "iVBORw0KGgp4eXo="}},
+        {"type": "text", "text": "what?"}]}]

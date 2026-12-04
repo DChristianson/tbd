@@ -35,7 +35,8 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from tbd.eval.models import (IDLE_TIMEOUT_S, MAX_OUTPUT_TOKENS, REQUEST_TIMEOUT_S,
-                             RequestFailed, RequestTimeout, ServerError)
+                             RequestFailed, RequestTimeout, ServerError, b64, image_media_type,
+                             last_user_index)
 
 # 429 and 5xx before the stream starts are retried this many times (after a
 # pause) within the deadline; after that they end the attempt as a ServerError.
@@ -109,18 +110,46 @@ def read_runtime_record(path: str | Path | None) -> dict | None:
     return record
 
 
-def openai_chat(base_url: str, model: str, messages: list[dict], *, temperature: float,
-                seed: int, max_tokens: int = MAX_OUTPUT_TOKENS, api_key_env: str | None = None,
-                timeout_s: float = REQUEST_TIMEOUT_S, idle_timeout_s: float = IDLE_TIMEOUT_S,
-                save_to: Path | None = None) -> dict:
-    """One streamed chat completion. `timeout_s` is a total wall-clock deadline
-    for the request; `idle_timeout_s` bounds a silent server (any one read).
-    Past either it raises RequestTimeout carrying the partial output."""
-    body = {"model": model, "messages": messages, "stream": True,
+def with_openai_images(messages: list[dict], images: list[bytes] | None) -> list[dict]:
+    """The messages with `images` as image_url parts holding data URIs, after
+    the text of the last user message. A copy; the input is unchanged. Whether
+    the model accepts images is up to the server."""
+    if not images:
+        return messages
+    out = [dict(m) for m in messages]
+    i = last_user_index(out)
+    content = out[i].get("content")
+    parts = ([{"type": "text", "text": content}] if isinstance(content, str)
+             else list(content or []))
+    parts += [{"type": "image_url",
+               "image_url": {"url": f"data:{image_media_type(img)};base64,{b64(img)}"}}
+              for img in images]
+    out[i]["content"] = parts
+    return out
+
+
+def openai_body(base_url: str, model: str, messages: list[dict], *, temperature: float,
+                seed: int, max_tokens: int = MAX_OUTPUT_TOKENS,
+                images: list[bytes] | None = None) -> dict:
+    """The request body openai_chat posts (also what a dry run prints)."""
+    body = {"model": model, "messages": with_openai_images(messages, images), "stream": True,
             "stream_options": {"include_usage": True},
             "temperature": temperature, "seed": seed, "max_tokens": max_tokens}
     if is_openrouter(base_url):
         body["usage"] = {"include": True}
+    return body
+
+
+def openai_chat(base_url: str, model: str, messages: list[dict], *, temperature: float,
+                seed: int, max_tokens: int = MAX_OUTPUT_TOKENS, api_key_env: str | None = None,
+                timeout_s: float = REQUEST_TIMEOUT_S, idle_timeout_s: float = IDLE_TIMEOUT_S,
+                save_to: Path | None = None, images: list[bytes] | None = None) -> dict:
+    """One streamed chat completion. `timeout_s` is a total wall-clock deadline
+    for the request; `idle_timeout_s` bounds a silent server (any one read).
+    Past either it raises RequestTimeout carrying the partial output. `images`
+    (PNG or JPEG bytes) go with the last user message as data-URI image_url parts."""
+    body = openai_body(base_url, model, messages, temperature=temperature, seed=seed,
+                       max_tokens=max_tokens, images=images)
     if save_to:
         save_to.mkdir(parents=True, exist_ok=True)
         (save_to / "request.json").write_text(json.dumps(body, indent=2))

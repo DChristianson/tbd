@@ -79,7 +79,8 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   saved attempts. `report.py` — grid report over saved experiments. `designs.py` — design
   tasks: parse a sprite reply, write design.json / design.png. `catalog.py` —
   the design catalog: dedupe an experiment's sprites, diversity metrics,
-  contact sheet. `experiment.py` —
+  contact sheet. `describe.py` — the fidelity score: describer models,
+  embedding similarity, judge. `experiment.py` —
   expand a YAML definition (`experiments.d/*.yaml`) into case0 jobs, run them,
   resume.
 - `tasks/<task>/<variant>/` — prompt, reference program, check files, optional

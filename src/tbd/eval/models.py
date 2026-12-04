@@ -6,6 +6,8 @@ claude_client.claude_chat has the same contract for the Anthropic API.
 
 from __future__ import annotations
 
+import base64
+import copy
 import json
 import os
 import time
@@ -46,27 +48,74 @@ class ServerError(RequestFailed):
     category = "server_error"
 
 
-def ollama_chat(model: str, messages: list[dict], *, temperature: float, seed: int,
+def image_media_type(data: bytes) -> str:
+    """The media type of an image passed to a model client, from its first
+    bytes. Only the formats every provider here accepts."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    raise ValueError("an image for a model must be a PNG or JPEG")
+
+
+def b64(data: bytes) -> str:
+    return base64.b64encode(data).decode("ascii")
+
+
+def last_user_index(messages: list[dict]) -> int:
+    """Where images go: the last user message."""
+    for i in range(len(messages) - 1, -1, -1):
+        if messages[i].get("role") == "user":
+            return i
+    raise ValueError("images need a user message to go with")
+
+
+def with_ollama_images(messages: list[dict], images: list[bytes] | None) -> list[dict]:
+    """The messages with `images` attached in Ollama's form: base64 strings in
+    the last user message's "images" field. A copy; the input is unchanged."""
+    if not images:
+        return messages
+    for img in images:
+        image_media_type(img)
+    out = copy.deepcopy(messages)
+    out[last_user_index(out)]["images"] = [b64(img) for img in images]
+    return out
+
+
+def ollama_body(model: str, messages: list[dict], *, temperature: float, seed: int,
                 think: bool | None, max_tokens: int = MAX_OUTPUT_TOKENS,
                 num_ctx: int | None = None, num_thread: int | None = None,
-                timeout_s: float = REQUEST_TIMEOUT_S,
-                idle_timeout_s: float = IDLE_TIMEOUT_S, save_to: Path | None = None) -> dict:
-    """Streamed chat request. Every chunk is appended to stream.jsonl as it
-    arrives, and response.md / thinking.md grow with it, so a timeout or an
-    interruption keeps everything generated so far. `timeout_s` is a total
-    wall-clock deadline for the whole request. `idle_timeout_s` bounds a silent
-    server: the wait for any one read, including the wait for the first token
-    while the model loads. `num_thread` (None: Ollama's choice) is the CPU
-    threads llama.cpp uses for the request."""
+                images: list[bytes] | None = None) -> dict:
+    """The /api/chat request body ollama_chat sends (also what a dry run prints)."""
     # The context window must hold the conversation plus the whole output.
     num_ctx = num_ctx or max(16384, max_tokens + 4096)
-    body = {"model": model, "messages": messages, "stream": True,
+    body = {"model": model, "messages": with_ollama_images(messages, images), "stream": True,
             "options": {"temperature": temperature, "seed": seed, "num_ctx": num_ctx,
                         "num_predict": max_tokens}}
     if num_thread:
         body["options"]["num_thread"] = num_thread
     if think is not None:
         body["think"] = think
+    return body
+
+
+def ollama_chat(model: str, messages: list[dict], *, temperature: float, seed: int,
+                think: bool | None, max_tokens: int = MAX_OUTPUT_TOKENS,
+                num_ctx: int | None = None, num_thread: int | None = None,
+                timeout_s: float = REQUEST_TIMEOUT_S,
+                idle_timeout_s: float = IDLE_TIMEOUT_S, save_to: Path | None = None,
+                images: list[bytes] | None = None) -> dict:
+    """Streamed chat request. Every chunk is appended to stream.jsonl as it
+    arrives, and response.md / thinking.md grow with it, so a timeout or an
+    interruption keeps everything generated so far. `timeout_s` is a total
+    wall-clock deadline for the whole request. `idle_timeout_s` bounds a silent
+    server: the wait for any one read, including the wait for the first token
+    while the model loads. `num_thread` (None: Ollama's choice) is the CPU
+    threads llama.cpp uses for the request. `images` (PNG or JPEG bytes) go
+    with the last user message, for a vision model."""
+    body = ollama_body(model, messages, temperature=temperature, seed=seed, think=think,
+                       max_tokens=max_tokens, num_ctx=num_ctx, num_thread=num_thread,
+                       images=images)
     if save_to:
         save_to.mkdir(parents=True, exist_ok=True)
         (save_to / "request.json").write_text(json.dumps(body, indent=2))
@@ -164,3 +213,28 @@ def model_digest(model: str) -> str | None:
             if m["name"] == model or m["name"] == f"{model}:latest":
                 return m["digest"]
     return None
+
+
+def ollama_embed(model: str, texts: list[str], timeout_s: float = REQUEST_TIMEOUT_S) -> list[list[float]]:
+    """One embedding per text, from Ollama's /api/embed. Raises ServerError on
+    an HTTP error or a reply without one embedding per text, RequestTimeout
+    when the server can't be reached in time."""
+    body = embed_body(model, texts)
+    req = urllib.request.Request(f"{OLLAMA}/api/embed", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout_s) as r:
+            reply = json.load(r)
+    except urllib.error.HTTPError as e:
+        raise ServerError(f"HTTP {e.code} from Ollama /api/embed: {error_body(e)}", {}) from e
+    except (TimeoutError, OSError) as e:
+        raise RequestTimeout(f"Ollama /api/embed: {type(e).__name__}: {e}", {}) from e
+    vectors = reply.get("embeddings") if isinstance(reply, dict) else None
+    if not isinstance(vectors, list) or len(vectors) != len(texts):
+        raise ServerError(f"Ollama /api/embed returned {str(reply)[:200]}", {})
+    return vectors
+
+
+def embed_body(model: str, texts: list[str]) -> dict:
+    """The /api/embed request body ollama_embed sends."""
+    return {"model": model, "input": list(texts)}
