@@ -1,6 +1,6 @@
 # Atari 2600 Game Synthesis Agent — High-Level Design
 
-**Status:** long-term aim, mostly not built. This is the project's original design. What the repository builds today is the first piece: the benchmark, TBD (the TIAxAI Benchmark Dojo), described in the [README](../../README.md). The benchmark comes first because the agent can't be improved until we can measure what models get right. Of the pieces below, the attributed fact store (`facts/`) exists. The discovery loop is planned, under the bead epic tbd-dug.
+**Status:** long-term aim, mostly not built. This is the project's original design for one agent that programs the TIA. What the repository builds today is the benchmark, TBD (the TIAxAI Benchmark Dojo), described in the [README](../../README.md). The benchmark is not only for this agent. It exists to help anyone building an agent that programs the TIA, because it shows what models get right and where they fail. Of the pieces below, the attributed fact store (`facts/`) exists. The discovery loop is planned, under the bead epic tbd-dug.
 
 ## Goal
 Synthesize playable Atari 2600 games from natural-language gameplay prompts, using only

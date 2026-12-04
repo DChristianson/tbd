@@ -7,7 +7,7 @@
 
 The Atari 2600 is a game console from 1977. It can't store a picture. A program draws each line of the screen as the TV shows it, by writing to the console's graphics chip, the TIA, at exactly the right moments. If the timing is off, the picture breaks. That makes the 2600 a hard, precise test for a model that writes code: a program either draws the right picture on every frame, or it doesn't, and a simulator can tell which.
 
-The name: *TBD* is the repository and the Python package (`tbd`). *TIAxAI* is the project's public name, used for its results. The longer-term aim, an agent that builds whole 2600 games, is described in [docs/design/atari-2600-synthesis-agent.md](docs/design/atari-2600-synthesis-agent.md). The benchmark is the first step toward it, because the agent can't be built until we can measure what models get right.
+The name: *TBD* is the repository and the Python package (`tbd`). *TIAxAI* is the project's public name, used for its results. The benchmark exists to help anyone who wants to build an agent that programs the TIA. It shows what models already get right and where they fail, so an agent's builder knows what to fix. One such agent, our own, is sketched in [docs/design/atari-2600-synthesis-agent.md](docs/design/atari-2600-synthesis-agent.md).
 
 ## The tasks
 
