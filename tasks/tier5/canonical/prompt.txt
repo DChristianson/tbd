@@ -1,6 +1,6 @@
-Create a kernel with stable framerate that draws a maze and a white ($0E) ship that the left joystick (joystick 0) moves through it. The maze's walls stop the ship. Positions are those of an image's top-left corner: the left end of its top row is at pixel x (0-159, counting from the left edge) on visible line y (0-191, counting from the top). Frames are counted from 0, the first frame drawn.
+Create a kernel with stable framerate that draws a maze and a white ship that the left joystick (joystick 0) moves through it. The maze's walls stop the ship. Positions are those of an image's top-left corner: the left end of its top row is at pixel x (0-159, counting from the left edge) on visible line y (0-191, counting from the top). Frames are counted from 0, the first frame drawn.
 
-The maze covers the whole screen. It is 40 cells wide and 12 cells tall, and each cell is 4 pixels wide and 16 scanlines tall. In the picture, "#" is a wall cell, in blue ($84), and "." is black ($00):
+The maze covers the whole screen. It is 40 cells wide and 12 cells tall, and each cell is 4 pixels wide and 16 scanlines tall. In the picture, "#" is a wall cell, in blue, and "." is black:
 
     ########################################
     #.........#.........#.........#........#

@@ -1,4 +1,4 @@
-Create a kernel with stable framerate that draws the picture below over the whole screen, and a white ($0E) ship moving in front of it. The picture is 40 cells wide and 12 cells tall. Each cell is 4 pixels wide and 16 scanlines tall, so the picture covers all 160 pixels of all 192 visible scanlines. In the picture, "." is color $3C and "X" is color $84.
+Create a kernel with stable framerate that draws the picture below over the whole screen, and a white ship moving in front of it. The picture is 40 cells wide and 12 cells tall. Each cell is 4 pixels wide and 16 scanlines tall, so the picture covers all 160 pixels of all 192 visible scanlines. In the picture, "." is light orange and "X" is blue.
 
     ........................................
     .XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX.

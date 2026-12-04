@@ -54,7 +54,7 @@ Challenges: against the computer, and two players on paddle controllers.
 
 ## How a check works
 
-Each task has a reference program that passes, and a list of rules the picture must follow. For example: the screen is red on lines 40 to 231, and black everywhere else. A program passes when every rule holds on every frame, from 100 different random start-up states. A program that fails only by a line or two is recorded as a near miss, but it still fails. The check is automatic: no one judges the picture by eye.
+Each task has a reference program that passes, and a list of rules the picture must follow. For example: the screen is red on lines 40 to 231, and black everywhere else. Prompts name colors rather than giving their values, and a shade one step lighter or darker than the one in the rules also passes. A few challenges where the exact values are the point, such as the shades in Tier 1's color bands and Tier 2's words and checkerboard, still give them. A program passes when every rule holds on every frame, from 100 different random start-up states. A program that fails only by a line or two is recorded as a near miss, but it still fails. The check is automatic: no one judges the picture by eye.
 
 # Design
 

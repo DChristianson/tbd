@@ -85,6 +85,48 @@ def accepted_substitutions(report: dict, check_toml: str,
     return out
 
 
+_REQUIRED_COLOR = re.compile(r"\bcolor \$([0-9a-fA-F]{2})")
+_RUN_COLOR = "[0x{:02x},"  # an image run, [color, length]
+
+
+def within_steps(shown: int, required: int, steps: int) -> bool:
+    """Whether `shown` is the same hue as `required` and within `steps`
+    luminance steps of it. A step is 2: $44, $46 and $48 are one step apart."""
+    return shown >> 4 == required >> 4 and abs((shown & 0x0F) - (required & 0x0F)) <= 2 * steps
+
+
+def _swap_color(check_toml: str, prop: str, required: int, shown: int) -> str | None:
+    """`prop`'s block with `required` changed to `shown`: its `color`, or the
+    color of every image run that uses it. None if the block has neither."""
+    m = _property_block(check_toml, prop)
+    if m is None:
+        return None
+    block = m.group(0)
+    if property_color(check_toml, prop) == required:
+        new = _COLOR_LINE.sub(f"color = 0x{shown:02x}", block, count=1)
+    else:
+        new = re.sub(re.escape(_RUN_COLOR.format(required)), _RUN_COLOR.format(shown), block,
+                     flags=re.I)
+    if new == block:
+        return None
+    return check_toml[:m.start()] + new + check_toml[m.end():]
+
+
+def near_substitutions(report: dict, check_toml: str, steps: int) -> dict[str, tuple[int, int]]:
+    """{property: (required, shown)} for each failure whose shown color is
+    within `steps` of the color it required, and that the file can swap."""
+    out = {}
+    for prop, f in parse_failures(report).items():
+        shown = _SHOWN_COLOR.search(f.get("observed") or "")
+        required = _REQUIRED_COLOR.search(f.get("required") or "")
+        if not (shown and required):
+            continue
+        s, r = int(shown.group(1), 16), int(required.group(1), 16)
+        if s != r and within_steps(s, r, steps) and _swap_color(check_toml, prop, r, s):
+            out[prop] = (r, s)
+    return out
+
+
 class Racer:
     """Runs check files over one attempt's ROM, saving each check file and
     its result in the attempt folder. With `random_seeds`, every check file
@@ -104,13 +146,21 @@ class Racer:
             name = f"{stem}-{n}"
         return name
 
-    def run(self, check: str, accept: dict[str, list[int]] | None = None) -> dict:
+    def run(self, check: str, accept: dict[str, list[int]] | None = None,
+            near: int = 0) -> dict:
         """racer-check's report for `check`: a check file in the variant
         folder, or check-file text. With `accept`, a property that fails
         showing one of its accepted colors is re-checked at that color (all
         such properties in one re-run); the re-run's report is kept when
         every substituted property then passes, and its `accepted` key says
         which colors were substituted.
+
+        With `near`, any color the file requires also passes when the program
+        shows a color of the same hue within `near` luminance steps of it
+        (within_steps). A failing property that shows such a color is re-run
+        with that color swapped in; a picture with several colors may take
+        several rounds. The re-run is kept when no swapped property fails,
+        and `accepted` lists each swap as "property": "$46->$48".
 
         The report also gets `properties`: every property name in the file."""
         if "\n" in check:
@@ -136,6 +186,29 @@ class Racer:
                 retry["properties"] = report["properties"]
                 retry["accepted"] = subs
                 report = retry
+        if near:
+            report = self._near(report, text, stem, near)
+        return report
+
+    def _near(self, report: dict, text: str, stem: str, steps: int, rounds: int = 6) -> dict:
+        original = report
+        swapped: dict[str, list[str]] = {}
+        for _ in range(rounds):
+            subs = near_substitutions(report, text, steps)
+            if not subs:
+                break
+            for prop, (required, shown) in subs.items():
+                text = _swap_color(text, prop, required, shown)
+                swapped.setdefault(prop, []).append(f"${required:02x}->${shown:02x}")
+            retry = run_racer_check(self.workdir, text, self._save_name(f"{stem}-near"))
+            retry["properties"] = report["properties"]
+            retry["accepted"] = dict(report.get("accepted", {}))
+            report = retry
+        if swapped and set(swapped) & set(parse_failures(report)):
+            return original  # a swapped property still fails: grade the program as written
+        if swapped:
+            report["accepted"] = {**report.get("accepted", {}),
+                                  **{p: ", ".join(v) for p, v in swapped.items()}}
         return report
 
 

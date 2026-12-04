@@ -1,4 +1,4 @@
-Create a kernel with stable framerate that fills the screen with blue ($84) and plays a repeating tune on audio channel 0, starting as soon as the program starts.
+Create a kernel with stable framerate that fills the screen with blue and plays a repeating tune on audio channel 0, starting as soon as the program starts.
 
 The tune is C4, E4, F4 and A4 for half a second each, then C5 for one second, then one second of silence. It then repeats from the start.
 

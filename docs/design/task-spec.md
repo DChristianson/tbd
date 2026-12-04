@@ -84,6 +84,16 @@ def relaxed(racer: Racer) -> dict:   # optional: the near-miss tier
     substitution applied together. This is Task 1's current $42–$46 retry,
     keyed by property name, so a variant with two colored regions gets one
     re-run, not one per combination.
+  - `run(..., near=1)` lets a prompt name a color ("red", "blue") instead
+    of giving its value. Any color the check file requires, as a `color` or
+    in an image's runs, also passes when the program shows the same hue
+    within that many luminance steps of it. A step is 2: with `near=1`, red
+    $46 accepts $44, $46 and $48. Failing properties that show such a shade
+    are re-checked with it swapped in, over a few rounds for a picture with
+    several colors. The re-run counts only if no swapped property still
+    fails; otherwise the program is graded as written. `accepted` records
+    each swap. Prompts use the color names from the contributed facts
+    (F017): black $00, white $0E, red $46, yellow $1E, green $C4, blue $84.
   - `frames(frames=100, seeds=2)` returns the simulated output itself, for
     checks written in Python. `checks.failure`, `checks.report` and
     `checks.merge` build and combine reports in racer's shape. See (d) below.
