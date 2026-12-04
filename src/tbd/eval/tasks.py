@@ -113,10 +113,12 @@ def task_dir(task: str, root: Path = TASKS) -> Path:
 
 
 def load(task: str, variant: str = "canonical", root: Path = TASKS) -> TaskSpec:
+    if variant in ("", ".", "..") or "/" in variant:
+        raise FileNotFoundError(f"no task spec for {task}/{variant}: not a variant name")
     try:
         d = task_dir(task, root) / variant
-    except FileNotFoundError:
-        d = root / task / variant
+    except FileNotFoundError as e:
+        raise FileNotFoundError(f"no task spec for {task}/{variant}: {e}") from None
     if not (d / "prompt.txt").exists():
         raise FileNotFoundError(f"no task spec at {d} (needs prompt.txt)")
     py = d / "check.py"

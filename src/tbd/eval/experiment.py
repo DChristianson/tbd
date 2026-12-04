@@ -165,7 +165,7 @@ def all_variants(task: str, root: Path = TASKS) -> list[str]:
     try:
         d = tasks.task_dir(task, root)
     except FileNotFoundError:
-        d = root / task
+        return []
     names = sorted(p.parent.name for p in d.glob("*/prompt.txt"))
     return sorted(names, key=lambda n: n != "canonical")
 

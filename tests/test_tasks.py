@@ -132,9 +132,14 @@ def test_old_task_ids_resolve_through_the_archive():
 
 
 def test_task_ids_never_escape_tasks():
-    for bad in ("", "..", "archive", "archive/2026-12/t1", "../src"):
+    for bad in ("", ".", "..", "archive", "archive/2026-12/t1", "../src"):
         with pytest.raises(FileNotFoundError):
             tasks.task_dir(bad)
+        with pytest.raises(FileNotFoundError):
+            tasks.load(bad, "canonical")
+    for bad in ("..", "../t2/canonical", ""):
+        with pytest.raises(FileNotFoundError):
+            tasks.load("t1", bad)
 
 
 def test_a_live_task_shadows_an_archived_one(tmp_path):
