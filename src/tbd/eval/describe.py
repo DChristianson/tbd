@@ -2,8 +2,8 @@
 (docs/design/character-study.md, "Fidelity score").
 
     python -m tbd.eval.describe experiments/<exp> \\
-        --describer ollama:gemma3:12b --describer ollama:llama3.2-vision:11b \\
-        --judge <provider:model> [--embed nomic-embed-text] [--repeats 3] \\
+        --describer anthropic:claude-haiku-5-5 --describer ollama:mistral-small3.2 \\
+        --judge ollama:phi4 [--embed nomic-embed-text] [--repeats 3] \\
         [--as image|rows] [--limit N] [--dry-run]
 
 For each describer, every distinct design (catalog key) is described
@@ -671,12 +671,12 @@ def dry_run(clients, describers: list[ModelSpec], judge: ModelSpec, args, plan: 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description=__doc__.split("\n")[0],
-        epilog="Suggested describers (docs/design/character-study.md): ollama:gemma3:12b and "
-               "ollama:llama3.2-vision:11b, from different families and not scored models. "
-               "Suggested embedding model: nomic-embed-text.")
+        epilog="Chosen for the character study (docs/design/character-study.md): describers "
+               "anthropic:claude-haiku-5-5 and ollama:mistral-small3.2, judge ollama:phi4, "
+               "embedding model nomic-embed-text. None is from a scored model's family.")
     p.add_argument("experiment", type=Path, help="experiment folder (experiments/<exp>)")
     p.add_argument("--describer", action="append", required=True, metavar="PROVIDER:MODEL",
-                   help=f"a describer, e.g. ollama:gemma3:12b; repeat for several. "
+                   help=f"a describer, e.g. anthropic:claude-haiku-5-5; repeat for several. "
                         f"Providers: {', '.join(PROVIDERS)}")
     p.add_argument("--judge", required=True, metavar="PROVIDER:MODEL",
                    help="the one judge model shared by every describer")

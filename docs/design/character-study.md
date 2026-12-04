@@ -201,20 +201,23 @@ its provider's own form. A text-only model can still be a describer through
 it may recognize its own drawings more easily. For the same reason, it is
 better if it is not from the same family as a scored model.
 
-Recommended starting describers, all small enough for Ollama on one machine:
+The first run scores llama3.1 (Meta), gpt-oss (OpenAI), gemma4 (Google) and
+qwen3.5 (Alibaba). So the describers and the judge come from other families:
 
-| Model | Family | Size | Why |
+| Role | Model | Family | Why |
 |---|---|---|---|
-| `gemma3:12b` | Google | 12B | strong general image understanding for its size |
-| `llama3.2-vision:11b` | Meta | 11B | a second family, widely used as a baseline |
-| `qwen2.5vl:7b` | Alibaba | 7B | good at small details, but the same family as the Qwen models we score |
-| `moondream` | Moondream | 1.8B | a deliberately weak floor; shows how much the describer's ability matters |
+| Describer | `anthropic:claude-haiku-5-5` | Anthropic | strong image understanding, and cheap enough to describe every design |
+| Describer | `ollama:mistral-small3.2` | Mistral | an open vision model, so one describer runs on our own hardware |
+| Judge | `ollama:phi4` | Microsoft | a text model from a third family, so neither describer's wording is favoured |
+| Embedding | `ollama:nomic-embed-text` | Nomic | small and local; Anthropic has no embeddings API |
 
-The first two are the default pair, since they come from different families
-and neither has been a scored model so far. Qwen2.5-VL is a candidate only if
-no Qwen model is being scored. Newer vision models may exist by the time of
-the run, so check the Ollama library first. A larger or hosted describer can be
-added later as a further describer, as a check on the small ones.
+An earlier draft proposed `gemma3:12b` and `llama3.2-vision:11b`. They were
+dropped because gemma4 and llama3.1 joined the scored models, from the same
+families. `mistral-small3.2` is 24B, which swaps on a 16 GB Mac, so run it on a
+GPU pod or a RunPod endpoint. Haiku takes no temperature or seed, so its
+repeats differ only through sampling. `moondream` (1.8B) can be added later
+as a deliberately weak describer, to show how much the describer's ability
+matters.
 
 Small vision models are poor at tiny images. The PNG sent to them is scaled up
 with nearest-neighbour scaling to about 256 pixels tall, so each sprite pixel
@@ -443,9 +446,6 @@ copying rather than designing.
 
 ## Open questions for the user
 
-- **The describers, the judge and the embedding model.** The fidelity section
-  proposes a default pair of describers, to be confirmed. The judge model and
-  the local Ollama embedding model are not chosen yet.
 - **Human sprites.** Who draws them, and whether the homebrew manifest is worth
   building. Neither one blocks the authorship test.
 - **Models.** Which models are in the first run. Authorship accuracy depends on
