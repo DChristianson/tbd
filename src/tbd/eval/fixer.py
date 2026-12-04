@@ -48,6 +48,9 @@ eor inc inx iny jmp jsr lda ldx ldy lsr nop ora pha php pla plp rol ror rti rts 
 sei sta stx sty tax tay tsx txa txs tya
 anc ane arr asr dcp isb las lax lxa rla rra sax sbx sha shs shx shy slo sre
 """.split())
+# Directives that reserve or define data; the word before one in column 0 is a label.
+_DATA = re.compile(r"\.?(ds|dc|dv)(\.[bwl])?|\.?(byte|word)", re.I)
+
 DIRECTIVES = frozenset("""
 processor include incbin incdir seg seg.u org rorg rend align ds ds.b ds.w ds.l dc dc.b dc.w
 dc.l dv dv.b dv.w hex byte word long err echo list subroutine end mac macro endm mexit ifconst
@@ -186,7 +189,10 @@ def fix(code: str) -> Fix:
                         fired.add("include_name")
 
         indent = re.match(r"\s*", body).group()
-        if col0 and not defines and known(toks[0]):
+        # 'Bit ds 1' in column 0 is a label that happens to share a mnemonic's
+        # name: DASM reads the word before a data directive as a label.
+        data_label = col0 and len(toks) > 1 and _DATA.fullmatch(toks[1]) is not None
+        if col0 and not defines and not data_label and known(toks[0]):
             indent = "    "
             fired.add("indent_col0")
         elif not col0 and not known(toks[0]) and not defines and _is_label(toks, referenced, known):

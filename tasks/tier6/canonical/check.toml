@@ -1,0 +1,149 @@
+# This file checks for a stable NTSC frame with a blue screen and a repeating five-note melody.
+# To run it on the reference:
+#   cd tasks/tier6/canonical && dasm reference.asm -f3 -I../../../vendor/atari2600 -obuild/reference.bin
+#   racer-check check.toml
+
+rom = "build/reference.bin"
+
+[run]
+frames = 500
+random_seeds = 3
+
+[[property]]
+kind = "frame_length"
+lines = 262
+
+# Graded: sync starts on line 0 and lasts 2-4 lines.
+[[property]]
+name = "vsync_span"
+kind = "signal_span"
+signal = "sync"
+first_line = 0
+min_clocks = 456
+max_clocks = 912
+
+# Not graded (see check.py): sync for exactly 3 lines from the start of line 0.
+[[property]]
+name = "vsync"
+kind = "signal_on_lines"
+signal = "sync"
+first_line = 0
+lines = 3
+
+[[property]]
+name = "blanking"
+kind = "blank_outside"
+lines = [40, 232]
+
+[[property]]
+name = "blue"
+kind = "constant_output"
+lines = [40, 232]
+clocks = [68, 228]
+color = 0x84
+
+[[property]]
+name = "C4_1"
+kind = "audio_pitch"
+channel = 0
+frames = [10, 23]
+hz = 261.626
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "E4_1"
+kind = "audio_pitch"
+channel = 0
+frames = [40, 53]
+hz = 329.628
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "F4_1"
+kind = "audio_pitch"
+channel = 0
+frames = [70, 83]
+hz = 349.228
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "A4_1"
+kind = "audio_pitch"
+channel = 0
+frames = [100, 113]
+hz = 440.0
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "C5_1"
+kind = "audio_pitch"
+channel = 0
+frames = [132, 171]
+hz = 523.251
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "C4_2"
+kind = "audio_pitch"
+channel = 0
+frames = [250, 263]
+hz = 261.626
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "E4_2"
+kind = "audio_pitch"
+channel = 0
+frames = [280, 293]
+hz = 329.628
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "F4_2"
+kind = "audio_pitch"
+channel = 0
+frames = [310, 323]
+hz = 349.228
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "A4_2"
+kind = "audio_pitch"
+channel = 0
+frames = [340, 353]
+hz = 440.0
+cents = 50
+clock_hz = 31440
+
+[[property]]
+name = "C5_2"
+kind = "audio_pitch"
+channel = 0
+frames = [372, 411]
+hz = 523.251
+cents = 50
+clock_hz = 31440
+
+# The rest: channel 0 is silent (volume 0) through its middle.
+[[property]]
+name = "rest_1"
+kind = "state"
+register = "AUDV0"
+value = 0
+on_frames = [[192, 231]]
+
+# The rest: channel 0 is silent (volume 0) through its middle.
+[[property]]
+name = "rest_2"
+kind = "state"
+register = "AUDV0"
+value = 0
+on_frames = [[432, 471]]

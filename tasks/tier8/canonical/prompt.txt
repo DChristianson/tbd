@@ -1,0 +1,15 @@
+Create a kernel with stable framerate that draws a bounce game on a black background, with no score. The player moves the left paddle with the left joystick (joystick 0), the program moves the right paddle, and a ball bounces between them, with a sound on each hit. Positions are those of an image's top-left corner: the left end of its top row is at pixel x (0-159, counting from the left edge) on visible line y (0-191, counting from the top). Frames are counted from 0, the first frame drawn.
+
+The left paddle is white and the right paddle yellow. Each is a solid bar 2 pixels wide and 24 lines tall: the left one always at x = 8, the right one at x = 150. The ball is a red solid square 2 pixels wide and 2 lines tall. Where the ball overlaps a paddle, the paddle is drawn in front.
+
+On frame 0 the ball is at x = 79, y = 95, moving 1 pixel left and 1 line down a frame, and both paddles are at y = 84. The right paddle has an aim, which starts at 0 and steps through 0, 9, 17, 8, 16, 24, and back to 0. After each frame is drawn, in this order:
+
+1. Read the joystick. If it is pushed up and the left paddle's y is at least 2, the paddle moves up 2 lines. Otherwise, if it is pushed down and the paddle's y is less than 167, it moves down 2 lines.
+2. If the ball's y + 1 is more than the right paddle's y plus its aim, the right paddle moves down 1 line, unless its y is 168. If it is less, the right paddle moves up 1 line, unless its y is 0.
+3. The ball hit a paddle if any of its pixels overlapped that paddle's in the frame just drawn. If the ball is moving left and hit the left paddle, it turns right. If it is moving right and hit the right paddle, it turns left, and the right paddle's aim steps to its next value. After either turn, the hit sound starts, and the ball's vertical speed becomes -1 (up) if its y minus that paddle's y, as moved in steps 1 and 2, is less than 8 (negative counts as less), 0 if it is less than 16, and +1 (down) otherwise.
+4. If the ball is at y = 0 moving up, it starts moving down; if it is at y = 190 moving down, it starts moving up.
+5. If the ball is at x = 0 or x = 158, it is served again: it goes to x = 79, y = 95, moving left, and its vertical speed does not change. Otherwise it moves by its speed, horizontally and vertically.
+
+The hit sound plays on audio channel 0. From the start, AUDC0 is 4, and AUDF0 and AUDV0 are 0. For a hit found after frame n is drawn, set AUDF0 to 14 and AUDV0 to 8 during frame n + 1 (not before), and set AUDV0 back to 0 during frame n + 4, so the sound plays on frames n + 1 to n + 3. AUDC0 and AUDF0 keep their values. A hit while the sound plays starts its 3 frames again.
+
+Target: Atari 2600, NTSC. Write 6502 assembly for the DASM assembler. The standard headers are available: include "vcs.h" and include "macro.h". Reply with the complete program in a single ```asm code block.

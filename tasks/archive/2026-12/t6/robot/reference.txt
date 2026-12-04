@@ -1,0 +1,15 @@
+NAME: Box Bot
+NOTE: A square head with an antenna and two square eyes on a blocky body.
+ROWS:
+00011000
+01111110
+01011010
+01111110
+00111100
+11111111
+10111101
+10111101
+00111100
+00100100
+00100100
+01100110

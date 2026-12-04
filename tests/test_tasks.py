@@ -32,7 +32,7 @@ HUMAN = [(s, p) for s in DESIGNS for p in s.human]
 
 
 def test_there_are_tasks():
-    assert any(s.id == "t1/canonical" for s in SPECS)
+    assert any(s.id == "tier1/canonical" for s in SPECS)
 
 
 @by_id(PROGRAMS)
@@ -120,3 +120,75 @@ def test_broken_reply_fails(spec, path, tmp_path):
 def test_human_design_passes(spec, path, tmp_path):
     grade = spec.grade_reply(path.read_text(), tmp_path)
     assert grade.ok, grade.detail
+
+
+# ---------------------------------------------------------------- archive
+
+def test_old_task_ids_resolve_through_the_archive():
+    from tbd.paths import TASK_ARCHIVE
+    d = tasks.task_dir("t1")
+    assert d.parent.parent == TASK_ARCHIVE and (d / "canonical" / "prompt.txt").exists()
+    assert tasks.load("t1", "canonical").dir == d / "canonical"
+
+
+def test_task_ids_never_escape_tasks():
+    for bad in ("", ".", "..", "archive", "archive/2026-12/t1", "../src"):
+        with pytest.raises(FileNotFoundError):
+            tasks.task_dir(bad)
+        with pytest.raises(FileNotFoundError):
+            tasks.load(bad, "canonical")
+    for bad in ("..", "../t2/canonical", ""):
+        with pytest.raises(FileNotFoundError):
+            tasks.load("t1", bad)
+
+
+def test_a_live_task_shadows_an_archived_one(tmp_path):
+    for d in (tmp_path / "t1" / "canonical", tmp_path / "archive" / "old" / "t1" / "canonical",
+              tmp_path / "archive" / "old" / "t9" / "canonical"):
+        d.mkdir(parents=True)
+        (d / "prompt.txt").write_text("p\n")
+    assert tasks.task_dir("t1", tmp_path) == tmp_path / "t1"
+    assert tasks.task_dir("t9", tmp_path) == tmp_path / "archive" / "old" / "t9"
+    assert [s.id for s in tasks.all_specs(tmp_path)] == ["t1/canonical"]
+    assert [s.id for s in tasks.archived_specs(tmp_path)] == ["t9/canonical"]
+
+
+def test_every_saved_definition_still_expands():
+    from tbd.eval.experiment import expand
+    import yaml
+    from tbd.paths import ROOT
+    for f in sorted((ROOT / "experiments.d").glob("*.yaml")):
+        assert expand(yaml.safe_load(f.read_text())), f.name
+
+
+@pytest.mark.parametrize("task,variant", [("t1", "pal"), ("t2", "bands"), ("t3", "flag"),
+                                          ("t4", "ball"), ("t6", "frog")])
+def test_regrade_finds_an_old_jobs_task(tmp_path, task, variant):
+    import json
+    from tbd.eval import regrade
+    attempt = tmp_path / "job" / "sample-00" / "attempt-1"
+    attempt.mkdir(parents=True)
+    (tmp_path / "job" / "config.json").write_text(json.dumps({"task": task, "variant": variant}))
+    assert regrade.job_spec(attempt).dir == tasks.task_dir(task) / variant
+
+
+# Where each archived task's challenges were copied in the tier layout.
+# t7 (a batari Basic game) has no copy yet.
+TIER_COPIES = {"t1": ("tier1", {}), "t2": ("tier1", {"canonical": "sweep"}),
+               "t3": ("tier2", {}), "t4": ("tier3", {}), "t6": ("design1", {})}
+
+
+@by_id([s for s in tasks.archived_specs() if s.task in TIER_COPIES])
+def test_archived_challenge_has_an_identical_tier_copy(spec):
+    tier, renames = TIER_COPIES[spec.task]
+    copy = tasks.load(tier, renames.get(spec.variant, spec.variant))
+    # Prompts and check.py may change after the copy (colors are named in
+    # the tier prompts); the check files and reference must still match.
+    assert copy.check_files == spec.check_files
+
+    def without_comments(path):
+        return [line for line in path.read_text().splitlines()
+                if not line.lstrip().startswith(("#", ";"))]
+    for name in spec.check_files + ["reference.asm", "reference.txt"]:
+        if (spec.dir / name).exists():
+            assert without_comments(copy.dir / name) == without_comments(spec.dir / name), name

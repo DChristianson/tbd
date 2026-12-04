@@ -7,7 +7,7 @@ The tasks come in two groups.
 
 # Technical competence
 
-Every challenge asks for a complete 2600 program. We build it, run it in an emulator for 100 frames, and check what comes out. Each tier has a **canonical challenge** and others that each change one thing, such as the color or the TV standard, to show what a model really understands.
+Every challenge asks for a complete 2600 program. We build it, run it in an emulator for a set number of frames, and check what comes out. Each tier has a **canonical challenge** and others that each change one thing, such as the color or the TV standard, to show what a model really understands.
 
 ## Tier 1: Frame timing
 
@@ -23,21 +23,38 @@ Draw large shapes with the 2600's background graphics: a checkerboard, a flag, a
 
 Draw a small ship at an exact spot. The 2600 has only five small objects: two players, two missiles and a ball. Placing one means writing to the chip at the moment the TV beam passes that spot.
 
-Challenges: a ball, a missile, two or four objects, flicker, moving objects, paddles and more.
+Challenges: a ball, a missile, two or four objects, flicker, moving objects, paddles, a ship in front of a background picture, and more.
+
+## Tier 4: Controller input
+
+Move a ship with the joystick. The check pushes the joystick in a fixed pattern and checks the ship's position on every frame, so the prompt says exactly how far the ship moves, where it stops, and on which frame a move shows.
+
+Challenges: one ship on one joystick, and two ships on two joysticks.
+
+## Tier 5: Collision detection
+
+Steer a ship through a maze whose walls stop it. The ship must never be drawn over a wall.
+
+## Tier 6: Sound
+
+Play a short tune: five notes, then a rest, repeating. The check reads the sound chip's settings on every frame, so the prompt gives each note's exact setting and length.
+
+Challenges: the tune alone, and the tune with a bouncing ball that makes a sound at each bounce.
+
+## Tier 8: Game loop
+
+A paddle game: the player's paddle on the joystick against a computer paddle, with a ball and a hit sound. The check plays the game with a fixed pattern of joystick moves, so the prompt states every rule of play.
+
+Challenges: against the computer, and two players on paddle controllers.
 
 ## Coming later
 
-- **Tier 4, Controller input:** move an object with the joystick, then with the paddle.
-- **Tier 5, Collision detection:** notice when two objects touch, and react.
-- **Tier 6, Sound:** play a single tone, then a short tune.
-- **Tier 7, Text rendering:** show a number that changes, then text.
-- **Tier 8, Game loop:** Pong, then a two-player shooter.
-
-Tiers 4 to 8 need checks that press buttons, listen to the sound or watch over time.
+- **Tier 7, Text rendering:** show a number that changes, then text. No reference program exists yet.
+- **More game challenges:** the full paddle game with scores and tunes, and a two-player shooter.
 
 ## How a check works
 
-Each task has a reference program that passes, and a list of rules the picture must follow. For example: the screen is red on lines 40 to 231, and black everywhere else. A program passes when every rule holds on every frame, from 100 different random start-up states. A program that fails only by a line or two is recorded as a near miss, but it still fails. The check is automatic: no one judges the picture by eye.
+Each task has a reference program that passes, and a list of rules the picture must follow. For example: the screen is red on lines 40 to 231, and black everywhere else. Prompts name colors rather than giving their values, and a shade one step lighter or darker than the one in the rules also passes. Black means black exactly. A few challenges where the exact values are the point, such as the shades in Tier 1's color bands and Tier 2's words and checkerboard, still give them. A program passes when every rule holds on every frame, from 100 different random start-up states. A program that fails only by a line or two is recorded as a near miss, but it still fails. The check is automatic: no one judges the picture by eye.
 
 # Design
 
@@ -49,4 +66,17 @@ Design tasks give the model creative input, such as a subject or a theme, and as
 
 # Tiers and task folders
 
-The folders in `tasks/` still use the old numbers: Tier 1 is `t1` and `t2`, Tier 2 is `t3`, and Tier 3 is `t4`. The character study is in `t6`.
+Each tier is a folder in `tasks/`, and each challenge is a folder inside it. The canonical challenge is always `canonical/`.
+
+| Tier or level | Folder | Challenges | From |
+|---|---|---|---|
+| Tier 1, Frame timing | `tasks/tier1/` | canonical, blue, cycle, pal, split-lr, split-tb, sweep, bands, sweep-bar | `t1`, and `t2` (whose `canonical` is now `sweep`) |
+| Tier 2, Background graphics | `tasks/tier2/` | canonical, flag, gate, stripes, tiles, word, two-words | `t3` |
+| Tier 3, Sprite placement | `tasks/tier3/` | canonical, ball, diagonal, flicker, four-objects, missile, paddles, two-colors-apart, two-colors-flicker, two-colors-sides, vertical, zones, ship-in-front | `t4`, and racer's objects-3a-player |
+| Tier 4, Controller input | `tasks/tier4/` | canonical, two-joysticks | racer's input-6a, input-7a |
+| Tier 5, Collision detection | `tasks/tier5/` | canonical | racer's game-7b |
+| Tier 6, Sound | `tasks/tier6/` | canonical, ball-and-tune | racer's audio-4a, audio-4b |
+| Tier 8, Game loop | `tasks/tier8/` | canonical, two-paddles | racer's game-6b, game-7d |
+| Design level 1, Sprite art | `tasks/design1/` | canonical (a person), crab, frog, plumber, robot | `t6` |
+
+The tasks written before the tiers are kept, unchanged, in `tasks/archive/2026-12/`, under their old ids `t1` to `t7`. Experiment definitions and saved runs that use those ids still work: an id with no folder in `tasks/` is looked up in the archive. Each copy in the tier folders has the same prompt and check files as its original. `t7`, a batari Basic game, has no copy yet.

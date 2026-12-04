@@ -12,7 +12,7 @@ The definition (docs/design/execution.md, "Experiment definition"):
       - { provider: ollama, model: "qwen2.5-coder:14b", num_ctx: 16384 }
     facts: [none]                  # fact conditions (tbd.eval.facts.CONDITIONS)
     tasks:
-      - { id: t1, variants: all }  # all = every tasks/t1/<variant>/ with a prompt.txt
+      - { id: tier1, variants: all }  # all = every tasks/tier1/<variant>/ with a prompt.txt
     modes: [one-shot, tool-feedback]
     samples: 3                     # settings: samples, seed, temperature, retries,
     seed: 42                       #   max_tokens, num_ctx, num_thread, timeout, idle_timeout,
@@ -160,8 +160,13 @@ def _check_keys(where: str, d: dict, allowed: set) -> None:
 
 
 def all_variants(task: str, root: Path = TASKS) -> list[str]:
-    """Every tasks/<task>/<variant>/ with a prompt.txt, canonical first."""
-    names = sorted(p.parent.name for p in (root / task).glob("*/prompt.txt"))
+    """Every tasks/<task>/<variant>/ with a prompt.txt, canonical first. An old
+    task id resolves through the archive (tasks.task_dir)."""
+    try:
+        d = tasks.task_dir(task, root)
+    except FileNotFoundError:
+        return []
+    names = sorted(p.parent.name for p in d.glob("*/prompt.txt"))
     return sorted(names, key=lambda n: n != "canonical")
 
 

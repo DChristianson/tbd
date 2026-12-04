@@ -6,10 +6,11 @@ ROM, and reports a bad source as errors rather than a ROM.
 
 import pytest
 
-from tbd.paths import HEADERS, TASKS
+from tbd.eval import tasks
+from tbd.paths import HEADERS
 from tbd.tools.assembler import assemble
 
-FIXTURE = TASKS / "t1" / "canonical" / "reference.asm"
+FIXTURE = tasks.task_dir("tier1") / "canonical" / "reference.asm"
 
 pytestmark = pytest.mark.skipif(
     not FIXTURE.exists(),

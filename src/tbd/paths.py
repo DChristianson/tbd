@@ -13,6 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 # Task definitions: prompt-adjacent data, reference solution, check files.
 TASKS = ROOT / "tasks"
+# Frozen copies of earlier task layouts (tasks/archive/<date>/<task>/<variant>/).
+# Old task ids resolve here when tasks/ has no folder of that name.
+TASK_ARCHIVE = TASKS / "archive"
 
 # The fact store: facts/*.toml (facts/README.md).
 FACTS = ROOT / "facts"

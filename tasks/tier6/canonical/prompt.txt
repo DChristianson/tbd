@@ -1,0 +1,5 @@
+Create a kernel with stable framerate that fills the screen with blue and plays a repeating tune on audio channel 0, starting as soon as the program starts.
+
+The tune is C4, E4, F4 and A4 for half a second each, then C5 for one second, then one second of silence. It then repeats from the start.
+
+Target: Atari 2600, NTSC. Write 6502 assembly for the DASM assembler. The standard headers are available: include "vcs.h" and include "macro.h". Reply with the complete program in a single ```asm code block.

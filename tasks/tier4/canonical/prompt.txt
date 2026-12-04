@@ -1,0 +1,16 @@
+Create a kernel with stable framerate that draws a white ship on a black background, moved by the left joystick (joystick 0). Positions are those of an image's top-left corner: the left end of its top row is at pixel x (0-159, counting from the left edge) on visible line y (0-191, counting from the top). Frames are counted from 0, the first frame drawn.
+
+The ship is this image, where each row is one scanline, "#" is a pixel in the ship's color, and "." shows the background:
+
+    ...##...
+    ..####..
+    .######.
+    ########
+    ########
+    .######.
+    ..#..#..
+    .#....#.
+
+On frame 0 the ship is at x = 0, y = 0. Read the joystick once a frame, after that frame's picture is drawn, and move the ship then, so a move first shows on the next frame. For each direction the joystick is pushed, the ship moves 1 step: right, x goes up by 1 unless it is already 152; left, x goes down by 1 unless it is already 0; down, y goes up by 1 unless it is already 184; up, y goes down by 1 unless it is already 0. A diagonal push moves the ship both ways. Nothing else moves it.
+
+Target: Atari 2600, NTSC. Write 6502 assembly for the DASM assembler. The standard headers are available: include "vcs.h" and include "macro.h". Reply with the complete program in a single ```asm code block.

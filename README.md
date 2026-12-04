@@ -19,12 +19,12 @@ These tasks are grouped into tiers, one for each skill a working 2600 program ne
 |---|---|---|---|
 | 1 | Frame timing | A steady solid red screen | Ready, 9 challenges |
 | 2 | Background graphics | A colored checkerboard | Ready, 7 challenges |
-| 3 | Sprite placement | A small ship at an exact spot | Ready, 12 challenges |
-| 4 | Controller input | Move an object with the joystick | Planned |
-| 5 | Collision detection | Detect two objects touching | Planned |
-| 6 | Sound | Play a single tone | Planned |
+| 3 | Sprite placement | A small ship at an exact spot | Ready, 13 challenges |
+| 4 | Controller input | Move a ship with the joystick | Ready, 2 challenges |
+| 5 | Collision detection | Steer a ship that maze walls stop | Ready, 1 challenge |
+| 6 | Sound | Play a short tune | Ready, 2 challenges |
 | 7 | Text rendering | Show a changing number | Planned |
-| 8 | Game loop | Pong | Planned |
+| 8 | Game loop | A paddle game against the computer | Ready, 2 challenges |
 
 ### Design
 

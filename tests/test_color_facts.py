@@ -11,8 +11,7 @@ import tomllib
 
 import pytest
 
-from tbd.eval import facts
-from tbd.paths import TASKS
+from tbd.eval import facts, tasks
 
 STORE = {f.fact_id: f for f in facts.load()}
 NAMES_FACT, HUE_FACTS = "F017", ("F014", "F015")
@@ -70,7 +69,7 @@ def _named_in(prompt: str) -> list[str]:
     return [n for n in NAMED["NTSC"] if re.search(rf"\b{n}\b", prompt, re.I)]
 
 
-VARIANTS = sorted(p.parent for p in TASKS.glob("*/*/prompt.txt"))
+VARIANTS = [s.dir for s in tasks.all_specs()]
 COLORED = [v for v in VARIANTS if _named_in((v / "prompt.txt").read_text())]
 
 
