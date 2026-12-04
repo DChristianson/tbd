@@ -1,6 +1,6 @@
 # Tier 2 references
 
-These challenges were copied from `tasks/archive/2026-12/t3/`, with the same variant names. Only comments that name a file's path changed. The rest of this note is that folder's NOTICE.
+These challenges were copied from `tasks/archive/2026-12/t3/`, with the same variant names. Only comments that name a file's path changed. The rest of this note is copied from that folder's NOTICE, so "Task" and "canonical" there refer to `t3`.
 
 Tier 2 asks for a picture whose color changes across the screen and down it.
 `canonical/` is a checkerboard grid written for tbd. The other variants are
@@ -45,7 +45,7 @@ so a program that draws the same picture another way still passes.
 Racer's references were written in Claude Code sessions with racer's checker
 available and a person steering. `canonical/reference.asm` was written by a
 Claude Code agent with the vendored racer-check available, and a person
-reviews it with the pull request that adds it. All of them show the task can
+reviewed it with the pull request that added it to `t3`. All of them show the task can
 be passed; none of them is eval data.
 
 Racer has more playfield references than these. `playfield-3d.asm` is also

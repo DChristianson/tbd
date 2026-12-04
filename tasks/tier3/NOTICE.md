@@ -1,6 +1,6 @@
 # Tier 3 references
 
-These challenges were copied from `tasks/archive/2026-12/t4/`, with the same variant names. Only comments that name a file's path changed. The rest of this note is that folder's NOTICE.
+These challenges were copied from `tasks/archive/2026-12/t4/`, with the same variant names. Only comments that name a file's path changed. The rest of this note is copied from that folder's NOTICE, so "canonical" there refers to `t4`.
 
 All of these come from [racer](https://github.com/DChristianson/racer)
 (private, same author), commit `9cc7b1d8550427d224f52958ca83abaadacee4fb`.

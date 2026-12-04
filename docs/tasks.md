@@ -31,7 +31,7 @@ Challenges: a ball, a missile, two or four objects, flicker, moving objects, pad
 - **Tier 5, Collision detection:** notice when two objects touch, and react.
 - **Tier 6, Sound:** play a single tone, then a short tune.
 - **Tier 7, Text rendering:** show a number that changes, then text.
-- **Tier 8, Game loop:** Pong, then a two-player shooter.
+- **Tier 8, Game loop:** a paddle game, then a two-player shooter.
 
 Tiers 4 to 8 need checks that press buttons, listen to the sound or watch over time.
 

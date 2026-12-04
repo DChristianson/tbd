@@ -24,7 +24,7 @@ These tasks are grouped into tiers, one for each skill a working 2600 program ne
 | 5 | Collision detection | Detect two objects touching | Planned |
 | 6 | Sound | Play a single tone | Planned |
 | 7 | Text rendering | Show a changing number | Planned |
-| 8 | Game loop | Pong | Planned |
+| 8 | Game loop | A paddle game | Planned |
 
 ### Design
 
