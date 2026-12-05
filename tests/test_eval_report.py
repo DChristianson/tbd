@@ -467,3 +467,64 @@ def test_worker_table_groups_attempts_across_cells(tmp_path):
     assert t["rows"] == [["fast", "1", "145.0", "0s", "0s", "0s"],
                          ["slow", "2", "55.0", "1s", "8m20s", "4m10s"]]
     assert report.report_tables(cells)[-1]["title"] == "RunPod workers"
+
+
+# ---------------------------------------------------------------- run-code folders
+
+RUN_A, RUN_B = "20261203T2249Z-4ee623", "20261204T0744Z-ed1866"
+
+
+def _run_code_experiment(tmp_path):
+    """jobs/ from a local run plus two pod launches, each rerunning job "a"."""
+    exp = tmp_path / "exp"
+    write_job(exp, "a", _config(), ONE_SHOT)
+    write_job(exp / RUN_A, "a", _config(run_code=RUN_A), ONE_SHOT, status="interrupted")
+    write_job(exp / RUN_A, "b", _config(model="m2", run_code=RUN_A), ONE_SHOT)
+    write_job(exp / RUN_B, "a", _config(run_code=RUN_B), ONE_SHOT)
+    (exp / RUN_B / "jobs" / "not-a-job").mkdir()   # no config.json or attempts.jsonl
+    (exp / "catalog").mkdir()                      # derived output, no jobs/
+    return exp
+
+
+def test_job_dirs_reads_jobs_and_every_run_code_folder(tmp_path):
+    exp = _run_code_experiment(tmp_path)
+    found = [(j.experiment, j.run, j.path.name) for j in report.job_dirs(exp)]
+    assert found == [("exp", None, "a"), ("exp", RUN_A, "a"), ("exp", RUN_A, "b"),
+                     ("exp", RUN_B, "a")]
+    # A run-code folder or a job folder given on its own knows where it sits.
+    assert [(j.experiment, j.run, j.path.name) for j in report.job_dirs(exp / RUN_A)] == [
+        ("exp", RUN_A, "a"), ("exp", RUN_A, "b")]
+    [one] = report.job_dirs(exp / RUN_B / "jobs" / "a")
+    assert (one.experiment, one.run) == ("exp", RUN_B)
+    assert report.load_job(exp / RUN_B / "jobs" / "a")["name"] == f"exp/{RUN_B}/a"
+    assert report.load_job(exp / "jobs" / "a")["name"] == "exp/a"
+
+
+def test_reruns_are_all_counted_named_apart_and_flagged(tmp_path):
+    exp = _run_code_experiment(tmp_path)
+    jobs = [report.load_job(j) for j in report.find_jobs([exp])]
+    cells = report.build_cells(jobs)
+    m1 = next(c for c in cells if c["model"] == "m1")
+    # The three runs of "a" share settings, so they pool: nothing is dropped.
+    assert m1["jobs"] == ["exp/a", f"exp/{RUN_A}/a", f"exp/{RUN_B}/a"]
+    assert m1["samples"] == 9
+    assert f"exp/a: also ran as exp/{RUN_A}/a, exp/{RUN_B}/a" in m1["flags"]
+    assert f"exp/{RUN_A}/a: status interrupted" in m1["flags"]
+    m2 = next(c for c in cells if c["model"] == "m2")
+    assert m2["flags"] == []   # "b" ran once
+
+
+def test_same_job_name_in_two_experiments_is_not_a_duplicate(tmp_path):
+    write_job(tmp_path / "e1", "a", _config(), ONE_SHOT)
+    write_job(tmp_path / "e2", "a", _config(), ONE_SHOT)
+    [cell] = report.build_cells([report.load_job(j)
+                                 for j in report.find_jobs([tmp_path / "e1", tmp_path / "e2"])])
+    assert cell["jobs"] == ["e1/a", "e2/a"] and cell["flags"] == []
+
+
+def test_html_keeps_reruns_apart(tmp_path):
+    exp = _run_code_experiment(tmp_path)
+    out = tmp_path / "grid.html"
+    assert report.main([str(exp), "--html", str(out)]) == 0
+    page = out.read_text()
+    assert f"exp/{RUN_A}/a" in page and f"exp/{RUN_B}/a" in page

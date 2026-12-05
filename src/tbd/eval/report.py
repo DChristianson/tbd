@@ -3,8 +3,8 @@
     python -m tbd.eval.report experiments/<exp> [experiments/<exp2> ...]
     python -m tbd.eval.report experiments/<exp> --html grid.html
 
-Reads (never writes) each experiment's jobs/{job}/config.json, metrics.json,
-attempts.jsonl and each attempt's sample-NN/attempt-N/response.json; a job folder can also be passed directly. Jobs are grouped
+Reads (never writes) each job's config.json, metrics.json, attempts.jsonl and
+each attempt's sample-NN/attempt-N/response.json. Jobs are grouped
 into cells keyed by (model, facts, task, variant, mode) plus the run settings
 below, across all the experiments given (docs/design/experiment-grid.md,
 "Metrics per cell"). Jobs that differ in any setting -- including the model
@@ -34,13 +34,28 @@ Per cell:
                   row gets the ones that tell it apart from the same model's
                   other rows
 
+Where the jobs are (job_dirs, shared with tbd.eval.catalog)
+    An experiment folder may hold jobs/ directly (a local run) and any number
+    of run-code folders that each hold jobs/ (experiments/<exp>/<run code>/
+    jobs/<job>, as the pod runner syncs each launch). All of them are read. A
+    run-code folder or a single job folder can also be given.
+
+    Every job folder is one job; none is merged into another or dropped. A
+    job is named <exp>/<job> under jobs/ and <exp>/<run code>/<job> under a
+    run-code folder, so a job that ran again under the same name (a resumed
+    pod launch reruns every job) keeps its own name. Same-named jobs join one
+    cell only when their settings match, like any other jobs, and each is
+    flagged as a duplicate naming the others, so a pooled cell never hides
+    that it holds a rerun.
+
 For runs served by RunPod, a worker table gives the same timing per worker
 (response.json runpod.worker_id) over all the cells, so a slow or stalled
 worker stands out.
 
 Flagged (marked † in the grid): a job whose metrics status isn't "completed",
 or that has no attempts, unreadable lines, or attempts graded server_error (the
-model server failed instead of replying, so those samples measured nothing).
+model server failed instead of replying, so those samples measured nothing),
+or that shares its job name with another job of the same experiment.
 A "running" job is also called stale when nothing will update it again
 (stale_reason): its heartbeat
 (metrics updated_at, rewritten after every attempt) is older than the request
@@ -67,13 +82,15 @@ import sys
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 FACT_CONDITIONS = ("none", "contributed", "discovered", "both")
 SETTING_KEYS = ("digest", "fact_snapshot", "num_ctx", "max_tokens", "temperature", "retries",
                 "effort", "think", "fix_syntax", "dasm", "racer_check", "image")
 DIGEST_CHARS = 12
 FLAG = "\u2020"  # dagger
-FLAG_LEGEND = "flagged: incomplete job, or server errors; see the flags column."
+FLAG_LEGEND = ("flagged: incomplete job, server errors, or a job that ran more than once; "
+               "see the flags column.")
 # A running job rewrites metrics.json after every attempt, and one attempt is at most
 # a request (request_timeout_s) plus grading. Older configs have no timeout recorded.
 DEFAULT_REQUEST_TIMEOUT_S = 600
@@ -82,8 +99,61 @@ HEARTBEAT_MARGIN_S = 300
 
 # ---------------------------------------------------------------- reading
 
-def load_job(job_dir: Path) -> dict:
-    """One job folder as a plain dict. Missing files read as empty."""
+class JobDir(NamedTuple):
+    """A job folder and where it sits: its experiment and run-code folder
+    (None for <exp>/jobs/<job>)."""
+    path: Path
+    experiment: str
+    run: str | None
+
+
+def is_job(d: Path) -> bool:
+    return (d / "config.json").exists() or (d / "attempts.jsonl").exists()
+
+
+def _place(job_dir: Path) -> tuple[str, str | None]:
+    """(experiment, run code) of a job folder given on its own: it is under a
+    run-code folder when the folder holding its jobs/ is named for the run_code
+    its config.json recorded."""
+    try:
+        run = json.loads((job_dir / "config.json").read_text()).get("run_code")
+    except (OSError, ValueError, AttributeError):
+        run = None
+    holder = job_dir.parent.parent
+    if run and holder.name == run:
+        return holder.parent.name, run
+    return holder.name, None
+
+
+def job_dirs(path: Path) -> list[JobDir]:
+    """Every job folder under an experiment folder: its jobs/ and each run-code
+    folder's jobs/, in that order, each sorted by name. A run-code folder or a
+    job folder can be given instead. Folders without config.json or
+    attempts.jsonl are not jobs and are skipped."""
+    path = Path(path)
+    if is_job(path):
+        return [JobDir(path, *_place(path))]
+    found = []
+    if (path / "jobs").is_dir():
+        # A run-code folder given on its own also lands here; _place tells.
+        found += [JobDir(j, *_place(j)) for j in sorted((path / "jobs").iterdir())
+                  if j.is_dir() and is_job(j)]
+    for run in sorted(path.iterdir()) if path.is_dir() else []:
+        if run.name != "jobs" and run.is_dir() and (run / "jobs").is_dir():
+            found += [JobDir(j, path.name, run.name) for j in sorted((run / "jobs").iterdir())
+                      if j.is_dir() and is_job(j)]
+    return found
+
+
+def job_name(experiment: str, run: str | None, job: str) -> str:
+    return "/".join(p for p in (experiment, run, job) if p)
+
+
+def load_job(job_dir: Path | JobDir) -> dict:
+    """One job folder as a plain dict. Missing files read as empty. Given a bare
+    path, the experiment and run code are worked out from where it sits."""
+    where = job_dir if isinstance(job_dir, JobDir) else JobDir(Path(job_dir), *_place(Path(job_dir)))
+    job_dir = where.path
     def read_json(name):
         p = job_dir / name
         try:
@@ -108,7 +178,8 @@ def load_job(job_dir: Path) -> dict:
         except (OSError, ValueError):
             response = {}   # a timed-out request saves none
         a["timing"] = attempt_timing(a, response if isinstance(response, dict) else {})
-    return {"experiment": job_dir.parent.parent.name, "job": job_dir.name, "dir": job_dir,
+    return {"experiment": where.experiment, "run": where.run, "job": job_dir.name,
+            "name": job_name(where.experiment, where.run, job_dir.name), "dir": job_dir,
             "config": read_json("config.json"), "metrics": read_json("metrics.json"),
             "attempts": attempts, "bad_lines": bad_lines}
 
@@ -130,15 +201,19 @@ def attempt_timing(attempt: dict, response: dict) -> dict:
             "delay_ms": runpod.get("delay_ms")}
 
 
-def find_jobs(paths: list[Path]) -> list[Path]:
-    """Job folders under each experiment folder (or the path itself if it's a job)."""
-    jobs = []
-    for p in paths:
-        if (p / "config.json").exists() or (p / "attempts.jsonl").exists():
-            jobs.append(p)
-        else:
-            jobs.extend(sorted(d for d in (p / "jobs").glob("*") if d.is_dir()))
-    return jobs
+def find_jobs(paths: list[Path]) -> list[JobDir]:
+    """job_dirs of each path given (experiment, run-code or job folders)."""
+    return [j for p in paths for j in job_dirs(p)]
+
+
+def duplicates(jobs: list[dict]) -> dict[str, list[str]]:
+    """For each job whose experiment holds another job of the same name (under
+    jobs/ or another run-code folder), the names of those others."""
+    by_job: dict[tuple, list[str]] = {}
+    for j in jobs:
+        by_job.setdefault((j["experiment"], j["job"]), []).append(j["name"])
+    return {n: [o for o in names if o != n]
+            for names in by_job.values() if len(names) > 1 for n in names}
 
 
 # ---------------------------------------------------------------- aggregation
@@ -312,10 +387,11 @@ def stale_reason(metrics: dict, config: dict, now: datetime, host: str | None = 
 
 
 def job_flags(job: dict, now: datetime | None = None, host: str | None = None,
-              alive=pid_alive) -> list[str]:
-    """Problems with one job; now and host default to the current time and machine."""
-    name = f"{job['experiment']}/{job['job']}"
-    flags = []
+              alive=pid_alive, also: list[str] = ()) -> list[str]:
+    """Problems with one job; now and host default to the current time and machine.
+    `also` names other jobs of the experiment with the same job name."""
+    name = job["name"]
+    flags = [f"{name}: also ran as {', '.join(also)}"] if also else []
     status = job["metrics"].get("status")
     if status != "completed":
         stale = stale_reason(job["metrics"], job["config"],
@@ -339,8 +415,10 @@ def job_flags(job: dict, now: datetime | None = None, host: str | None = None,
     return flags
 
 
-def aggregate_cell(key: tuple, jobs: list[dict]) -> dict:
-    """All the per-cell metrics for jobs sharing one cell key and the same settings."""
+def aggregate_cell(key: tuple, jobs: list[dict],
+                   dupes: dict[str, list[str]] | None = None) -> dict:
+    """All the per-cell metrics for jobs sharing one cell key and the same settings.
+    dupes is duplicates() over all the jobs reported, for the flags."""
     samples, budgets, planned, timings = [], set(), 0, []
     settings = job_settings(jobs[0]["config"])
     flags = []
@@ -350,14 +428,14 @@ def aggregate_cell(key: tuple, jobs: list[dict]) -> dict:
         budgets.add(attempt_budget(job["config"], job["attempts"]))
         planned += job["config"].get("samples") or job["metrics"].get("samples_planned") or 0
         assert job_settings(job["config"]) == settings, "build_cells splits on settings"
-        flags += job_flags(job)
+        flags += job_flags(job, also=(dupes or {}).get(job["name"], ()))
     passes = [s for s in samples if s["passed"]]
     costs = [s["cost_usd"] for s in samples if s["cost_usd"] is not None]
     model, facts, task, variant, mode = key
     return {
         "key": key, "model": model, "facts": facts, "task": task, "variant": variant,
         "mode": mode,
-        "jobs": [f"{j['experiment']}/{j['job']}" for j in jobs],
+        "jobs": [j["name"] for j in jobs],
         "samples": len(samples), "samples_planned": planned,
         "budget": max(budgets) if budgets else 1, "budgets": sorted(budgets),
         "pass_at_1": sum(s["first_passed"] for s in samples),
@@ -381,11 +459,12 @@ def aggregate_cell(key: tuple, jobs: list[dict]) -> dict:
 
 
 def build_cells(jobs: list[dict]) -> list[dict]:
+    dupes = duplicates(jobs)
     grouped: dict[tuple, list] = {}
     for job in jobs:
         settings = tuple(job_settings(job["config"]).items())
         grouped.setdefault((cell_key(job), settings), []).append(job)
-    return [aggregate_cell(key, v) for (key, _), v in sorted(grouped.items())]
+    return [aggregate_cell(key, v, dupes) for (key, _), v in sorted(grouped.items())]
 
 
 def _settings_id(cell: dict) -> tuple:
@@ -600,7 +679,7 @@ def render_html(tables: list[dict], sources: list[str], cells: list[dict] | None
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("experiments", nargs="+", type=Path,
-                   help="experiment folders (experiments/<exp>) or job folders")
+                   help="experiment folders (experiments/<exp>), run-code folders or job folders")
     p.add_argument("--format", choices=("md", "html"), default="md")
     p.add_argument("--out", type=Path, default=None, help="write here instead of stdout")
     p.add_argument("--html", type=Path, default=None, metavar="PATH",
