@@ -290,7 +290,7 @@ def render_page(tables: list[dict], sources: list[str], cells: list[dict],
                 jobs: list[dict]) -> str:
     """The whole page. tables come from report.report_tables(cells); jobs are the
     report.load_job dicts the cells were built from."""
-    by_name = {f"{j['experiment']}/{j['job']}": j for j in jobs}
+    by_name = {j["name"]: j for j in jobs}
     out = ["<title>Grid report: " + _e(", ".join(sources)) + "</title>",
            f"<style>{STYLE}</style>", f"<script>{SCRIPT}</script>",
            "<h1>Grid report</h1>", f"<p>Experiments: {_e(', '.join(sources))}</p>"]

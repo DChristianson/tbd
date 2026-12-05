@@ -10,7 +10,8 @@ rebuilt from scratch on every run, and nothing under the attempts is written.
 
 The experiment folder may hold jobs/ directly, run-code folders that each hold
 jobs/ (experiments/<exp>/<run-code>/jobs/..., as a pod run syncs them), or
-both. A run-code folder or a single job folder can also be given.
+both. A run-code folder or a single job folder can also be given. The lookup
+is tbd.eval.report.job_dirs, shared with the grid report.
 
 Which attempts count
     Only jobs of design tasks (config.json "grader": "grade_reply"). One
@@ -94,7 +95,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from tbd.eval.designs import sprite_png
-from tbd.eval.report import load_job
+from tbd.eval.report import job_dirs, load_job
 
 CATALOG_VERSION = 1
 NEAR_PIXELS = 3   # contact-sheet neighbours: at most this many pixels apart
@@ -155,26 +156,10 @@ class Design:
         return design_id(self.key)
 
 
-def _is_job(d: Path) -> bool:
-    return (d / "config.json").exists() or (d / "attempts.jsonl").exists()
-
-
-def _job_dirs_with_run(path: Path) -> list[tuple[Path, str | None]]:
-    """(job folder, run-code folder name or None) under `path`."""
-    path = Path(path)
-    if _is_job(path):
-        return [(path, None)]
-    roots = [(path / "jobs", None)] + [
-        (d / "jobs", d.name) for d in sorted(path.iterdir())
-        if d.is_dir() and d.name != "jobs" and (d / "jobs").is_dir()]
-    return [(j, run) for root, run in roots if root.is_dir()
-            for j in sorted(root.iterdir()) if j.is_dir() and _is_job(j)]
-
-
 def find_job_dirs(path: Path) -> list[Path]:
     """Job folders under an experiment folder (its jobs/ and each run-code
     folder's jobs/), under a run-code folder, or the path itself if it is a job."""
-    return [j for j, _ in _job_dirs_with_run(path)]
+    return [j.path for j in job_dirs(path)]
 
 
 def _read_design(folder: Path) -> dict | None:
@@ -227,8 +212,7 @@ def load_designs(path: Path, skipped: Counter | None = None) -> list[Design]:
     """Every catalogued design under an experiment, run-code or job folder.
     Pass a Counter as `skipped` to learn how many samples were left out
     ("failed": no passing attempt; "no_design": design.json missing or blank)."""
-    return [d for job_dir, run in _job_dirs_with_run(path)
-            for d in load_job_designs(job_dir, run, skipped)]
+    return [d for j in job_dirs(path) for d in load_job_designs(j.path, j.run, skipped)]
 
 
 # ---------------------------------------------------------------- metrics
