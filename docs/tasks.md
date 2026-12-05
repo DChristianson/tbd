@@ -41,6 +41,12 @@ Play a short tune: five notes, then a rest, repeating. The check reads the sound
 
 Challenges: the tune alone, and the tune with a bouncing ball that makes a sound at each bounce.
 
+## Tier 7: Text rendering
+
+Draw the number 42 near the top of the screen. The prompt gives a font of ten digits, each a small grid of blocks, and says where each digit goes. The model has to turn each digit into rows of graphics. It also has to draw them only where asked: drawn with the background graphics, they would show again, repeated or mirrored, on the other half of the screen.
+
+Challenges: the fixed number, a number that counts up every frame from 00 to 99 and starts again, and two players' scores in two colors, where a score below 10 leaves its tens place blank.
+
 ## Tier 8: Game loop
 
 A paddle game: the player's paddle on the joystick against a computer paddle, with a ball and a hit sound. The check plays the game with a fixed pattern of joystick moves, so the prompt states every rule of play.
@@ -49,7 +55,7 @@ Challenges: against the computer, and two players on paddle controllers.
 
 ## Coming later
 
-- **Tier 7, Text rendering:** show a number that changes, then text. No reference program exists yet.
+- **More text:** a short word in a font of letters.
 - **More game challenges:** the full paddle game with scores and tunes, and a two-player shooter.
 
 ## How a check works
@@ -83,6 +89,7 @@ Each tier is a folder in `tasks/`, and each challenge is a folder inside it. The
 | Tier 4, Controller input | `tasks/tier4/` | canonical, two-joysticks | racer's input-6a, input-7a |
 | Tier 5, Collision detection | `tasks/tier5/` | canonical | racer's game-7b |
 | Tier 6, Sound | `tasks/tier6/` | canonical, ball-and-tune | racer's audio-4a, audio-4b |
+| Tier 7, Text rendering | `tasks/tier7/` | canonical, counter, two-scores | written for tbd, from racer's game-6c score display |
 | Tier 8, Game loop | `tasks/tier8/` | canonical, two-paddles | racer's game-6b, game-7d |
 | Design level 1, Sprite art | `tasks/design1/` | canonical (a person), crab, frog, plumber, robot | `t6` |
 

@@ -28,7 +28,7 @@ These tasks are grouped into tiers, one for each skill a working 2600 program ne
 | 4 | Controller input | Move a ship with the joystick | Ready, 2 challenges | `tasks/tier4/` |
 | 5 | Collision detection | Steer a ship that maze walls stop | Ready, 1 challenge | `tasks/tier5/` |
 | 6 | Sound | Play a short tune | Ready, 2 challenges | `tasks/tier6/` |
-| 7 | Text rendering | Show a changing number | Planned | — |
+| 7 | Text rendering | A two-digit number in a given font | Ready, 3 challenges | `tasks/tier7/` |
 | 8 | Game loop | A paddle game against the computer | Ready, 2 challenges | `tasks/tier8/` |
 
 Results recorded before December 2026 use the older task IDs `t1` to `t7`. Those tasks are kept in `tasks/archive/2026-12/`, and [docs/tasks.md](docs/tasks.md#tiers-and-task-folders) maps them to tiers.
