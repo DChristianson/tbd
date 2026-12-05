@@ -32,8 +32,10 @@ the signal is a TIA color value, `"blank"` or `"sync"` (see
 grades the program. A screenshot made from it therefore shows exactly what was
 graded, which a screenshot from another emulator could not promise.
 
-The new tool, `python -m tbd.tools.frames`, will take a task variant or a
-saved attempt, build it, and write:
+The new tool, `python -m tbd.eval.frames`, takes a task variant or a saved
+attempt, builds it, and writes the files below. It lives in `tbd.eval`
+rather than `tbd.tools`, because it uses the task specs and the checks, and
+`tbd.tools` holds only wrappers around outside programs. It writes:
 
 - `frame-NNN.png` for chosen frames. A frame is 160 clocks wide and about
   192 lines tall. Each clock becomes 2 image pixels across and each line 1
