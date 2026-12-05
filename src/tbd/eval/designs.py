@@ -144,11 +144,21 @@ def sprite_png(rows: list[str], scale: int = 8, margin: int = 1,
     return png_rgb(width * scale, len(grid) * scale, bytes(raw))
 
 
+PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
+
+
+def png_chunk(kind: bytes, data: bytes) -> bytes:
+    """One PNG chunk: length, type, data, CRC."""
+    return (struct.pack(">I", len(data)) + kind + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
+
+
+def png_ihdr(width: int, height: int) -> bytes:
+    """The IHDR chunk for an 8-bit RGB image."""
+    return png_chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+
+
 def png_rgb(width: int, height: int, filtered: bytes) -> bytes:
     """An 8-bit RGB PNG from scanlines that each already start with a filter byte."""
-    def chunk(kind: bytes, data: bytes) -> bytes:
-        return (struct.pack(">I", len(data)) + kind + data
-                + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF))
-    ihdr = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr)
-            + chunk(b"IDAT", zlib.compress(filtered, 9)) + chunk(b"IEND", b""))
+    return (PNG_SIGNATURE + png_ihdr(width, height)
+            + png_chunk(b"IDAT", zlib.compress(filtered, 9)) + png_chunk(b"IEND", b""))
