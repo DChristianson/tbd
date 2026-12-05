@@ -338,6 +338,13 @@ module docstring has the command line and the output layout.
   including the judge's options. A run with other settings is refused, and
   `--tag` starts a separate folder. A new subject in the experiment changes
   the options, so it also needs a new folder.
+- **Checks before spending.** Before the first request, the run checks that
+  Ollama has every Ollama model it needs (describers, judge and embedding
+  model) and that the Anthropic API accepts its key. Without the check, a
+  judge that isn't pulled fails after every describe request, and an
+  Anthropic describer is billed for each of those requests while no record
+  is saved. For the same reason, a describer stops after 5 failures in a row.
+  An Anthropic error reply fails one request instead of the whole run.
 - **A small first run.** `--limit N` describes only the N most-drawn designs,
   so the user can check a few real replies before the full run. `--dry-run`
   prints the requests and sends nothing.
