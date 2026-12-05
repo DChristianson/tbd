@@ -31,3 +31,4 @@ lines = 192
 start_window = [38, 43]
 clocks = [68, 228]
 color = 0x84
+allow_colors = [0x00]

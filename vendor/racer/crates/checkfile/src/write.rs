@@ -101,11 +101,15 @@ fn write_property(out: &mut String, property: &Property) {
             start_window,
             clocks,
             color,
+            allow_colors,
         } => {
             field("lines", lines.to_string());
             field("start_window", span(start_window));
             field("clocks", span(clocks));
             field("color", hex(*color));
+            if !allow_colors.is_empty() {
+                field("allow_colors", list(allow_colors.iter().map(|c| hex(*c))));
+            }
         }
         Kind::SignalOnLines {
             signal,
@@ -127,7 +131,12 @@ fn write_property(out: &mut String, property: &Property) {
             field("min_clocks", min_clocks.to_string());
             field("max_clocks", max_clocks.to_string());
         }
-        Kind::BlankOutside { lines } => field("lines", span(lines)),
+        Kind::BlankOutside { lines, allow_colors } => {
+            field("lines", span(lines));
+            if !allow_colors.is_empty() {
+                field("allow_colors", list(allow_colors.iter().map(|c| hex(*c))));
+            }
+        }
         Kind::ConstantOutput { lines, clocks, color } => {
             field("lines", span(lines));
             field("clocks", span(clocks));

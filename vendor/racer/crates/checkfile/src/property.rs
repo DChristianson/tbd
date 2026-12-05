@@ -159,12 +159,15 @@ pub enum Kind {
     /// `color`, with no color on any other line. The block's first line, the
     /// frame's first line showing any color, must be in `start_window`. A
     /// picture that is right but sits a line or two off (for a relaxed tier
-    /// of checks).
+    /// of checks). Colors in `allow_colors` count as no color, as in
+    /// `BlankOutside`; they must not include `color`.
     PictureBlock {
         lines: u32,
         start_window: Span,
         clocks: Span,
         color: u8,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        allow_colors: Vec<u8>,
     },
     /// `signal` is output as one unbroken span, beginning on line
     /// `first_line` and lasting exactly `lines` lines' worth of clocks
@@ -185,8 +188,14 @@ pub enum Kind {
         min_clocks: u32,
         max_clocks: u32,
     },
-    /// No color is output on any line outside `lines`.
-    BlankOutside { lines: Span },
+    /// No color is output on any line outside `lines`, apart from the
+    /// colors in `allow_colors`: `[0x00]` lets a line show black, which a TV
+    /// shows the same as blank, in place of `VBLANK`.
+    BlankOutside {
+        lines: Span,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        allow_colors: Vec<u8>,
+    },
     /// Every clock in `clocks` of every line in `lines` shows `color`.
     ConstantOutput { lines: Span, clocks: Span, color: u8 },
     /// Every clock in `clocks` of line `lines.start + n` shows
@@ -448,6 +457,12 @@ impl Property {
             {
                 Err(format!("{}: give value, or values, one of them", self.name()))
             }
+            Kind::PictureBlock {
+                color, allow_colors, ..
+            } if allow_colors.contains(color) => Err(format!(
+                "{}: allow_colors includes the picture's color {color:#04x}; the picture could not be found",
+                self.name()
+            )),
             Kind::Object { shown, frames, .. } => match (shown, frames) {
                 (None, None) => Ok(()),
                 (Some(m), Some(n)) if 1 <= *m && m <= n => Ok(()),

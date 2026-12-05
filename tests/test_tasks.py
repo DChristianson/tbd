@@ -183,12 +183,14 @@ def test_archived_challenge_has_an_identical_tier_copy(spec):
     tier, renames = TIER_COPIES[spec.task]
     copy = tasks.load(tier, renames.get(spec.variant, spec.variant))
     # Prompts and check.py may change after the copy (colors are named in
-    # the tier prompts); the check files and reference must still match.
+    # the tier prompts); the check files and reference must still match,
+    # apart from the tier copies accepting black outside the picture
+    # (allow_colors).
     assert copy.check_files == spec.check_files
 
     def without_comments(path):
         return [line for line in path.read_text().splitlines()
-                if not line.lstrip().startswith(("#", ";"))]
+                if not line.lstrip().startswith(("#", ";", "allow_colors = [0x00]"))]
     for name in spec.check_files + ["reference.asm", "reference.txt"]:
         if (spec.dir / name).exists():
             assert without_comments(copy.dir / name) == without_comments(spec.dir / name), name

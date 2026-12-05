@@ -1,9 +1,9 @@
 //! Checking properties against a trace.
 
-use crate::property::{register_name, resolve, Kind, Property};
+use crate::property::{register_name, resolve, Kind, Property, Span};
 use racer_sim::input::Script;
 use racer_sim::tia::{charge_clocks, Signal, CLOCKS_PER_LINE, HBLANK_CLOCKS};
-use racer_sim::trace::{Chip, Trace, VideoFrame, VideoLine};
+use racer_sim::trace::{Chip, Run, Trace, VideoFrame, VideoLine};
 use serde::Serialize;
 use std::fmt;
 
@@ -59,6 +59,40 @@ fn describe(s: Signal) -> String {
         Signal::Sync => "sync".into(),
         Signal::Blank => "blank".into(),
         Signal::Color(c) => format!("color ${c:02x}"),
+    }
+}
+
+/// The first run on `line` that shows a color other than those in `allowed`.
+fn shown_color<'a>(line: &'a VideoLine, allowed: &[u8]) -> Option<&'a Run> {
+    line.runs
+        .iter()
+        .find(|r| matches!(r.signal, Signal::Color(c) if !allowed.contains(&c)))
+}
+
+/// A color shown on line `n`, outside `span`: where it is, and what was
+/// required there. Says how far the line is from `span`, and that `VBLANK`
+/// (or one of the `allowed` colors) is what the line should show.
+fn outside_miss(n: u32, run: &Run, span: &Span, allowed: &[u8]) -> Miss {
+    let (count, side, edge) = if n < span.start {
+        (span.start - n, "before", span.start)
+    } else {
+        (n + 1 - span.end, "after", span.end - 1)
+    };
+    let lines = if count == 1 { "line" } else { "lines" };
+    let instead: Vec<String> = allowed
+        .iter()
+        .map(|&c| if c == 0 { "black ($00)".into() } else { format!("${c:02x}") })
+        .collect();
+    let or = if instead.is_empty() {
+        String::new()
+    } else {
+        format!(", or {},", instead.join(" or "))
+    };
+    Miss {
+        line: Some(n),
+        clock: Some(run.start),
+        observed: format!("{}, {count} {lines} {side} line {edge}", describe(run.signal)),
+        required: format!("blank (VBLANK){or} on every line outside lines {span}"),
     }
 }
 
@@ -383,8 +417,9 @@ fn check_frame(property: &Property, properties: &[Property], frame: &VideoFrame,
             start_window,
             clocks,
             color,
+            allow_colors,
         } => {
-            let colored = |line: &VideoLine| line.runs.iter().any(|r| matches!(r.signal, Signal::Color(_)));
+            let colored = |line: &VideoLine| shown_color(line, allow_colors).is_some();
             let Some(first) = lines.iter().position(colored) else {
                 return Some(Miss {
                     line: None,
@@ -422,15 +457,7 @@ fn check_frame(property: &Property, properties: &[Property], frame: &VideoFrame,
                     if block.contains(n as u32) {
                         return None;
                     }
-                    line.runs
-                        .iter()
-                        .find(|r| matches!(r.signal, Signal::Color(_)))
-                        .map(|r| Miss {
-                            line: Some(n as u32),
-                            clock: Some(r.start),
-                            observed: describe(r.signal),
-                            required: format!("no color outside the picture, lines {block}"),
-                        })
+                    shown_color(line, allow_colors).map(|r| outside_miss(n as u32, r, &block, allow_colors))
                 })
             })
         }
@@ -509,19 +536,14 @@ fn check_frame(property: &Property, properties: &[Property], frame: &VideoFrame,
             }
         }
 
-        Kind::BlankOutside { lines: span } => lines.iter().enumerate().find_map(|(n, line)| {
+        Kind::BlankOutside {
+            lines: span,
+            allow_colors,
+        } => lines.iter().enumerate().find_map(|(n, line)| {
             if span.contains(n as u32) {
                 return None;
             }
-            line.runs
-                .iter()
-                .find(|r| matches!(r.signal, Signal::Color(_)))
-                .map(|r| Miss {
-                    line: Some(n as u32),
-                    clock: Some(r.start),
-                    observed: describe(r.signal),
-                    required: format!("no color outside lines {span}"),
-                })
+            shown_color(line, allow_colors).map(|r| outside_miss(n as u32, r, span, allow_colors))
         }),
 
         Kind::ConstantOutput {
@@ -908,4 +930,118 @@ fn region_miss(
         }
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame of 262 lines, each blank in HBLANK, then on its visible
+    /// clocks the color `colored` gives for the line, or blank.
+    fn frame(colored: impl Fn(u32) -> Option<u8>) -> VideoFrame {
+        let lines = (0..262)
+            .map(|n| {
+                let visible = colored(n).map_or(Signal::Blank, Signal::Color);
+                VideoLine {
+                    runs: vec![
+                        Run {
+                            start: 0,
+                            length: 68,
+                            signal: Signal::Blank,
+                        },
+                        Run {
+                            start: 68,
+                            length: 160,
+                            signal: visible,
+                        },
+                    ],
+                }
+            })
+            .collect();
+        VideoFrame { number: 2, lines }
+    }
+
+    fn blank_outside(allow_colors: Vec<u8>) -> Property {
+        Property {
+            name: Some("blanking".into()),
+            on_frames: vec![],
+            kind: Kind::BlankOutside {
+                lines: Span { start: 40, end: 232 },
+                allow_colors,
+            },
+        }
+    }
+
+    fn picture(allow_colors: Vec<u8>) -> Property {
+        Property {
+            name: Some("picture".into()),
+            on_frames: vec![],
+            kind: Kind::PictureBlock {
+                lines: 192,
+                start_window: Span { start: 38, end: 43 },
+                clocks: Span { start: 68, end: 228 },
+                color: 0x42,
+                allow_colors,
+            },
+        }
+    }
+
+    fn miss(p: &Property, f: &VideoFrame) -> Option<(Option<u32>, String, String)> {
+        check_frame(p, std::slice::from_ref(p), f, &Trace::default()).map(|m| (m.line, m.observed, m.required))
+    }
+
+    #[test]
+    fn black_outside_the_picture_passes_only_when_allowed() {
+        // Red on lines 40-231, black on lines 3-39 and 232-261.
+        let f = frame(|n| match n {
+            40..=231 => Some(0x42),
+            3..=39 | 232.. => Some(0x00),
+            _ => None,
+        });
+        let (line, observed, required) = miss(&blank_outside(vec![]), &f).unwrap();
+        assert_eq!(line, Some(3));
+        assert_eq!(observed, "color $00, 37 lines before line 40");
+        assert_eq!(required, "blank (VBLANK) on every line outside lines 40-231");
+        assert_eq!(miss(&blank_outside(vec![0x00]), &f), None);
+        assert!(miss(&picture(vec![]), &f).is_some());
+        assert_eq!(miss(&picture(vec![0x00]), &f), None);
+    }
+
+    #[test]
+    fn another_color_outside_the_picture_still_fails() {
+        // The background color shown one line early, or one line late.
+        let cases = [
+            (39..=231, 39, "1 line before line 40"),
+            (40..=232, 232, "1 line after line 231"),
+        ];
+        for (shown, at, said) in cases {
+            let f = frame(|n| shown.contains(&n).then_some(0x42));
+            let (line, observed, required) = miss(&blank_outside(vec![0x00]), &f).unwrap();
+            assert_eq!(line, Some(at));
+            assert_eq!(observed, format!("color $42, {said}"));
+            assert_eq!(
+                required,
+                "blank (VBLANK), or black ($00), on every line outside lines 40-231"
+            );
+        }
+    }
+
+    #[test]
+    fn black_lines_do_not_start_the_picture_block() {
+        // The picture starts on line 41, inside the window, after black lines.
+        let f = frame(|n| match n {
+            41..=232 => Some(0x42),
+            10..=40 => Some(0x00),
+            _ => None,
+        });
+        let (_, observed, _) = miss(&picture(vec![]), &f).unwrap();
+        assert_eq!(observed, "the picture began on line 10");
+        assert_eq!(miss(&picture(vec![0x00]), &f), None);
+    }
+
+    #[test]
+    fn a_picture_block_may_not_allow_its_own_color() {
+        assert!(picture(vec![0x42]).validate().unwrap_err().contains("allow_colors"));
+        assert_eq!(picture(vec![0x00]).validate(), Ok(()));
+    }
 }

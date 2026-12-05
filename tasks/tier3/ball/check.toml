@@ -36,6 +36,7 @@ lines = 3
 name = "blanking"
 kind = "blank_outside"
 lines = [40, 232]
+allow_colors = [0x00]
 
 # Not graded (see check.py): when the reference writes this register.
 # Every picture line writes the ball's enable, before the visible line.

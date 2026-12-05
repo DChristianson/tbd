@@ -19,12 +19,21 @@ and `examples/` (they need racer's reference ROMs and ~600 MB of CPU test
 data); the `racer-crosscheck` binary (needs the other emulators). The
 `crosscheck` module stays in the checker library, unchanged.
 
-**Unmodified.** tbd's copy used to carry four local changes: the
-undocumented `LXA #imm` opcode, the property kinds `signal_span`,
-`frame_length_range` and `picture_block`, and `racer-check --frames`. Racer
-took all four in its PR #17, so they are now upstream and this copy matches
-racer at the commit above (beads tbd-818.15, tbd-818.19). Their documentation
-is in [checker.md](checker.md).
+**One local change.** `blank_outside` and `picture_block` take an optional
+`allow_colors`, a list of colors that count as no color outside the picture
+(bead tbd-818.28). The tasks set it to `[0x00]`, because a black line looks
+the same as a blanked one on a TV. The change is in
+`crates/checkfile/src/property.rs` and `write.rs`, `crates/checker/src/check.rs`
+(with unit tests there), and `checker.md`. The same commit rewords both
+properties' failure message: it says how far the line is from the picture,
+and that it should be blanked (`VBLANK`). It is to be upstreamed to racer,
+as the earlier changes were.
+
+tbd's copy used to carry four other local changes: the undocumented
+`LXA #imm` opcode, the property kinds `signal_span`, `frame_length_range` and
+`picture_block`, and `racer-check --frames`. Racer took all four in its PR
+#17, so they are upstream (beads tbd-818.15, tbd-818.19). Their
+documentation is in [checker.md](checker.md).
 
 The racer commit above also includes its milestone 10 work since the
 previously vendored commit (`b54543d`): paddles (`[[input]]` knob positions, the

@@ -36,6 +36,7 @@ lines = 3
 name = "blanking"
 kind = "blank_outside"
 lines = [48, 276]
+allow_colors = [0x00]
 
 # check.py accepts $62-$66 here.
 [[property]]
