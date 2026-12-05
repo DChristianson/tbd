@@ -91,6 +91,9 @@ class FakeClients(Clients):
         self.calls.append(("embed", model, len(texts)))
         return [[1.0 if w in t else 0.0 for w in VOCAB] + [0.1] for t in texts]
 
+    def check(self, specs, embed):
+        return None
+
 
 def run(experiment, *extra, clients=None, logs=None):
     clients = clients or FakeClients()
@@ -345,3 +348,63 @@ def test_describers_and_the_judge_are_required(experiment, capsys):
     with pytest.raises(SystemExit):
         describe.main([str(experiment), "--describer", "d", "--judge", "ollama:j"],
                       clients=FakeClients())
+
+
+def test_a_model_that_is_not_available_stops_the_run_before_any_request(experiment):
+    class Missing(FakeClients):
+        def check(self, specs, embed):
+            self.checked = ([str(x) for x in specs], embed)
+            return "not pulled in Ollama: judge:7b"
+    clients = Missing()
+    code, _, logs = run(experiment, clients=clients)
+    assert code == 1 and "not pulled in Ollama: judge:7b" in logs
+    assert clients.checked == (["ollama:gemma3:12b", "ollama:judge:7b"], "nomic-embed-text")
+    assert clients.calls == []
+    assert not list((experiment / "describe").glob("*/records/*.json"))
+
+
+def test_the_check_asks_ollama_for_every_ollama_model_and_the_embedding_model(monkeypatch):
+    asked = []
+    monkeypatch.setattr("tbd.eval.experiment.ollama_check",
+                        lambda models: asked.append(models) or None)
+    specs = [ModelSpec.parse("ollama:mistral-small3.2"), ModelSpec.parse("ollama:phi4")]
+    assert Clients().check(specs, "nomic-embed-text") is None
+    assert asked == [["mistral-small3.2", "phi4", "nomic-embed-text"]]
+
+
+def test_a_describer_stops_after_failures_in_a_row(experiment):
+    clients = FakeClients(fail_on=lambda seed: True)
+    code, _, logs = run(experiment, "--repeats", "3", clients=clients)
+    assert code == 1
+    describes = [c for c in clients.calls if c[0] == "chat" and c[1] == "ollama:gemma3:12b"]
+    assert len(describes) == describe.MAX_CONSECUTIVE_FAILURES
+    assert any("stopped after 5 failures in a row" in line for line in logs)
+
+
+def test_an_anthropic_error_reply_fails_one_request_not_the_run(monkeypatch):
+    import sys
+    import types
+
+    class APIStatusError(Exception):
+        status_code = 529
+    monkeypatch.setitem(sys.modules, "anthropic", types.SimpleNamespace(APIStatusError=APIStatusError))
+
+    def overloaded(*a, **kw):
+        raise APIStatusError("overloaded")
+    monkeypatch.setattr("tbd.eval.claude_client.claude_chat", overloaded)
+    with pytest.raises(describe.ServerError, match="HTTP 529 from Anthropic"):
+        Clients().chat(ModelSpec.parse("anthropic:claude-haiku-5-5"),
+                       [{"role": "user", "content": "hi"}], None,
+                       temperature=0.7, seed=42, max_tokens=100)
+
+
+def test_num_thread_goes_to_ollama_requests_only():
+    msgs = [{"role": "user", "content": "hi"}]
+    opts = dict(temperature=0.7, seed=42, max_tokens=100)
+    clients = Clients(num_thread=8)
+    ollama = clients.body(ModelSpec.parse("ollama:phi4"), msgs, None, **opts)
+    assert ollama["options"]["num_thread"] == 8
+    claude = clients.body(ModelSpec.parse("anthropic:claude-haiku-5-5"), msgs, None, **opts)
+    assert "num_thread" not in json.dumps(claude)
+    default = Clients().body(ModelSpec.parse("ollama:phi4"), msgs, None, **opts)
+    assert "num_thread" not in default["options"]

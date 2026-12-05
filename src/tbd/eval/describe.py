@@ -4,7 +4,7 @@
     python -m tbd.eval.describe experiments/<exp> \\
         --describer anthropic:claude-haiku-5-5 --describer ollama:mistral-small3.2 \\
         --judge ollama:phi4 [--embed nomic-embed-text] [--repeats 3] \\
-        [--as image|rows] [--limit N] [--dry-run]
+        [--as image|rows] [--limit N] [--num-thread N] [--dry-run]
 
 For each describer, every distinct design (catalog key) is described
 `--repeats` times. The describer gets only the sprite, never the prompt, NAME
@@ -74,7 +74,7 @@ from tbd.eval import tasks
 from tbd.eval.catalog import design_id, design_key, find_job_dirs, load_designs
 from tbd.eval.designs import parse_sprite, sprite_png
 from tbd.eval.models import (MAX_OUTPUT_TOKENS, OLLAMA, REQUEST_TIMEOUT_S, RequestFailed,
-                             embed_body)
+                             ServerError, embed_body)
 from tbd.paths import TASKS
 
 DESCRIBE_VERSION = 1
@@ -99,6 +99,10 @@ ANTHROPIC_MAX_TOKENS = 16000   # thinking counts, and only what is used is bille
 RANDOM_PER_SUBJECT = 20
 BOOTSTRAP_RESAMPLES = 2000
 DISAGREEMENT_LIMIT = 20
+# A describer stops after this many failures in a row. Each failure after a
+# paid describe request (the judge or the embedding failing) wastes that
+# request, so a dead judge must not take the whole run down with it.
+MAX_CONSECUTIVE_FAILURES = 5
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 
@@ -137,9 +141,9 @@ class Clients:
 
     def __init__(self, *, endpoint: str | None = None, base_url: str | None = None,
                  api_key_env: str | None = None, effort: str = "low",
-                 timeout_s: float = REQUEST_TIMEOUT_S):
+                 timeout_s: float = REQUEST_TIMEOUT_S, num_thread: int | None = None):
         self.endpoint, self.base_url, self.api_key_env = endpoint, base_url, api_key_env
-        self.effort, self.timeout_s = effort, timeout_s
+        self.effort, self.timeout_s, self.num_thread = effort, timeout_s, num_thread
 
     def host(self, spec: ModelSpec) -> str | None:
         if spec.provider == "ollama":
@@ -170,14 +174,20 @@ class Clients:
                                           think=None, max_tokens=max_tokens, images=images)}
         from tbd.eval.models import ollama_body
         return ollama_body(spec.model, messages, temperature=temperature, seed=seed,
-                           think=None, max_tokens=max_tokens, images=images)
+                           think=None, max_tokens=max_tokens, num_thread=self.num_thread,
+                           images=images)
 
     def chat(self, spec: ModelSpec, messages: list[dict], images: list[bytes] | None, *,
              temperature: float, seed: int, max_tokens: int) -> dict:
         if spec.provider == "anthropic":
+            import anthropic
             from tbd.eval.claude_client import claude_chat
-            return claude_chat(spec.model, messages, max_tokens=max_tokens, effort=self.effort,
-                               timeout_s=self.timeout_s, save_to=None, images=images)
+            try:
+                return claude_chat(spec.model, messages, max_tokens=max_tokens,
+                                   effort=self.effort, timeout_s=self.timeout_s, save_to=None,
+                                   images=images)
+            except anthropic.APIStatusError as e:   # after the SDK's own retries
+                raise ServerError(f"HTTP {e.status_code} from Anthropic: {e}", {}) from e
         if spec.provider == "openai-compat":
             from tbd.eval.openai_compat_client import openai_chat
             return openai_chat(self.base_url, spec.model, messages, temperature=temperature,
@@ -190,12 +200,42 @@ class Clients:
                                timeout_s=self.timeout_s, images=images)
         from tbd.eval.models import ollama_chat
         return ollama_chat(spec.model, messages, temperature=temperature, seed=seed,
-                           think=None, max_tokens=max_tokens, timeout_s=self.timeout_s,
-                           images=images)
+                           think=None, max_tokens=max_tokens, num_thread=self.num_thread,
+                           timeout_s=self.timeout_s, images=images)
 
     def embed(self, model: str, texts: list[str]) -> list[list[float]]:
         from tbd.eval.models import ollama_embed
         return ollama_embed(model, texts, timeout_s=self.timeout_s)
+
+    def check(self, specs: list[ModelSpec], embed: str) -> str | None:
+        """Why these models can't be used now, or None. Sends no paid request:
+        Ollama's model list, and Anthropic's free model lookup."""
+        ollama = [s.model for s in specs if s.provider == "ollama"] + [embed]
+        from tbd.eval.experiment import ollama_check
+        problem = ollama_check(list(dict.fromkeys(ollama)))
+        if problem:
+            return problem
+        for s in specs:
+            if s.provider == "anthropic":
+                try:
+                    import anthropic
+                except ImportError:
+                    return "the anthropic SDK isn't installed: pip install -e '.[eval]'"
+                from tbd.eval.claude_client import make_client
+                try:
+                    make_client(anthropic).models.retrieve(s.model)
+                except (anthropic.AnthropicError, TypeError) as e:
+                    return f"Anthropic API not usable for {s.model}: {type(e).__name__}: {e}"
+        return None
+
+
+def env_num_thread() -> int | None:
+    """TBD_NUM_THREAD, as case0 reads it; None when unset or not a number."""
+    import os
+    try:
+        return int(os.environ.get("TBD_NUM_THREAD", "")) or None
+    except ValueError:
+        return None
 
 
 def default_max_tokens(spec: ModelSpec) -> int:
@@ -599,6 +639,7 @@ def run_describer(clients, describer: ModelSpec, judge: ModelSpec, args, plan: P
     todo = [(s, k) for s in plan.designs.values() for k in range(1, args.repeats + 1)
             if not (folder / "records" / f"{s.id}.r{k}.json").exists()]
     log(f"{folder.name}: {len(todo)} of {len(plan.designs) * args.repeats} requests to send")
+    in_a_row = 0
     for n, (sample, k) in enumerate(todo, 1):
         path = folder / "records" / f"{sample.id}.r{k}.json"
         try:
@@ -606,8 +647,14 @@ def run_describer(clients, describer: ModelSpec, judge: ModelSpec, args, plan: P
                                subject_vectors)
         except (RequestFailed, ValueError) as e:
             failed += 1
+            in_a_row += 1
             log(f"  {sample.id} r{k}: failed: {e}")
+            if in_a_row >= MAX_CONSECUTIVE_FAILURES:
+                log(f"{folder.name}: stopped after {in_a_row} failures in a row; "
+                    f"{len(todo) - n} requests not sent")
+                break
             continue
+        in_a_row = 0
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(rec, indent=2) + "\n")
         tmp.rename(path)
@@ -705,6 +752,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--base-url", default=None, help="openai-compat only: the API root")
     p.add_argument("--api-key-env", default=None,
                    help="openai-compat only: the environment variable holding the API key")
+    p.add_argument("--num-thread", type=int, default=None,
+                   help="ollama only: CPU threads per request (default: TBD_NUM_THREAD, else "
+                        "Ollama's choice). On a RunPod pod, set it to the pod's CPU quota: "
+                        "Ollama sizes its threads from the host's CPUs and runs slowly "
+                        "(docs/running.md). It changes speed, not results, so it is not a "
+                        "setting; each record's request shows it")
     p.add_argument("--timeout", type=float, default=REQUEST_TIMEOUT_S,
                    help="wall-clock seconds per request")
     p.add_argument("--tag", default=None,
@@ -744,7 +797,8 @@ def main(argv: list[str] | None = None, clients=None, log=print) -> int:
             p.error(f"{out} would be inside the job folder {j}; give the experiment folder")
     clients = clients or Clients(endpoint=args.endpoint, base_url=args.base_url,
                                  api_key_env=args.api_key_env, effort=args.effort,
-                                 timeout_s=args.timeout)
+                                 timeout_s=args.timeout,
+                                 num_thread=args.num_thread or env_num_thread())
     try:
         plan = make_plan(args.experiment, random_per_subject=args.random, seed=args.seed,
                          limit=args.limit)
@@ -760,6 +814,12 @@ def main(argv: list[str] | None = None, clients=None, log=print) -> int:
                                  settings_for(d, judge, args, clients, plan))
         if problem:
             p.error(problem)
+    # Before any request: a judge that isn't pulled would otherwise fail after
+    # every describe request, and an Anthropic describer pays for each of those.
+    problem = clients.check(describers + [judge], args.embed)
+    if problem:
+        log(problem)
+        return 1
     try:
         vectors = clients.embed(args.embed, list(plan.options))
     except RequestFailed as e:
