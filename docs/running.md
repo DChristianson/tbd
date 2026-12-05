@@ -148,6 +148,29 @@ two launches of the same definition to the same target leave two folders:
 /workspace/results/t1-pod-smoke/20261121T0815Z-07be2d/   second launch
 ```
 
+**One archive per experiment.** With `--sync DIR`, the pod runner's last step
+before `--on-exit` packs each experiment into one file beside its run folder:
+
+```
+/workspace/results/t1-pod-smoke/20261120T1930Z-a3f9c1/                 the folder, as synced
+/workspace/results/t1-pod-smoke/20261120T1930Z-a3f9c1.tar.gz           the same files
+/workspace/results/t1-pod-smoke/20261120T1930Z-a3f9c1.manifest.json    file count, size, sha256
+```
+
+A run saves each attempt as its own folder of small files, so a run has
+thousands of them. Fetching them one by one over HTTP took over ten minutes
+for four experiments on 2026-12-02, while the pod billed. The archive is one
+download. Its paths start with `<name>/<run code>/`, the layout above. The
+archive sits beside the run folder, not in it, so it doesn't contain itself.
+
+It is packed from the pod's own `experiments/<name>/`, not from the synced
+copy, so a final sync that failed doesn't make it incomplete. If packing
+fails (a full volume, say), the log says `archive of <name> failed`, no
+manifest is written, and the pod runner goes on to `--on-exit`. Archiving
+only reads the results, so the synced folder is left as the sync made it,
+and can still be fetched file by file. A failed archive doesn't change the
+exit status, which describes the run. With `--sync-command` or `--no-sync` there is no archive.
+
 Local runs and resuming inside one launch are unchanged. A launch doesn't
 resume from an earlier launch's run folder; that would be a later addition
 (a `--resume-run CODE` option). So on a pod, a trial definition such as
@@ -328,17 +351,40 @@ These steps stand in for three pieces that aren't built: a published image
 3. **Watch the pod's log**, in the pod's Logs view in the RunPod console,
    until the line starting `on exit:` appears. The
    results are served only from then on, and they are complete only then.
+   Shortly before it, each experiment gets either an `archive:` line, with
+   the archive's name and file count, or an `archive of <name> failed` line.
 
-4. **Download the results and read them with the report:**
+4. **Download the results and read them with the report.** One command
+   fetches every experiment named:
 
    ```sh
-   wget -r -l inf -np -nH -P /tmp/tbd-pod https://<pod-id>-8000.proxy.runpod.net/
-   python -m tbd.eval.report /tmp/tbd-pod/t1-pod-smoke/<run code>
+   python -m tbd.eval.podfetch https://<pod-id>-8000.proxy.runpod.net t1-pod-smoke
+   python -m tbd.eval.report experiments/t1-pod-smoke
    ```
 
-   Without `-l inf`, wget stops five levels down, which leaves each attempt's
-   folder (`jobs/<job>/sample-00/attempt-1/`) with only its `index.html`. The
-   job's `attempts.jsonl`, one level up, has the same records.
+   For each experiment, `podfetch` reads the manifest, downloads the archive
+   and checks its sha256. It then reads the archive to the end, which checks
+   the gzip stream, and compares its file count with the manifest's. It
+   unpacks into a temporary folder and moves the run to
+   `experiments/<name>/`. If that folder already exists, it stops with an
+   error and leaves it as it was, because runs are never overwritten; `--as
+   NAME` picks another folder name. When the volume holds more than one
+   launch of the experiment, `--run CODE` picks one. `--out DIR` unpacks
+   somewhere other than `experiments/`.
+
+   Without the helper, the same download is one `curl` per experiment:
+
+   ```sh
+   curl -fO https://<pod-id>-8000.proxy.runpod.net/t1-pod-smoke/<run code>.tar.gz
+   curl -f https://<pod-id>-8000.proxy.runpod.net/t1-pod-smoke/<run code>.manifest.json
+   ```
+
+   Compare `sha256sum <run code>.tar.gz` with the manifest's `sha256`, then
+   unpack with `tar xzf`. If an experiment has no archive (the log says
+   `archive of <name> failed`), mirror its folder instead, with `wget -r -l inf -np -nH
+   https://<pod-id>-8000.proxy.runpod.net/t1-pod-smoke/<run code>/`. Without
+   `-l inf`, wget stops five levels down, and each attempt's folder then
+   holds only an `index.html`.
 
    Anyone who knows the pod's URL can read these files until the pod is gone.
    They are results from a public repository, so that is harmless.

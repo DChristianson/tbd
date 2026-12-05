@@ -516,8 +516,10 @@ def test_two_launches_sync_to_separate_run_folders(tmp_path, monkeypatch):
         out = tmp_path / f"machine{n}"
         assert podrunner.main([str(path), "--sync", str(dest), "--out", str(out)],
                               run_def=StubRun(), gpu=lambda: None) == 0
-    first, second = sorted((dest / "exp").iterdir())
+    first, second = sorted(p for p in (dest / "exp").iterdir() if p.is_dir())
     assert first.name != second.name
+    assert {p.name for p in (dest / "exp").iterdir() if not p.is_dir()} == {
+        f"{d.name}{ext}" for d in (first, second) for ext in (".tar.gz", ".manifest.json")}
     for d in (first, second):
         assert podrunner.RUN_CODE.fullmatch(d.name)
         assert (d / "jobs" / "job1" / "metrics.json").exists()
@@ -672,3 +674,101 @@ def test_a_given_num_thread_wins_and_no_quota_leaves_it_unset(tmp_path, monkeypa
     monkeypatch.delenv("TBD_NUM_THREAD")
     go()
     assert seen == ["2", None]
+
+
+# ---------------------------------------------------------------- the archive at exit
+
+def read_archive(path):
+    import tarfile
+    with tarfile.open(path, "r:gz") as tar:
+        return {m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
+
+
+def test_exit_writes_one_archive_and_manifest_per_experiment_beside_its_run(tmp_path):
+    import hashlib
+    a, b = write_defn(tmp_path, "a"), write_defn(tmp_path, "b")
+    dest = tmp_path / "results"
+    assert run(tmp_path, [str(a), str(b), "--sync", str(dest), "--run-code", "r1"],
+               run_def=StubRun(jobs=3)) == 0
+    for name in ("a", "b"):
+        archive, manifest_path = podrunner.archive_paths(dest, name, "r1")
+        assert archive == dest / name / "r1.tar.gz"
+        manifest = json.loads(manifest_path.read_text())
+        assert manifest == {"experiment": name, "run_code": "r1", "archive": "r1.tar.gz",
+                            "root": f"{name}/r1", "files": 3, "bytes": archive.stat().st_size,
+                            "sha256": hashlib.sha256(archive.read_bytes()).hexdigest()}
+        # Paths match the sync target's layout; the archive isn't inside its own run folder.
+        assert sorted(read_archive(archive)) == [f"{name}/r1/jobs/job{n}/metrics.json"
+                                                 for n in range(3)]
+        assert not list((dest / name / "r1").rglob("*.tar.gz"))
+        assert not list(dest.rglob("*.podrunner-tmp"))
+
+
+def test_archive_skips_temporary_files(tmp_path):
+    exp = tmp_path / "out" / "a"
+    (exp / "jobs").mkdir(parents=True)
+    (exp / "jobs" / "metrics.json").write_text("{}")
+    (exp / "jobs" / "metrics.json.tmp").write_text("{half")
+    m = podrunner.write_archive(exp, tmp_path / "results", "r1")
+    assert m["files"] == 1
+    assert read_archive(tmp_path / "results" / "a" / "r1.tar.gz") == {"a/r1/jobs/metrics.json": b"{}"}
+
+
+def test_archive_holds_files_the_final_sync_missed(tmp_path, monkeypatch):
+    """It packs the local folder, not the synced copy, so a failed sync doesn't shorten it."""
+    path = write_defn(tmp_path, "a")
+    dest = tmp_path / "results"
+
+    def refuse(self, exp_dir):
+        raise OSError("geesefs refused the write")
+
+    monkeypatch.setattr(podrunner.LocalDirSink, "sync", refuse)
+    code = run(tmp_path, [str(path), "--sync", str(dest), "--run-code", "r1"],
+               run_def=StubRun(jobs=2))
+    assert code == 1   # the sync failed
+    assert len(read_archive(dest / "a" / "r1.tar.gz")) == 2
+
+
+def test_a_failed_archive_keeps_the_synced_folder_and_still_runs_on_exit(tmp_path, monkeypatch,
+                                                                         capsys):
+    a, b = write_defn(tmp_path, "a"), write_defn(tmp_path, "b")
+    dest = tmp_path / "results"
+    real = podrunner.write_archive
+
+    def flaky(exp_dir, dest, run):
+        if exp_dir.name == "a":
+            raise OSError("No space left on device")
+        return real(exp_dir, dest, run)
+
+    monkeypatch.setattr(podrunner, "write_archive", flaky)
+    calls = []
+    code = run(tmp_path, [str(a), str(b), "--sync", str(dest), "--run-code", "r1",
+                          "--on-exit", "serve-results"],
+               run_def=StubRun(), run_shell=lambda argv, **kw: calls.append(argv))
+    assert code == 0   # the run itself finished, and the folder holds every file
+    assert calls == [["sh", "-c", "serve-results"]]
+    assert (dest / "a" / "r1" / "jobs" / "job1" / "metrics.json").exists()
+    assert not (dest / "a" / "r1.manifest.json").exists()
+    assert (dest / "b" / "r1.manifest.json").exists()   # the next experiment is still archived
+    out = capsys.readouterr().out
+    assert "archive of a failed: OSError: No space left on device" in out
+
+
+def test_a_failure_while_packing_leaves_no_partial_archive(tmp_path, monkeypatch):
+    exp = tmp_path / "out" / "a"
+    exp.mkdir(parents=True)
+    (exp / "x.json").write_text("{}")
+
+    def broken(self, *a, **k):
+        raise OSError("disk went away")
+
+    monkeypatch.setattr(podrunner.tarfile.TarFile, "addfile", broken)
+    with pytest.raises(OSError):
+        podrunner.write_archive(exp, tmp_path / "results", "r1")
+    assert list((tmp_path / "results" / "a").iterdir()) == []
+
+
+def test_no_archive_without_a_sync_directory(tmp_path):
+    path = write_defn(tmp_path, "a")
+    assert run(tmp_path, [str(path), "--no-sync"], run_def=StubRun()) == 0
+    assert not list(tmp_path.rglob("*.tar.gz"))

@@ -44,8 +44,13 @@ in the same container, so there is no laptop and no network hop involved.
    that point the running jobs get SIGTERM and mark themselves "interrupted",
    and no further job starts. If they haven't stopped after --grace, it
    syncs and exits anyway.
-7. On the way out, always, it syncs once more and then runs --on-exit (e.g. a
-   command that stops the pod). Exiting alone doesn't stop a pod's billing:
+7. On the way out, always, it syncs once more. With --sync DIR it then
+   packs each experiment into one archive beside its run folder,
+   DIR/<name>/<run code>.tar.gz, with DIR/<name>/<run code>.manifest.json
+   giving its file count and sha256 (write_archive). One download then
+   fetches a whole experiment, which tbd.eval.podfetch does and checks. A
+   failed archive is logged and skipped; the folder is still there. Then it
+   runs --on-exit (e.g. a command that stops the pod). Exiting alone doesn't stop a pod's billing:
    RunPod restarts the container (docs/running.md).
 
 Settings can also come from the environment, which suits a pod template:
@@ -61,6 +66,9 @@ from __future__ import annotations
 
 import argparse
 import functools
+import hashlib
+import io
+import json
 import os
 import re
 import secrets
@@ -70,6 +78,7 @@ import signal
 import socket
 import subprocess
 import sys
+import tarfile
 import threading
 import time
 import urllib.request
@@ -277,6 +286,65 @@ class Syncer:
             return True
 
 
+# ---------------------------------------------------------------- the archive
+
+def archive_paths(dest: Path, name: str, run: str) -> tuple[Path, Path]:
+    """Where write_archive puts the archive and its manifest: beside the run
+    folder DEST/<name>/<run>/, not inside it, so the archive doesn't hold itself."""
+    return dest / name / f"{run}.tar.gz", dest / name / f"{run}.manifest.json"
+
+
+def write_archive(exp_dir: Path, dest: Path, run: str) -> dict:
+    """Packs experiments/<name>/ into DEST/<name>/<run>.tar.gz, with every path
+    under <name>/<run>/ (the layout of the sync target), and then writes
+    DEST/<name>/<run>.manifest.json: the archive's file count, size and sha256.
+    Returns the manifest.
+
+    It reads the local folder rather than the synced copy, so a final sync
+    that failed doesn't leave the archive short. It skips the temporary files
+    the sink skips, and files that vanish as it reads them. Each file is read
+    whole before it is added, so one still being written (a job that ignored
+    the interrupt) goes in as it was at that moment, not as a broken entry.
+    Both files are written beside their final names and then renamed, so a
+    manifest is there only when its archive is complete."""
+    name = exp_dir.name
+    archive, manifest_path = archive_paths(dest, name, run)
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    tmp = archive.with_name(f".{archive.name}.podrunner-tmp")
+    root = f"{name}/{run}"
+    files = 0
+    try:
+        with tarfile.open(tmp, "w:gz") as tar:
+            for src in sorted(exp_dir.rglob("*")):
+                if src.is_dir() or src.suffix in (".tmp", ".podrunner-tmp"):
+                    continue
+                try:
+                    data = src.read_bytes()
+                    mtime = src.stat().st_mtime
+                except FileNotFoundError:
+                    continue
+                info = tarfile.TarInfo(f"{root}/{src.relative_to(exp_dir).as_posix()}")
+                info.size, info.mtime, info.mode = len(data), mtime, 0o644
+                tar.addfile(info, io.BytesIO(data))
+                files += 1
+        digest = hashlib.sha256()
+        with open(tmp, "rb") as f:
+            for block in iter(lambda: f.read(1 << 20), b""):
+                digest.update(block)
+        os.replace(tmp, archive)
+    finally:
+        tmp.unlink(missing_ok=True)
+    manifest = {"experiment": name, "run_code": run, "archive": archive.name, "root": root,
+                "files": files, "bytes": archive.stat().st_size, "sha256": digest.hexdigest()}
+    tmp = manifest_path.with_name(f".{manifest_path.name}.podrunner-tmp")
+    try:
+        tmp.write_text(json.dumps(manifest, indent=2) + "\n")
+        os.replace(tmp, manifest_path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return manifest
+
+
 # ---------------------------------------------------------------- Ollama
 
 class OllamaServer:
@@ -464,12 +532,20 @@ def run_queue(items: list[Item], out: Path, sync: Syncer, run_def, stopped) -> l
 
 class Finish:
     """The last steps, exactly once, whichever way the runner ends: sync every
-    experiment, stop Ollama, run --on-exit."""
+    experiment, archive each one (archive(exp_dir), when given), stop Ollama,
+    run --on-exit.
 
-    def __init__(self, items, out, sync, server, on_exit, run_shell=subprocess.run):
+    A failed archive is logged and remembered in archive_failed, and the rest
+    go on. Archiving only reads the results, so they stay in the synced folder
+    as they were, and --on-exit still runs (and serves that folder, on a pod
+    set up that way)."""
+
+    def __init__(self, items, out, sync, server, on_exit, run_shell=subprocess.run,
+                 archive=None):
         self.items, self.out, self.sync, self.server = items, out, sync, server
-        self.on_exit, self.run_shell = on_exit, run_shell
+        self.on_exit, self.run_shell, self.archive = on_exit, run_shell, archive
         self.lock, self.done = threading.Lock(), False
+        self.archive_failed: dict[str, str] = {}   # experiment name -> error
 
     def __call__(self) -> bool:
         """True if the final sync of every experiment succeeded."""
@@ -478,6 +554,8 @@ class Finish:
                 return True
             self.done = True
             ok = all([self.sync(self.out / item.name) for item in self.items])
+            if self.archive:
+                self._archive_all()
             if self.server:
                 self.server.stop()
             if self.on_exit:
@@ -487,6 +565,21 @@ class Finish:
                 except OSError as e:
                     log(f"on-exit command failed: {e}")
             return ok
+
+    def _archive_all(self) -> None:
+        for item in self.items:
+            exp_dir = self.out / item.name
+            if not exp_dir.is_dir():
+                continue
+            try:
+                m = self.archive(exp_dir)
+            except Exception as e:   # noqa: BLE001 -- any failure: the folder is still there
+                self.archive_failed[item.name] = f"{type(e).__name__}: {e}"
+                log(f"archive of {item.name} failed: {self.archive_failed[item.name]}; "
+                    "its folder is still synced")
+                continue
+            log(f"archive: {m['experiment']}/{m['archive']} ({m['files']} files, "
+                f"{m['bytes']} bytes, sha256 {m['sha256'][:12]})")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -554,7 +647,9 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ol
     previous = {s: signal.signal(s, on_signal) for s in (signal.SIGINT, signal.SIGTERM)}
     sync = Syncer(sink)
     server = server_factory() if args.serve_ollama else None
-    finish = Finish(items, args.out, sync, server, args.on_exit, run_shell)
+    archive = (functools.partial(write_archive, dest=sink.dest, run=run_code)
+               if isinstance(sink, LocalDirSink) else None)
+    finish = Finish(items, args.out, sync, server, args.on_exit, run_shell, archive)
 
     def give_up():
         log(f"jobs still running {grace_s:.0f}s after the lifetime ran out: exiting anyway")
@@ -600,6 +695,8 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ol
         log(f"  {item.path}: " + ("not run" if code is None else f"exit {code}"))
     for name, error in sync.failed.items():
         log(f"  sync of {name} failed: {error}")
+    for name, error in finish.archive_failed.items():
+        log(f"  archive of {name} failed: {error}")
     if lifetime.expired.is_set():
         return EXIT_LIFETIME
     if stop["signum"] is not None or any(code == EXIT_SIGNAL for _, code in results):
