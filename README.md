@@ -72,7 +72,7 @@ Each row is a model's best run from one tester, so a model tested by both appear
 | Terra 6.1 | Closed | 8 | 9 | 89% | $0.23 | Metergraph, retries |
 | Claude Haiku 5.5 | Closed | 8 | 9 | 89% | $0.15 | Metergraph, retries |
 | Kimi K2.7 Code | Open | 8 | 9 | 89% | $1.11 | Metergraph, retries |
-| Qwen 3.6, 27B | Open | 4 | 6 | 67% | ~$1.01 | TBD, notes and retries |
+| Qwen 3.6, 27B | Open | 6 | 9 | 67% | $1.06 | TBD, notes and retries |
 | Luna 6 | Closed | 2 | 3 | 67% | ~$0.07 | Metergraph, retries |
 | Muse Ember | Closed | 2 | 3 | 67% | ~$0.10 | Metergraph, retries |
 | DeepSeek Flash 1017 | Open | 1 | 3 | 33% | ~$0.63 | Metergraph, retries |

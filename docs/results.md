@@ -1,6 +1,6 @@
 # Results
 
-Updated 2 Dec 2026. All of our runs so far are Tier 1.
+Updated 5 Dec 2026. All of our runs so far are Tier 1.
 
 ## What we measure
 
@@ -17,9 +17,9 @@ Scores in these docs count one of three things. Each table says which.
 | **Sample** | One fresh try at one challenge, starting from the same prompt with nothing carried over. On a first try, a sample is one attempt. With retries, it is up to 4 attempts, each one answering the previous attempt's error. | Any of its attempts passes. |
 | **Challenge** | One task, such as `tier1/blue`. We usually run 10 samples of each. | At least one of its samples passes. |
 
-The tables on this page count **samples**. A score like 13 / 60 means that 13 of 60 samples passed: 10 samples each of 6 challenges. Retries are already inside each sample, so a sample that passed on its third attempt counts once.
+The tables on this page count **samples**. A score like 20 / 90 means that 20 of 90 samples passed: 10 samples each of 9 challenges. Retries are already inside each sample, so a sample that passed on its third attempt counts once.
 
-The README's results table counts **challenges**, so that our runs can sit next to Metergraph's. Metergraph ran one sample of each challenge. Ours count a challenge as passed if any of 10 samples passed, which is more forgiving. For example, Qwen 3.6 passed 4 of 6 challenges, but only 13 of 60 samples.
+The README's results table counts **challenges**, so that our runs can sit next to Metergraph's. Metergraph ran one sample of each challenge. Ours count a challenge as passed if any of 10 samples passed, which is more forgiving. For example, Qwen 3.6 passed 6 of 9 challenges, but only 20 of 90 samples.
 
 ## Our runs
 
@@ -27,14 +27,14 @@ The README's results table counts **challenges**, so that our runs can sit next 
 |---|---|---|---|---|
 | Claude Opus 5.5 | No | 15 Nov 2026 | 5 / 5 | not run yet |
 | Claude Haiku 5.5 | No | 15 Nov 2026 | 4 / 5 | not run yet |
-| Qwen 3.6, 27B | Yes | 1 Dec 2026 | 0 / 10 | 13 / 60 |
+| Qwen 3.6, 27B | Yes | 1 and 4 Dec 2026 | 0 / 10 | 20 / 90 |
 | Qwen 2.5 Coder, 14B | Yes | 1 Dec 2026 | 0 / 10 | 0 / 10 |
 | Qwen 3 Coder, 30B | Yes | 1 Dec 2026 | 0 / 10 | 0 / 10 |
 | GLM 4.7 Flash | Yes | 1 Dec 2026 | 0 / 10 | 0 / 10 |
 | Llama 3.1, 8B | Yes | 1 Dec 2026 | 0 / 10 | 0 / 10 |
 | Qwen 2.5 Coder, 7B | Yes | 1 Dec 2026 | 0 / 10 | 0 / 10 |
 
-Qwen 3.6's 60 samples with notes and retries cover six Tier 1 challenges, 10 each. The other open models tried only the red screen, so theirs are 10 samples of one challenge.
+Qwen 3.6's 90 samples with notes and retries cover all nine Tier 1 challenges, 10 each. The last three challenges ran on 4 Dec, under their old IDs in `t2`, with the same notes, retries and seed as the first six. The other open models tried only the red screen, so theirs are 10 samples of one challenge.
 
 ### Qwen 3.6 by Tier 1 challenge
 
@@ -46,6 +46,9 @@ Qwen 3.6's 60 samples with notes and retries cover six Tier 1 challenges, 10 eac
 | Split top and bottom | 1 / 10 |
 | European TV (PAL) | 0 / 10 |
 | Split left and right | 0 / 10 |
+| A new color on every line | 4 / 10 |
+| Stripes 8 lines tall | 3 / 10 |
+| A new color on every line, red on the right | 0 / 10 |
 
 ### What went wrong
 
