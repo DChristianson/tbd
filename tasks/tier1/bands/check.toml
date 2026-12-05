@@ -36,6 +36,7 @@ lines = 3
 name = "blanking"
 kind = "blank_outside"
 lines = [40, 232]
+allow_colors = [0x00]
 
 # Picture line n shows (n / 8) * $10, mod 256.
 [[property]]

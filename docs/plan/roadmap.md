@@ -72,7 +72,9 @@ So, decided (beads `tbd-818.9`, `tbd-818.12`):
   allowed), the property kinds `signal_span`, `frame_length_range` and
   `picture_block` for tolerant VSYNC and the relaxed (near-miss) tier, and
   `racer-check --frames`. All of these are upstream as of racer PR #17
-  (`tbd-818.15`); see `vendor/racer/NOTICE.md`.
+  (`tbd-818.15`). Since then, `allow_colors` for `blank_outside` and
+  `picture_block` (`tbd-818.28`) is a local change, still to be upstreamed;
+  see `vendor/racer/NOTICE.md`.
 
 What this changes for later tasks: the raster/frame-diff tool (Task 3) and
 joystick input (Tasks 7-8) come from racer's `image`, `object` and `[[input]]`

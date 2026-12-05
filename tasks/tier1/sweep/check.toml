@@ -36,6 +36,7 @@ lines = 3
 name = "blanking"
 kind = "blank_outside"
 lines = [40, 232]
+allow_colors = [0x00]
 
 [[property]]
 name = "sweep"

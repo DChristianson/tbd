@@ -39,11 +39,12 @@ signal = "sync"
 first_line = 0
 lines = 3
 
-# VBLANK is off in the visible part of lines 40 to 231 only.
+# No color outside lines 40 to 231: VBLANK is on there, or the line is black.
 [[property]]
 name = "blanking"
 kind = "blank_outside"
 lines = [40, 232]
+allow_colors = [0x00]
 
 # Not graded (see check.py): when the reference writes this register.
 # Every picture line writes the ship's row, before the visible line.
