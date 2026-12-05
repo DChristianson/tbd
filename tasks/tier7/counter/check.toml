@@ -1,4 +1,5 @@
 # This file checks for a stable NTSC frame showing a two-digit number that counts frames.
+# Written by gen_check.py from the font in prompt.txt; edit that, not this file.
 # To run it on the reference:
 #   cd tasks/tier7/counter && dasm reference.asm -f3 -I../../../vendor/atari2600 -obuild/reference.bin
 #   racer-check check.toml

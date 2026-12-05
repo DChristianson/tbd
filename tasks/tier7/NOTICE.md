@@ -37,8 +37,12 @@ the digits' cells in their color, and every other clock black. `counter`
 has one such image for each number, each checked only on the frames that
 show it (`on_frames`). Frame f, counted from 0 as the prompt counts, is
 racer's frame f + 1, and 120 frames show every number and the wrap from 99
-to 00. The image properties were generated from the font by a script that
-is not kept. Each check file's header says how its images are laid out.
+to 00. `counter/gen_check.py` writes `counter/check.toml` from the font in
+`counter/prompt.txt`. To change the check, edit the script and run
+`python tasks/tier7/counter/gen_check.py`. `tests/test_tier7.py` fails if the
+committed file differs from what the script writes. The other two check
+files, with one image each, are edited by hand. Each check file's header
+says how its images are laid out.
 
 `broken/` holds, for `canonical`, a kernel that never clears the right half,
 so the 42 repeats there; for `counter`, a count kept in binary, and a count
