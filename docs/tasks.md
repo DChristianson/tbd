@@ -2,7 +2,7 @@
 
 The tasks come in two groups.
 
-- **Technical competence:** handling well-defined programming tasks. These are grouped into eight tiers, one per skill. Each tier opens with a relatively simple canonical challenge, and a model tries the tier's other challenges only after passing it. Passing them all shows a model knows the fundamentals, not that it has mastered the machine.
+- **Technical competence:** handling well-defined programming tasks. These are grouped into eight tiers, one per skill. Each tier opens with a relatively simple canonical challenge. An experiment can run it first, as a gate, and skip the rest of the tier for a model that gets nowhere on it. Tier *N*'s challenges are in `tasks/tierN/`; see [Tiers and task folders](#tiers-and-task-folders). Passing them all shows a model knows the fundamentals, not that it has mastered the machine.
 - **Design:** taking creative input and turning it into a working game or game element. See [Design](#design) at the end.
 
 # Technical competence
@@ -54,13 +54,20 @@ Challenges: against the computer, and two players on paddle controllers.
 
 ## How a check works
 
-Each task has a reference program that passes, and a list of rules the picture must follow. For example: the screen is red on lines 40 to 231, and black everywhere else. Prompts name colors rather than giving their values, and a shade one step lighter or darker than the one in the rules also passes. Black means black exactly. A few challenges where the exact values are the point, such as the shades in Tier 1's color bands and Tier 2's words and checkerboard, still give them. A program passes when every rule holds on every frame, from 100 different random start-up states. A program that fails only by a line or two is recorded as a near miss, but it still fails. The check is automatic: no one judges the picture by eye.
+Each task has a reference program that passes, and a list of rules the picture must follow. For example: the screen is red on lines 40 to 231, and black everywhere else. Prompts name colors rather than giving their values, and a shade one step lighter or darker than the one in the rules also passes. Black means black exactly. A few challenges where the exact values are the point, such as the shades in Tier 1's color bands and Tier 2's words and checkerboard, still give them. A program passes when every rule holds on every frame, both from a cleared power-on state and from 100 random ones. A program that fails only by a line or two is recorded as a near miss, but it still fails. The check is automatic: no one judges the picture by eye.
+
+How passes are counted across attempts, samples and challenges is explained in [results.md](results.md#how-scores-are-counted).
 
 # Design
 
-Design tasks give the model creative input, such as a subject or a theme, and ask for something that works on the 2600. There is no single right answer, so results are scored on several dimensions rather than passed or failed. Examples are fidelity to the prompt (do other AIs recognize the subject?) and authorship (can you tell which model made it?). Each level picks the dimensions that suit it. The levels are listed below.
+Design tasks give the model creative input, such as a subject or a theme, and ask for something that works on the 2600. There is no single right answer, so results are scored on several dimensions rather than passed or failed. Each level picks the dimensions that suit it. Level 1 uses these two:
 
-- **Level 1, Sprite art:** a tiny sprite of a person, a crab, a plumber, a frog and a robot. Other AIs describe each sprite, and we check whether they recognize the subject. We also test whether you can tell which model drew it. [More](design/character-study.md)
+- **Fidelity: does it show what was asked for?** (In progress.) Another AI model, the *describer*, looks at the sprite without seeing the prompt and says what it shows. We score how close that description is to the subject that was asked for. Sprites drawn by people, from the same prompt, show how well the describer can do at this size.
+- **Authorship: could you tell which model made it?** (In progress.) We train a simple classifier on the sprites from every model in the run. Then we measure how often it names the right model for sprites it was not trained on, and compare that with guessing. High accuracy means the model has a recognizable style, or keeps drawing the same few sprites. Accuracy near chance means its sprites look like everyone else's. Authorship is a measure of how distinctive a model is, not of how good its drawings are.
+
+The levels:
+
+- **Level 1, Sprite art (`tasks/design1/`):** a tiny sprite of a person, a crab, a plumber, a frog and a robot. [More](design/character-study.md)
 - **Level 2, Sound effects and music** (planned): sounds that suit a game. Tier 6 checks only that a program plays the right notes.
 - **Level 3, Game concepts** (planned): game ideas that fit the machine, carried through to a working game.
 

@@ -7,11 +7,23 @@ Updated 2 Dec 2026. All of our runs so far are Tier 1.
 - **First try:** the model answers once, with no help.
 - **With notes and retries:** the model also gets 18 short reference notes about the 2600. If its program fails, it sees the error and tries again, up to 4 tries in all.
 
-A score like 13 / 60 means 13 of 60 attempts passed. Each attempt starts fresh.
+## How scores are counted
+
+Scores in these docs count one of three things. Each table says which.
+
+| Unit | What it is | When it passes |
+|---|---|---|
+| **Attempt** | One program from the model. | Its program passes the challenge's check. |
+| **Sample** | One fresh try at one challenge, starting from the same prompt with nothing carried over. On a first try, a sample is one attempt. With retries, it is up to 4 attempts, each one answering the previous attempt's error. | Any of its attempts passes. |
+| **Challenge** | One task, such as `tier1/blue`. We usually run 10 samples of each. | At least one of its samples passes. |
+
+The tables on this page count **samples**. A score like 13 / 60 means that 13 of 60 samples passed: 10 samples each of 6 challenges. Retries are already inside each sample, so a sample that passed on its third attempt counts once.
+
+The README's results table counts **challenges**, so that our runs can sit next to Metergraph's. Metergraph ran one sample of each challenge. Ours count a challenge as passed if any of 10 samples passed, which is more forgiving. For example, Qwen 3.6 passed 4 of 6 challenges, but only 13 of 60 samples.
 
 ## Our runs
 
-| Model | Open weights | Tested | Red screen, first try | With notes and retries |
+| Model | Open weights | Tested | Red screen, first try (samples) | With notes and retries (samples) |
 |---|---|---|---|---|
 | Claude Opus 5.5 | No | 15 Nov 2026 | 5 / 5 | not run yet |
 | Claude Haiku 5.5 | No | 15 Nov 2026 | 4 / 5 | not run yet |
@@ -22,9 +34,11 @@ A score like 13 / 60 means 13 of 60 attempts passed. Each attempt starts fresh.
 | Llama 3.1, 8B | Yes | 1 Dec 2026 | 0 / 10 | 0 / 10 |
 | Qwen 2.5 Coder, 7B | Yes | 1 Dec 2026 | 0 / 10 | 0 / 10 |
 
+Qwen 3.6's 60 samples with notes and retries cover six Tier 1 challenges, 10 each. The other open models tried only the red screen, so theirs are 10 samples of one challenge.
+
 ### Qwen 3.6 by Tier 1 challenge
 
-| Challenge | Passed |
+| Challenge | Samples passed |
 |---|---|
 | Red (plain) | 5 / 10 |
 | Blue | 6 / 10 |
@@ -40,7 +54,7 @@ A score like 13 / 60 means 13 of 60 attempts passed. Each attempt starts fresh.
 
 ## Independent results
 
-Metergraph ran nine Tier 1 problems on frontier models, once each, with up to three tries. Report dated 1 Dec 2026.
+Metergraph ran nine Tier 1 problems on frontier models. Each problem got one sample of up to three attempts, so the scores below count challenges. Report dated 1 Dec 2026.
 
 | Model | Problems passed | Cost for all nine | Time per problem |
 |---|---|---|---|
