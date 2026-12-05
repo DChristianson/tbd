@@ -1,0 +1,14 @@
+Create a kernel with stable framerate that draws two players' scores on a black background, in the font below: the left player's score, 7, in white, and the right player's score, 13, in yellow. Positions are those of an image's top-left corner: the left end of its top row is at pixel x (0-159, counting from the left edge) on visible line y (0-191, counting from the top).
+
+Each digit is 3 cells wide and 5 cells tall. Each cell is 4 pixels wide and 4 scanlines tall, so a digit covers 12 pixels by 20 scanlines. In the font, "#" is a cell in the digit's color and "." shows the background:
+
+     0     1     2     3     4     5     6     7     8     9
+    ###   .#.   ###   ###   #.#   ###   ###   ###   ###   ###
+    #.#   ##.   ..#   ..#   #.#   #..   #..   ..#   #.#   #.#
+    #.#   .#.   ###   ###   ###   ###   ###   ..#   ###   ###
+    #.#   .#.   #..   ..#   ..#   ..#   #.#   ..#   #.#   ..#
+    ###   ###   ###   ###   ..#   ###   ###   ..#   ###   ###
+
+Each score has a place for its tens digit and a place for its ones digit, all at y = 4. The left score's tens place is at x = 32 and its ones place at x = 48. The right score's tens place is at x = 100 and its ones place at x = 116. A score below 10 leaves its tens place blank, rather than drawing a 0 there. Nothing else is drawn: every other pixel of the screen is black.
+
+Target: Atari 2600, NTSC. Write 6502 assembly for the DASM assembler. The standard headers are available: include "vcs.h" and include "macro.h". Reply with the complete program in a single ```asm code block.

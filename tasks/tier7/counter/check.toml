@@ -1,0 +1,1643 @@
+# This file checks for a stable NTSC frame showing a two-digit number that counts frames.
+# Written by gen_check.py from the font in prompt.txt; edit that, not this file.
+# To run it on the reference:
+#   cd tasks/tier7/counter && dasm reference.asm -f3 -I../../../vendor/atari2600 -obuild/reference.bin
+#   racer-check check.toml
+
+rom = "build/reference.bin"
+
+[run]
+frames = 120
+skip_frames = 1
+zero = true
+random_seeds = 100
+
+[[property]]
+kind = "frame_length"
+lines = 262
+
+# Graded: sync starts on line 0 and lasts 2-4 lines.
+[[property]]
+name = "vsync_span"
+kind = "signal_span"
+signal = "sync"
+first_line = 0
+min_clocks = 456
+max_clocks = 912
+
+# Not graded (see check.py): sync for exactly 3 lines from the start of line 0.
+[[property]]
+name = "vsync"
+kind = "signal_on_lines"
+signal = "sync"
+first_line = 0
+lines = 3
+
+[[property]]
+name = "blanking"
+kind = "blank_outside"
+lines = [40, 232]
+
+# The images: on frame f, counted from 0 (racer's frame f + 1), the number f mod 100.
+# Each is picture lines 0-3 black, the digits' 5 rows of 4 lines, then black;
+# each row as runs of [color, clocks]. Glyphs from game-6c's font.
+
+[[property]]
+name = "number_00"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[1, 2], [101, 102]]
+
+[[property]]
+name = "number_01"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[2, 3], [102, 103]]
+
+[[property]]
+name = "number_02"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[3, 4], [103, 104]]
+
+[[property]]
+name = "number_03"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[4, 5], [104, 105]]
+
+[[property]]
+name = "number_04"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[5, 6], [105, 106]]
+
+[[property]]
+name = "number_05"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[6, 7], [106, 107]]
+
+[[property]]
+name = "number_06"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[7, 8], [107, 108]]
+
+[[property]]
+name = "number_07"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[8, 9], [108, 109]]
+
+[[property]]
+name = "number_08"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[9, 10], [109, 110]]
+
+[[property]]
+name = "number_09"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[10, 11], [110, 111]]
+
+[[property]]
+name = "number_10"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[11, 12], [111, 112]]
+
+[[property]]
+name = "number_11"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 8], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[12, 13], [112, 113]]
+
+[[property]]
+name = "number_12"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[13, 14], [113, 114]]
+
+[[property]]
+name = "number_13"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[14, 15], [114, 115]]
+
+[[property]]
+name = "number_14"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[15, 16], [115, 116]]
+
+[[property]]
+name = "number_15"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 8], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[16, 17], [116, 117]]
+
+[[property]]
+name = "number_16"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 8], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[17, 18], [117, 118]]
+
+[[property]]
+name = "number_17"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[18, 19], [118, 119]]
+
+[[property]]
+name = "number_18"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[19, 20], [119, 120]]
+
+[[property]]
+name = "number_19"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 8], [0x00, 8], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 8], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 36], [0x0e, 4], [0x00, 16], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[20, 21], [120, 121]]
+
+[[property]]
+name = "number_20"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[21, 22]]
+
+[[property]]
+name = "number_21"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 16], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[22, 23]]
+
+[[property]]
+name = "number_22"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[23, 24]]
+
+[[property]]
+name = "number_23"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[24, 25]]
+
+[[property]]
+name = "number_24"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[25, 26]]
+
+[[property]]
+name = "number_25"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[26, 27]]
+
+[[property]]
+name = "number_26"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[27, 28]]
+
+[[property]]
+name = "number_27"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[28, 29]]
+
+[[property]]
+name = "number_28"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[29, 30]]
+
+[[property]]
+name = "number_29"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[30, 31]]
+
+[[property]]
+name = "number_30"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[31, 32]]
+
+[[property]]
+name = "number_31"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[32, 33]]
+
+[[property]]
+name = "number_32"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[33, 34]]
+
+[[property]]
+name = "number_33"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[34, 35]]
+
+[[property]]
+name = "number_34"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[35, 36]]
+
+[[property]]
+name = "number_35"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[36, 37]]
+
+[[property]]
+name = "number_36"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[37, 38]]
+
+[[property]]
+name = "number_37"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[38, 39]]
+
+[[property]]
+name = "number_38"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[39, 40]]
+
+[[property]]
+name = "number_39"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[40, 41]]
+
+[[property]]
+name = "number_40"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[41, 42]]
+
+[[property]]
+name = "number_41"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[42, 43]]
+
+[[property]]
+name = "number_42"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[43, 44]]
+
+[[property]]
+name = "number_43"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[44, 45]]
+
+[[property]]
+name = "number_44"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[45, 46]]
+
+[[property]]
+name = "number_45"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[46, 47]]
+
+[[property]]
+name = "number_46"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[47, 48]]
+
+[[property]]
+name = "number_47"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[48, 49]]
+
+[[property]]
+name = "number_48"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[49, 50]]
+
+[[property]]
+name = "number_49"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[50, 51]]
+
+[[property]]
+name = "number_50"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[51, 52]]
+
+[[property]]
+name = "number_51"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[52, 53]]
+
+[[property]]
+name = "number_52"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[53, 54]]
+
+[[property]]
+name = "number_53"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[54, 55]]
+
+[[property]]
+name = "number_54"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[55, 56]]
+
+[[property]]
+name = "number_55"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[56, 57]]
+
+[[property]]
+name = "number_56"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[57, 58]]
+
+[[property]]
+name = "number_57"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[58, 59]]
+
+[[property]]
+name = "number_58"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[59, 60]]
+
+[[property]]
+name = "number_59"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[60, 61]]
+
+[[property]]
+name = "number_60"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[61, 62]]
+
+[[property]]
+name = "number_61"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[62, 63]]
+
+[[property]]
+name = "number_62"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[63, 64]]
+
+[[property]]
+name = "number_63"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[64, 65]]
+
+[[property]]
+name = "number_64"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[65, 66]]
+
+[[property]]
+name = "number_65"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[66, 67]]
+
+[[property]]
+name = "number_66"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[67, 68]]
+
+[[property]]
+name = "number_67"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 20], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[68, 69]]
+
+[[property]]
+name = "number_68"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[69, 70]]
+
+[[property]]
+name = "number_69"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[70, 71]]
+
+[[property]]
+name = "number_70"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[71, 72]]
+
+[[property]]
+name = "number_71"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[72, 73]]
+
+[[property]]
+name = "number_72"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[73, 74]]
+
+[[property]]
+name = "number_73"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[74, 75]]
+
+[[property]]
+name = "number_74"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[75, 76]]
+
+[[property]]
+name = "number_75"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[76, 77]]
+
+[[property]]
+name = "number_76"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[77, 78]]
+
+[[property]]
+name = "number_77"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[78, 79]]
+
+[[property]]
+name = "number_78"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[79, 80]]
+
+[[property]]
+name = "number_79"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[80, 81]]
+
+[[property]]
+name = "number_80"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[81, 82]]
+
+[[property]]
+name = "number_81"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[82, 83]]
+
+[[property]]
+name = "number_82"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[83, 84]]
+
+[[property]]
+name = "number_83"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[84, 85]]
+
+[[property]]
+name = "number_84"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[85, 86]]
+
+[[property]]
+name = "number_85"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[86, 87]]
+
+[[property]]
+name = "number_86"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[87, 88]]
+
+[[property]]
+name = "number_87"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[88, 89]]
+
+[[property]]
+name = "number_88"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[89, 90]]
+
+[[property]]
+name = "number_89"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[90, 91]]
+
+[[property]]
+name = "number_90"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[91, 92]]
+
+[[property]]
+name = "number_91"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 8], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 8], [0x0e, 4], [0x00, 104]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[92, 93]]
+
+[[property]]
+name = "number_92"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[93, 94]]
+
+[[property]]
+name = "number_93"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[94, 95]]
+
+[[property]]
+name = "number_94"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[95, 96]]
+
+[[property]]
+name = "number_95"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[96, 97]]
+
+[[property]]
+name = "number_96"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 108]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[97, 98]]
+
+[[property]]
+name = "number_97"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[98, 99]]
+
+[[property]]
+name = "number_98"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[99, 100]]
+
+[[property]]
+name = "number_99"
+kind = "image"
+lines = [40, 232]
+clocks = [68, 228]
+rows = [
+    { lines = 4, runs = [[0x00, 160]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 4], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 40], [0x0e, 4], [0x00, 12], [0x0e, 4], [0x00, 100]] },
+    { lines = 4, runs = [[0x00, 32], [0x0e, 12], [0x00, 4], [0x0e, 12], [0x00, 100]] },
+    { lines = 168, runs = [[0x00, 160]] },
+]
+on_frames = [[100, 101]]

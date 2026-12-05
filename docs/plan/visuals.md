@@ -92,8 +92,8 @@ attempts' paths as arguments, and only the generated image is committed.
 ## Step 3: thumbnails and contact sheets (tbd-7f9.3)
 
 **README tier table.** Add a picture column with one still frame of each
-tier's canonical challenge, about 80 pixels tall. Tier 7 has no reference
-program yet, so its cell stays empty. The table stays a table,
+tier's canonical challenge, about 80 pixels tall. Tier 7's is the number 42
+(`tasks/tier7/canonical`). The table stays a table,
 so it still reads on a phone and in a terminal.
 
 **docs/tasks.md.** Each tier gets a contact sheet: one tile per variant,

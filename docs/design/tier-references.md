@@ -62,7 +62,7 @@ C marks a candidate canonical challenge.
 | | probe-collisions | — | Records the collision latches in RAM; a source for facts, not a task |
 | 6 Sound | audio-4a (C) | `tier6/canonical` | A five-note tune on a blue screen. The prompt must give the voice, volumes and note timing, or the check could grade only pitch. |
 | | audio-4b | `tier6/ball-and-tune` | The bouncing ball with the tune and a bounce sound |
-| 7 Text rendering | — | — | **No program.** A canonical, such as a fixed two-digit score, needs writing. game-6c's and game-7c's score displays are the source material, and playfield-3c (`tier2/word`) draws a fixed word. |
+| 7 Text rendering | — | `tier7/canonical`, `counter`, `two-scores` | **No racer program.** All three were written for tbd from game-6c's score display: its font, score kernel and `ScoreSetup` (`tasks/tier7/NOTICE.md`). A fixed 42, a number counting frames, and two scores in two colors. game-7c's score display and playfield-3c (`tier2/word`, a fixed word) remain source material for text. |
 | 8 Game loop | game-6b (C) | `tier8/canonical` | One player against a computer paddle, with a hit sound and no score |
 | | game-7d | `tier8/two-paddles` | A paddle game for two players, on two paddle controllers. Its `paddle` properties read RAM, so the import drops them; the bats' positions already show the readings. |
 | | game-6c | Not imported | The full paddle game, with title, scores and tunes. Each screen is tied to exact frame numbers, so it is very hard to specify in a prompt. |
