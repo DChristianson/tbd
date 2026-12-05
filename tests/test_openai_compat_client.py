@@ -209,6 +209,17 @@ def test_length_finish_reason_is_reported_for_truncation(server):
     assert chat(server, timeout_s=30)["done_reason"] == "length"
 
 
+def test_images_go_as_data_uri_parts_after_the_text(server):
+    png = b"\x89PNG\r\n\x1a\nxyz"
+    chat(server, timeout_s=30, images=[png])
+    [msg] = server["seen"][-1]["body"]["messages"]
+    assert msg["content"] == [
+        {"type": "text", "text": "hi"},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgp4eXo="}}]
+    chat(server, timeout_s=30)   # without images: the plain string, as before
+    assert server["seen"][-1]["body"]["messages"] == [{"role": "user", "content": "hi"}]
+
+
 # ---------------------------------------------------------------- case0 and experiment
 
 def compat_defn(url, **model):

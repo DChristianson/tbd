@@ -1,0 +1,504 @@
+"""Design catalog: the distinct sprites an experiment's models drew
+(docs/design/character-study.md, "The catalog").
+
+    python -m tbd.eval.catalog experiments/<exp> [--out DIR]
+
+Reads every passing attempt's design.json and writes DIR (default
+experiments/<exp>/catalog/): catalog.json for the scoring steps and index.html,
+a self-contained contact sheet per subject. The catalog is derived. It is
+rebuilt from scratch on every run, and nothing under the attempts is written.
+
+The experiment folder may hold jobs/ directly, run-code folders that each hold
+jobs/ (experiments/<exp>/<run-code>/jobs/..., as a pod run syncs them), or
+both. A run-code folder or a single job folder can also be given.
+
+Which attempts count
+    Only jobs of design tasks (config.json "grader": "grade_reply"). One
+    design per sample: the first attempt whose grade passed (a design reply
+    passes when it is well-formed). Samples with no passing attempt are
+    counted in catalog.json's "skipped" but never catalogued.
+
+Same design
+    Two designs are the same only when their pixels match exactly after
+    cropping to the bounding box of the set pixels: blank rows above and below
+    and blank columns on either side are dropped, because the prompt fixes
+    neither position. A blank column on the right has to be dropped too, or a
+    sprite moved one pixel right would differ from the original. Mirror images
+    and one-pixel differences are different designs. Each attempt keeps its
+    bitmap exactly as written (Design.rows).
+
+Public API, for the scoring steps (fidelity, authorship):
+
+    design_key(rows) -> str
+        The grouping key: the cropped rows joined with "/", e.g.
+        "0110/1111/1001". Equal keys mean the same design.
+    design_id(key) -> str
+        A short stable id for a key (12 hex digits of its SHA-1), safe for
+        file names such as describe/<describer>/<id>.json.
+    normalize(rows) -> list[str]
+        The cropped rows themselves.
+    load_designs(path) -> list[Design]
+        Every catalogued attempt under an experiment, run-code or job folder.
+        A Design has model, task, variant, subject (= (task, variant)), run
+        (run-code folder or None), job, sample, attempt, path (the attempt
+        folder), rows (as written), name, note (both model-written and
+        untrusted), key and id.
+    group_designs(designs) -> dict[str, list[Design]]
+        Designs by key, most-drawn first. Fidelity describes each key once
+        and weights by len(group); authorship uses Design.key as the group of
+        a grouped k-fold split.
+    diversity(keys) -> dict
+        {"samples", "distinct", "entropy_bits"} for one model's keys.
+    build_catalog(designs) -> dict
+        The content of catalog.json (CATALOG_VERSION; schema below).
+
+catalog.json
+    {"catalog_version": 1, "source": <path given>,
+     "normalisation": <one-line rule>, "near_pixels": NEAR_PIXELS,
+     "skipped": {"failed": n, "no_design": n},
+     "subjects": [{"task", "variant", "samples", "distinct",
+                   "shared": <designs drawn by more than one model>,
+                   "models": {model: {"samples", "distinct", "entropy_bits"}},
+                   "designs": [{"id", "key", "rows" (cropped), "width", "height",
+                                "count", "by_model": {model: n},
+                                "names": {model: [name, ...]},
+                                "near": [id, ...], "group": <int>,
+                                "attempts": [{"model", "run", "job", "sample",
+                                              "attempt", "path", "rows", "name",
+                                              "note"}]}]}]}
+    Paths are relative to the source folder. Designs are ordered by count,
+    most-drawn first. "near" and "group" are for browsing only: they list
+    designs at most NEAR_PIXELS pixels apart (allowing a one-pixel shift) and
+    the near-neighbour cluster a design is shown in. No metric uses them.
+
+Diversity per model and subject: distinct designs per sample, and the Shannon
+entropy (bits) of the model's design distribution, which tells one design
+drawn 40 times plus ten one-offs from five designs drawn ten times each.
+
+Standard library only; PNGs come from tbd.eval.designs.sprite_png and are
+inlined into index.html as data URIs. NAME and NOTE are model-written text
+and are always HTML-escaped.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import hashlib
+import html
+import json
+import math
+import shutil
+from collections import Counter
+from dataclasses import dataclass
+from pathlib import Path
+
+from tbd.eval.designs import sprite_png
+from tbd.eval.report import load_job
+
+CATALOG_VERSION = 1
+NEAR_PIXELS = 3   # contact-sheet neighbours: at most this many pixels apart
+NORMALISATION = ("exact pixel match after cropping to the bounding box of set pixels "
+                 "(blank rows above/below and blank columns left/right dropped); "
+                 "mirror images and one-pixel differences are different designs")
+
+
+# ---------------------------------------------------------------- keys
+
+def normalize(rows: list[str] | tuple[str, ...]) -> list[str]:
+    """The rows cropped to the bounding box of their set pixels. A blank
+    sprite (no "1") crops to []."""
+    rows = [r for r in rows]
+    set_rows = [i for i, r in enumerate(rows) if "1" in r]
+    if not set_rows:
+        return []
+    rows = rows[set_rows[0]:set_rows[-1] + 1]
+    left = min(r.index("1") for r in rows if "1" in r)
+    right = max(r.rindex("1") for r in rows if "1" in r)
+    return [r.ljust(right + 1, "0")[left:right + 1] for r in rows]
+
+
+def design_key(rows: list[str] | tuple[str, ...]) -> str:
+    """The grouping key: the cropped rows joined with "/"."""
+    return "/".join(normalize(rows))
+
+
+def design_id(key: str) -> str:
+    """A short, stable, file-name-safe id for a design key."""
+    return hashlib.sha1(key.encode()).hexdigest()[:12]
+
+
+# ---------------------------------------------------------------- loading
+
+@dataclass(frozen=True)
+class Design:
+    """One catalogued attempt: a passing sample's design."""
+    model: str
+    task: str
+    variant: str
+    run: str | None      # run-code folder, or None for <exp>/jobs/
+    job: str
+    sample: int
+    attempt: int
+    path: Path           # the attempt folder
+    rows: tuple[str, ...]  # exactly as written
+    name: str | None     # model-written, untrusted
+    note: str | None     # model-written, untrusted
+    key: str
+
+    @property
+    def subject(self) -> tuple[str, str]:
+        return (self.task, self.variant)
+
+    @property
+    def id(self) -> str:
+        return design_id(self.key)
+
+
+def _is_job(d: Path) -> bool:
+    return (d / "config.json").exists() or (d / "attempts.jsonl").exists()
+
+
+def _job_dirs_with_run(path: Path) -> list[tuple[Path, str | None]]:
+    """(job folder, run-code folder name or None) under `path`."""
+    path = Path(path)
+    if _is_job(path):
+        return [(path, None)]
+    roots = [(path / "jobs", None)] + [
+        (d / "jobs", d.name) for d in sorted(path.iterdir())
+        if d.is_dir() and d.name != "jobs" and (d / "jobs").is_dir()]
+    return [(j, run) for root, run in roots if root.is_dir()
+            for j in sorted(root.iterdir()) if j.is_dir() and _is_job(j)]
+
+
+def find_job_dirs(path: Path) -> list[Path]:
+    """Job folders under an experiment folder (its jobs/ and each run-code
+    folder's jobs/), under a run-code folder, or the path itself if it is a job."""
+    return [j for j, _ in _job_dirs_with_run(path)]
+
+
+def _read_design(folder: Path) -> dict | None:
+    try:
+        d = json.loads((folder / "design.json").read_text())
+    except (OSError, ValueError):
+        return None
+    if not isinstance(d, dict) or not isinstance(d.get("rows"), list):
+        return None
+    return d
+
+
+def load_job_designs(job_dir: Path, run: str | None = None,
+                     skipped: Counter | None = None) -> list[Design]:
+    """The designs of one job folder: per sample, the first passing attempt.
+    Design.run is the job's recorded run_code, else `run` (its folder)."""
+    skipped = skipped if skipped is not None else Counter()
+    job = load_job(job_dir)
+    cfg = job["config"]
+    if cfg.get("grader") != "grade_reply":
+        return []   # not a design task: nothing to catalogue
+    by_sample: dict[int, list[dict]] = {}
+    for a in job["attempts"]:
+        by_sample.setdefault(a.get("sample", 0), []).append(a)
+    out = []
+    for sample, attempts in sorted(by_sample.items()):
+        attempts.sort(key=lambda a: a.get("attempt_no", 1))
+        passing = [a for a in attempts if (a.get("grade") or {}).get("ok")]
+        if not passing:
+            skipped["failed"] += 1
+            continue
+        a = passing[0]
+        folder = job_dir / f"sample-{sample:02d}" / f"attempt-{a.get('attempt_no', 1)}"
+        d = _read_design(folder)
+        if d is None or not design_key(d["rows"]):
+            skipped["no_design"] += 1
+            continue
+        model = cfg.get("model") or a.get("requested_model") or job_dir.name
+        out.append(Design(
+            model=str(model), task=str(cfg.get("task") or "?"),
+            variant=str(cfg.get("variant") or "canonical"),
+            run=cfg.get("run_code") or run, job=job_dir.name,
+            sample=sample, attempt=a.get("attempt_no", 1), path=folder,
+            rows=tuple(str(r) for r in d["rows"]), name=d.get("name"), note=d.get("note"),
+            key=design_key(d["rows"])))
+    return out
+
+
+def load_designs(path: Path, skipped: Counter | None = None) -> list[Design]:
+    """Every catalogued design under an experiment, run-code or job folder.
+    Pass a Counter as `skipped` to learn how many samples were left out
+    ("failed": no passing attempt; "no_design": design.json missing or blank)."""
+    return [d for job_dir, run in _job_dirs_with_run(path)
+            for d in load_job_designs(job_dir, run, skipped)]
+
+
+# ---------------------------------------------------------------- metrics
+
+def group_designs(designs: list[Design]) -> dict[str, list[Design]]:
+    """Designs by key, most-drawn first (ties by key, so the order is stable)."""
+    groups: dict[str, list[Design]] = {}
+    for d in designs:
+        groups.setdefault(d.key, []).append(d)
+    return dict(sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])))
+
+
+def entropy_bits(counts) -> float:
+    """Shannon entropy, in bits, of a distribution given by its counts."""
+    counts = [c for c in counts if c]
+    n = sum(counts)
+    return -sum(c / n * math.log2(c / n) for c in counts) + 0.0 if n else 0.0
+
+
+def diversity(keys: list[str]) -> dict:
+    """Distinct designs and entropy for one model's designs of one subject."""
+    c = Counter(keys)
+    return {"samples": len(keys), "distinct": len(c),
+            "entropy_bits": round(entropy_bits(c.values()), 4)}
+
+
+def _masks(rows: list[str]) -> list[int]:
+    return [int(r, 2) for r in rows]
+
+
+def pixel_distance(a: list[str], b: list[str], limit: int = NEAR_PIXELS) -> int:
+    """Pixels that differ between two cropped designs, at the best alignment
+    with each placed top-left and b shifted by at most one pixel each way.
+    Returns limit + 1 as soon as every alignment is known to exceed limit."""
+    w = max(len(a[0]), len(b[0])) + 2
+    h = max(len(a), len(b)) + 2
+    am = [0] + [m << (w - len(a[0]) - 1) for m in _masks(a)]
+    am += [0] * (h - len(am))
+    best = limit + 1
+    bm0 = _masks(b)
+    for dy in (0, 1, 2):
+        for dx in (0, 1, 2):
+            bm = [0] * dy + [m << (w - len(b[0]) - dx) for m in bm0]
+            bm += [0] * (h - len(bm))
+            diff = 0
+            for x, y in zip(am, bm):
+                diff += bin(x ^ y).count("1")
+                if diff >= best:
+                    break
+            best = min(best, diff)
+    return best
+
+
+def near_groups(designs: dict[str, list[str]], limit: int = NEAR_PIXELS
+                ) -> tuple[dict[str, list[str]], dict[str, int]]:
+    """For browsing only: each id's neighbours (ids at most `limit` pixels
+    apart) and a cluster number per id (single linkage over those pairs)."""
+    ids = list(designs)
+    near = {i: [] for i in ids}
+    parent = {i: i for i in ids}
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    total = {i: sum(r.count("1") for r in designs[i]) for i in ids}
+    for x in range(len(ids)):
+        for y in range(x + 1, len(ids)):
+            a, b = ids[x], ids[y]
+            if abs(total[a] - total[b]) > limit:
+                continue   # can't be within limit pixels
+            if pixel_distance(designs[a], designs[b], limit) <= limit:
+                near[a].append(b)
+                near[b].append(a)
+                parent[find(a)] = find(b)
+    order: dict[str, int] = {}
+    group = {}
+    for i in ids:   # numbered in the order of each cluster's first member
+        group[i] = order.setdefault(find(i), len(order))
+    return near, group
+
+
+# ---------------------------------------------------------------- catalog
+
+def build_catalog(designs: list[Design], source: Path | str | None = None,
+                  skipped: Counter | dict | None = None) -> dict:
+    """catalog.json's content (see the module docstring for the schema)."""
+    source = Path(source) if source is not None else None
+    by_subject: dict[tuple[str, str], list[Design]] = {}
+    for d in designs:
+        by_subject.setdefault(d.subject, []).append(d)
+    subjects = []
+    for (task, variant), ds in sorted(by_subject.items()):
+        groups = group_designs(ds)
+        crops = {design_id(k): normalize(g[0].rows) for k, g in groups.items()}
+        near, group = near_groups(crops)
+        models = sorted({d.model for d in ds})
+        entries = []
+        for key, g in groups.items():
+            i = design_id(key)
+            names: dict[str, list[str]] = {}
+            for d in g:
+                if d.name:
+                    names.setdefault(d.model, [])
+                    if d.name not in names[d.model]:
+                        names[d.model].append(d.name)
+            entries.append({
+                "id": i, "key": key, "rows": crops[i],
+                "width": len(crops[i][0]), "height": len(crops[i]),
+                "count": len(g),
+                "by_model": dict(sorted(Counter(d.model for d in g).items())),
+                "names": dict(sorted(names.items())),
+                "near": near[i], "group": group[i],
+                "attempts": [_attempt_record(d, source) for d in g]})
+        subjects.append({
+            "task": task, "variant": variant, "samples": len(ds), "distinct": len(groups),
+            "shared": sum(len({d.model for d in g}) > 1 for g in groups.values()),
+            "models": {m: diversity([d.key for d in ds if d.model == m]) for m in models},
+            "designs": entries})
+    return {"catalog_version": CATALOG_VERSION,
+            "source": str(source) if source is not None else None,
+            "normalisation": NORMALISATION, "near_pixels": NEAR_PIXELS,
+            "skipped": {"failed": (skipped or {}).get("failed", 0),
+                        "no_design": (skipped or {}).get("no_design", 0)},
+            "subjects": subjects}
+
+
+def _attempt_record(d: Design, source: Path | None) -> dict:
+    path = d.path
+    if source is not None:
+        try:
+            path = d.path.relative_to(source)
+        except ValueError:
+            pass
+    return {"model": d.model, "run": d.run, "job": d.job, "sample": d.sample,
+            "attempt": d.attempt, "path": str(path), "rows": list(d.rows),
+            "name": d.name, "note": d.note}
+
+
+# ---------------------------------------------------------------- HTML
+
+STYLE = """
+:root{--fg:#1d1d1f;--muted:#5f6368;--bg:#fff;--panel:#f5f5f7;--line:#c8c8cc;--link:#0b57d0}
+@media (prefers-color-scheme:dark){:root{--fg:#e8e8ea;--muted:#a0a0a8;--bg:#16161a;
+  --panel:#222228;--line:#3a3a42;--link:#8ab4f8}}
+body{font:14px/1.45 system-ui,sans-serif;color:var(--fg);background:var(--bg);
+  margin:0;padding:1.5rem 16px;max-width:110rem}
+a{color:var(--link)}
+.wrap{overflow-x:auto}
+table{border-collapse:collapse;margin:.5rem 0}
+th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left}
+th{background:var(--panel)}
+.muted{color:var(--muted);font-size:.9em}
+.sheet{display:flex;flex-wrap:wrap;gap:.75rem;align-items:flex-start}
+.group{display:flex;flex-wrap:wrap;gap:.5rem;border:1px dashed var(--line);
+  border-radius:8px;padding:.4rem}
+.card{background:var(--panel);border-radius:6px;padding:.5rem;width:11rem;font-size:.85em}
+.card img{image-rendering:pixelated;display:block;margin:0 auto .3rem}
+.card ul{margin:.2rem 0;padding-left:1.1rem}
+code{font:12px ui-monospace,Menlo,Consolas,monospace}
+"""
+
+
+def _e(text) -> str:
+    return html.escape(str(text), quote=True)
+
+
+def _png_uri(rows: list[str]) -> str:
+    return "data:image/png;base64," + base64.b64encode(sprite_png(rows, scale=6)).decode()
+
+
+def _card(entry: dict) -> str:
+    models = ", ".join(f"{_e(m)} ×{n}" for m, n in entry["by_model"].items())
+    names = "".join(f"<li>{_e(n)} <span class=muted>({_e(m)})</span></li>"
+                    for m, ns in entry["names"].items() for n in ns)
+    notes = "".join(f"<li>{_e(a['note'])} <span class=muted>({_e(a['model'])})</span></li>"
+                    for a in entry["attempts"] if a.get("note"))
+    return (f'<div class=card id="d-{_e(entry["id"])}">'
+            f'<img src="{_png_uri(entry["rows"])}" alt="design {_e(entry["id"])}">'
+            f'<div><b>{entry["count"]}×</b> <code>{_e(entry["id"])}</code></div>'
+            f'<div>{models}</div>'
+            + (f"<ul>{names}</ul>" if names else "")
+            + (f"<details><summary>notes</summary><ul>{notes}</ul></details>" if notes else "")
+            + "</div>")
+
+
+def render_html(catalog: dict) -> str:
+    out = ["<!doctype html><html><head><meta charset=utf-8>",
+           '<meta name=viewport content="width=device-width,initial-scale=1">',
+           f"<title>Design catalog: {_e(catalog.get('source') or '')}</title>",
+           f"<style>{STYLE}</style></head><body>",
+           f"<h1>Design catalog</h1><p class=muted>{_e(catalog.get('source') or '')}. "
+           f"Same design = {_e(catalog['normalisation'])}. Dashed boxes group near neighbours "
+           f"(at most {catalog['near_pixels']} pixels apart) for browsing only; they are "
+           f"never merged and no metric uses them. Skipped samples: "
+           f"{catalog['skipped']['failed']} without a passing attempt, "
+           f"{catalog['skipped']['no_design']} without a readable design.</p>"]
+    if not catalog["subjects"]:
+        out.append("<p>No designs found.</p>")
+    for s in catalog["subjects"]:
+        out.append(f"<h2>{_e(s['task'])} / {_e(s['variant'])}</h2>")
+        out.append(f"<p>{s['distinct']} distinct designs in {s['samples']} samples; "
+                   f"{s['shared']} drawn by more than one model.</p>")
+        out.append("<div class=wrap><table><tr><th>model</th><th>distinct / samples</th>"
+                   "<th>entropy (bits)</th></tr>")
+        for m, d in s["models"].items():
+            out.append(f"<tr><td>{_e(m)}</td><td>{d['distinct']} of {d['samples']}</td>"
+                       f"<td>{d['entropy_bits']:.2f}</td></tr>")
+        out.append("</table></div><div class=sheet>")
+        clusters: dict[int, list[dict]] = {}
+        for entry in s["designs"]:
+            clusters.setdefault(entry["group"], []).append(entry)
+        for members in clusters.values():
+            cards = "".join(_card(e) for e in members)
+            out.append(f"<div class=group>{cards}</div>" if len(members) > 1 else cards)
+        out.append("</div>")
+    out.append("</body></html>\n")
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------- CLI
+
+def _safe_out(out: Path, job_dirs: list[Path]) -> str | None:
+    """Why `out` can't be (re)written, or None. It must not contain or sit
+    inside a job folder, and an existing folder must be an earlier catalog."""
+    o = out.resolve()
+    for j in job_dirs:
+        j = j.resolve()
+        if o == j or o in j.parents or j in o.parents:
+            return f"{out} overlaps the job folder {j}"
+    if out.exists() and (not out.is_dir() or (any(out.iterdir())
+                                               and not (out / "catalog.json").exists())):
+        return f"{out} exists and is not an earlier catalog"
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p.add_argument("experiment", type=Path,
+                   help="experiment folder (experiments/<exp>), run-code folder or job folder")
+    p.add_argument("--out", type=Path, default=None,
+                   help="output folder (default: <experiment>/catalog)")
+    args = p.parse_args(argv)
+    if not args.experiment.is_dir():
+        p.error(f"{args.experiment} is not a folder")
+    out = args.out or args.experiment / "catalog"
+    job_dirs = find_job_dirs(args.experiment)
+    problem = _safe_out(out, job_dirs)
+    if problem:
+        p.error(problem)
+    skipped: Counter = Counter()
+    designs = load_designs(args.experiment, skipped)
+    catalog = build_catalog(designs, args.experiment, skipped)
+    if out.exists():
+        shutil.rmtree(out)   # derived: rebuilt from scratch
+    out.mkdir(parents=True)
+    (out / "catalog.json").write_text(json.dumps(catalog, indent=2) + "\n")
+    (out / "index.html").write_text(render_html(catalog))
+    for s in catalog["subjects"]:
+        per_model = ", ".join(f"{m} {d['distinct']}/{d['samples']}"
+                              for m, d in s["models"].items())
+        print(f"{s['task']}/{s['variant']}: {s['distinct']} distinct of {s['samples']} "
+              f"({per_model})")
+    print(f"wrote {out}/catalog.json and index.html "
+          f"({len(designs)} designs; skipped {skipped['failed']} failed, "
+          f"{skipped['no_design']} without a design)")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

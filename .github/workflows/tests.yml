@@ -77,9 +77,11 @@ jobs:
           test -x "$TBD_RACER_CHECK"
 
       - name: Install tbd
+        # study (numpy, scikit-learn) so the authorship tests run here
+        # instead of skipping.
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e '.[test]'
+          python -m pip install -e '.[test,study]'
 
       - name: Run tests
         # -rs lists every skipped test and why, so a skip that shouldn't

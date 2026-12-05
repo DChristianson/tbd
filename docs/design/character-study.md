@@ -1,8 +1,11 @@
 # Character design study (Task 6)
 
 **Status:** plan. The task folder and the `grade_reply` hook are built
-(tbd-2u0.1); the rest is not. The beads are under the epic
-tbd-2u0.
+(tbd-2u0.1), and so is the catalog (tbd-2u0.3); the rest is not. The beads
+are under the epic tbd-2u0. The design tasks have since moved to
+`tasks/design1/` ("Design level 1" in [docs/tasks.md](../tasks.md)). Runs made
+before the move use the old id `t6`, which is archived under
+`tasks/archive/2026-12/t6`.
 
 ## Why
 
@@ -39,18 +42,16 @@ what was chosen and why.
 
 ## The task folder
 
-`tasks/t6/tiny-bitmap-dude/prompt.md` holds the canonical prompt: "a
-person", 8 to 16 rows, with a NAME / NOTE / ROWS reply format. The task loader
-(`tbd.eval.tasks`) looks for `tasks/<task>/<variant>/prompt.txt`, so the
-prompt moves to `tasks/t6/canonical/prompt.txt`. Each subject becomes a sibling
-variant:
+`tasks/design1/canonical/prompt.txt` holds the canonical prompt: "a
+person", 8 to 16 rows, with a NAME / NOTE / ROWS reply format. Each subject is
+a sibling variant:
 
 ```
-tasks/t6/canonical/   a person (today's prompt)
-tasks/t6/crab/
-tasks/t6/plumber/
-tasks/t6/frog/
-tasks/t6/robot/
+tasks/design1/canonical/   a person
+tasks/design1/crab/
+tasks/design1/plumber/
+tasks/design1/frog/
+tasks/design1/robot/
     prompt.txt        canonical with the subject swapped; nothing else changes
     subject.txt       the subject in a few words; what fidelity compares to
     check.py          defines grade_reply(); shared logic lives in a helper module
@@ -100,7 +101,7 @@ The experiment definition format does not change:
 experiment: t6-character-study
 models: [...]                  # every model we can reach
 facts: [none]
-tasks: [{ id: t6, variants: all }]
+tasks: [{ id: design1, variants: all }]
 modes: [one-shot]
 samples: 50
 seed: 42
@@ -117,9 +118,11 @@ spent. Every other task does the same.
 ## The catalog
 
 `python -m tbd.eval.catalog experiments/t6-character-study` reads every
-`design.json` and writes `experiments/<exp>/catalog/`. The catalog is a
-derived view. It is rebuilt from scratch each time, and it never changes the
-attempts.
+`design.json` and writes `experiments/<exp>/catalog/` (or the folder given
+with `--out`). The catalog is a derived view. It is rebuilt from scratch each
+time, and it never changes the attempts. It reads the experiment's `jobs/`
+folder and also the `jobs/` folder inside each run-code folder, which is where
+a pod run puts its jobs.
 
 Two designs count as the same design only when their pixels match exactly,
 apart from position. The match ignores blank rows above and below the figure,
@@ -131,9 +134,25 @@ can be an eye, a hand or a hat brim, so any looser rule would merge characters
 that a viewer would see as different. Each attempt's `design.json` also keeps
 the bitmap exactly as the model wrote it.
 
+In practice the match crops each bitmap to the bounding box of its set pixels.
+Blank columns on the right are dropped as well as those on the left. Without
+that, a sprite moved one pixel right would lose a blank column on the right and
+no longer match the original.
+
+Only samples whose grade passed are catalogued, because a malformed reply has
+no well-formed design to compare. Each sample contributes one design, from its
+first passing attempt. The study is one-shot, so that is its only attempt.
+
+Subjects are catalogued per task and variant. A run made under the old id `t6`
+and one made under `design1` therefore get separate sections, even for the
+same subject. Merging them would assume that the two prompts never differed.
+
 The catalog can also show near neighbours: designs a few pixels apart, placed
 next to each other on the contact sheet. This is only a way to browse the
-catalog. Neighbours are never merged, and no score or metric uses them.
+catalog. Neighbours are never merged, and no score or metric uses them. Two
+designs are neighbours when at most three pixels differ, with one shifted by
+up to a pixel in each direction. The contact sheet draws a box around each
+chain of neighbours.
 
 The catalog reports two diversity metrics per model and subject. The first is
 distinct designs per sample (for example 12 of 50), which is easy to read. The
@@ -145,7 +164,15 @@ The output is `index.html`, a contact sheet per subject. Each distinct design
 appears once, with how often each model drew it and the names the models gave
 it. The output also includes `catalog.json` for the scoring steps. PNGs are
 written with the standard library (`zlib` and a hand-written PNG chunk writer),
-so the catalog needs no new dependency.
+so the catalog needs no new dependency. The PNGs are inlined in the page, so
+the folder holds only those two files.
+
+Each distinct design gets a short id, the first 12 hex digits of the SHA-1 of
+its cropped bitmap. The id is stable across rebuilds, so the describer can name
+its result files after it. The scoring steps import the grouping from
+`tbd.eval.catalog` (`load_designs`, `design_key`, `group_designs`), so they
+agree with the catalog on what counts as the same design. The module docstring
+lists that interface and the `catalog.json` schema.
 
 ## Fidelity score
 
@@ -187,20 +214,23 @@ its provider's own form. A text-only model can still be a describer through
 it may recognize its own drawings more easily. For the same reason, it is
 better if it is not from the same family as a scored model.
 
-Recommended starting describers, all small enough for Ollama on one machine:
+The first run scores llama3.1 (Meta), gpt-oss (OpenAI), gemma4 (Google) and
+qwen3.5 (Alibaba). So the describers and the judge come from other families:
 
-| Model | Family | Size | Why |
+| Role | Model | Family | Why |
 |---|---|---|---|
-| `gemma3:12b` | Google | 12B | strong general image understanding for its size |
-| `llama3.2-vision:11b` | Meta | 11B | a second family, widely used as a baseline |
-| `qwen2.5vl:7b` | Alibaba | 7B | good at small details, but the same family as the Qwen models we score |
-| `moondream` | Moondream | 1.8B | a deliberately weak floor; shows how much the describer's ability matters |
+| Describer | `anthropic:claude-haiku-5-5` | Anthropic | strong image understanding, and cheap enough to describe every design |
+| Describer | `ollama:mistral-small3.2` | Mistral | an open vision model, so one describer runs on our own hardware |
+| Judge | `ollama:phi4` | Microsoft | a text model from a third family, so neither describer's wording is favoured |
+| Embedding | `ollama:nomic-embed-text` | Nomic | small and local; Anthropic has no embeddings API |
 
-The first two are the default pair, since they come from different families
-and neither has been a scored model so far. Qwen2.5-VL is a candidate only if
-no Qwen model is being scored. Newer vision models may exist by the time of
-the run, so check the Ollama library first. A larger or hosted describer can be
-added later as a further describer, as a check on the small ones.
+An earlier draft proposed `gemma3:12b` and `llama3.2-vision:11b`. They were
+dropped because gemma4 and llama3.1 joined the scored models, from the same
+families. `mistral-small3.2` is 24B, which swaps on a 16 GB Mac, so run it on a
+GPU pod or a RunPod endpoint. Haiku takes no temperature or seed, so its
+repeats differ only through sampling. `moondream` (1.8B) can be added later
+as a deliberately weak describer, to show how much the describer's ability
+matters.
 
 Small vision models are poor at tiny images. The PNG sent to them is scaled up
 with nearest-neighbour scaling to about 256 pixels tall, so each sprite pixel
@@ -259,9 +289,61 @@ sprites read as "a person" are partly right, and that cell should be
 read apart from a frog read as a robot.
 
 Results are saved under `experiments/<exp>/describe/<describer-id>/`, with
-one record per design (the request, the reply, the embedding model and the
+one record per design and repeat (the request, the reply, the embedding model and the
 score). A different describer gets a different folder, so describers can be
 compared and none of them overwrites another.
+
+### Decisions made in the implementation
+
+`tbd.eval.describe` settles the points this plan left open as follows. The
+module docstring has the command line and the output layout.
+
+- **What the describer sees.** It gets the design's cropped bitmap (its
+  catalog key), centred in the 8-pixel sprite width. A design drawn at
+  different positions is one catalog entry, so it needs one picture. The PNG
+  has a margin of two sprite pixels, and its scale is the whole number that
+  brings it closest to 256 pixels tall. The prompt says only that the image is
+  a tiny one-color pixel-art sprite and asks for one short sentence on what it
+  depicts. It does not mention games or characters, because either word would
+  hint at an answer.
+- **Rows mode is its own describer.** `--as rows` writes to a folder ending in
+  `-rows`. It is an ablation, so its results sit beside the image results
+  instead of replacing them.
+- **Repeats differ by seed.** Repeat k uses the base seed plus k − 1, at
+  temperature 0.7. With one seed, a local model would give the same answer
+  three times, and the spread would always be zero. Anthropic models take no
+  seed, so their repeats are independent draws.
+- **The judge.** It is a required option with no default. It runs at
+  temperature 0 with a fixed seed. Its options are the distinct `subject.txt`
+  texts of the experiment's subjects, numbered in a fixed order, then "none of
+  these". Its answer is read from the first number in the reply. The order is
+  the same for every question, so a judge that favours the first option would
+  bias every author alike.
+- **Embeddings.** The description is embedded as written, with no task prefix.
+  Each record keeps its cosine against every subject, not only its own.
+- **Random baseline.** Each subject gets 20 random bitmaps by default
+  (`--random`). Each one copies the height and set-pixel count of a model
+  sprite of that subject, picked with a seeded random choice, and places the
+  pixels uniformly. Their author is `random`.
+- **Human baseline.** Human sprites that fail to parse are skipped with a
+  warning. When there are none, the summary simply has no `human` author.
+- **Confusion matrices.** A cell counts sample × repeat, so a design drawn 30
+  times and described 3 times adds 90.
+- **Confidence intervals.** They are percentile bootstraps with 2,000
+  resamples of an author's samples, and the seed is fixed.
+- **Resume and settings.** Each record is written once, after all three of its
+  requests succeed. A rerun skips the records it finds, so raising `--repeats`
+  sends only the new repeats. A failed request saves nothing, and the next run
+  retries it. `settings.json` holds everything that would change a result,
+  including the judge's options. A run with other settings is refused, and
+  `--tag` starts a separate folder. A new subject in the experiment changes
+  the options, so it also needs a new folder.
+- **A small first run.** `--limit N` describes only the N most-drawn designs,
+  so the user can check a few real replies before the full run. `--dry-run`
+  prints the requests and sends nothing.
+- **Across describers.** `describe/summary.json` is rebuilt from every
+  describer's summary on each run. It has the per-describer scores, their
+  mean, and the 20 designs whose mean cosine differs most between describers.
 
 ## Authorship score
 
@@ -300,7 +382,34 @@ more easily than the drawing does, so a text-based classifier would answer a
 different question. It can be added later as a separate score.
 
 This step adds numpy and scikit-learn as a new optional extra, `study`, so the
-base install stays light.
+base install stays light. CI installs the extra, so the authorship tests run
+there instead of skipping.
+
+Decisions made while building it (`src/tbd/eval/authorship.py` holds the
+details and the output schema):
+
+- **Too little data is a result, not an error.** An author with fewer than
+  `--min-per-author` samples (default 10) is left out of a run, and the report
+  lists it. With fewer than two authors left, or fewer than two distinct
+  designs, the run is reported as too little data, with the reason and no
+  score. Ten samples per author is a floor that makes a test fold meaningful,
+  not a power calculation. The dry run, with five samples for most models,
+  stops here.
+- **Fewer designs than folds.** The run then uses one fold per distinct design
+  and records how many folds it used.
+- **Folds are stratified by author as well as grouped.** Grouped folds alone
+  can leave an author with almost no examples in some training folds. Splitting
+  with scikit-learn's `StratifiedGroupKFold`, shuffled by `--seed`, keeps the
+  authors balanced as far as the groups allow.
+- **Groups span subjects.** The group is the design key alone, so the same
+  bitmap drawn for two subjects also shares a fold.
+- **Human sprites are read for the experiment's subjects only.** They come from
+  `tasks/<task>/<variant>/human/*.txt`, with archived tasks such as `t6` found
+  the way task ids are resolved. A sprite of a subject no model drew could be
+  told apart by what it shows rather than by its style, so it is not read. A
+  file that would fail the design grade is skipped and counted.
+- **The normalized pass places the cropped figure top-left** and pads it to the
+  same 8 × 16, so both passes have the same 128 features.
 
 ## Human examples
 
@@ -313,7 +422,7 @@ than we are likely to have.
 ### Drawn for the project (the main source)
 
 People we know draw sprites from the exact prompt of each variant, about 10 per
-subject. They go in `tasks/t6/<variant>/human/*.txt` in the reply format, so
+subject. They go in `tasks/design1/<variant>/human/*.txt` in the reply format, so
 the same parser reads them, and NOTICE.md records who drew them. Drawing them
 for the project solves two problems. First, there is no licensing question.
 Second, they are the right calibration for fidelity, because they were drawn
@@ -350,9 +459,6 @@ copying rather than designing.
 
 ## Open questions for the user
 
-- **The describers, the judge and the embedding model.** The fidelity section
-  proposes a default pair of describers, to be confirmed. The judge model and
-  the local Ollama embedding model are not chosen yet.
 - **Human sprites.** Who draws them, and whether the homebrew manifest is worth
   building. Neither one blocks the authorship test.
 - **Models.** Which models are in the first run. Authorship accuracy depends on

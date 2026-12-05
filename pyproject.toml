@@ -2,7 +2,7 @@
 name = "tbd"
 version = "0.0.0"
 description = "TIA Benchmark Dojo: a series of benchmarks of how well AI models write Atari 2600 programs, graded by a cycle-accurate simulator"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 # PyYAML: experiment definitions (tbd.eval.experiment)
 dependencies = ["PyYAML>=6"]
 
@@ -10,6 +10,8 @@ dependencies = ["PyYAML>=6"]
 test = ["pytest"]
 # Claude through the Anthropic API, for tbd.eval (beads tbd-1nx.6)
 eval = ["anthropic==2.8.0"]
+# The authorship classifier, tbd.eval.authorship (beads tbd-2u0.5).
+study = ["numpy==2.4.6", "scikit-learn==1.9.1"]
 
 [build-system]
 requires = ["setuptools>=68"]

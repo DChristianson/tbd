@@ -76,7 +76,12 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   racer-check check file, categorize. `models.py` / `claude_client.py` — the
   model clients. `tasks.py` / `checks.py` — task specs and running their
   checks. `facts.py` — the fact store (`facts/*.toml`, see facts/README.md). `case0.py` — the eval CLI (`--task`, `--variant`). `regrade.py` — re-grade
-  saved attempts. `report.py` — grid report over saved experiments. `experiment.py` —
+  saved attempts. `report.py` — grid report over saved experiments. `designs.py` — design
+  tasks: parse a sprite reply, write design.json / design.png. `catalog.py` —
+  the design catalog: dedupe an experiment's sprites, diversity metrics,
+  contact sheet. `authorship.py` — the authorship score: which model drew a
+  sprite (optional extra `study`). `describe.py` — the fidelity score:
+  describer models, embedding similarity, judge. `experiment.py` —
   expand a YAML definition (`experiments.d/*.yaml`) into case0 jobs, run them,
   resume.
 - `tasks/<task>/<variant>/` — prompt, reference program, check files, optional
