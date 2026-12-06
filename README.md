@@ -1,9 +1,10 @@
 # TBD: the TIA Benchmark Dojo
 
-**TBD is a series of benchmarks that ask AI models to write Atari 2600 programs, then run each program in a cycle-accurate simulator to check what it draws.**
+![Five Atari 2600 screens: a rainbow of colored lines, a ship in a blue maze, a paddle game, a highway with colored cars, and a tightrope walker above red cliffs](docs/images/hero-strip.png)
 
-<!-- Hero animation goes here: reference programs running, plus one pass next to
-     a near miss. Plan: docs/plan/visuals.md (bead tbd-7f9.2). -->
+*From left: three of our reference programs (a new color on every line, a ship in a maze, and a paddle game), then two whole games written by AI models from a one-line idea: Gemini 4 Argon's "Cluck Norris: Highway Defender" and GPT-6.2 Sol's "Raptor Ridge Post".*
+
+**TBD is a series of benchmarks that ask AI models to write Atari 2600 programs, then run each program in a cycle-accurate simulator to check what it draws.**
 
 The Atari 2600 is a game console from 1977. It can't store a picture. A program draws each line of the screen as the TV shows it, by writing to the console's graphics chip, the TIA, at exactly the right moments. If the timing is off, the picture breaks. That makes the 2600 a hard, precise test for an AI model that writes code: a program either draws the right picture on every frame, or it doesn't.
 
@@ -34,6 +35,10 @@ These tasks are grouped into tiers, one for each skill a working 2600 program ne
 Results recorded before December 2026 use the older task IDs `t1` to `t7`. Those tasks are kept in `tasks/archive/2026-12/`, and [docs/tasks.md](docs/tasks.md#tiers-and-task-folders) maps them to tiers.
 
 ### Design
+
+![Nine sprites drawn by Claude models, each with its name and model: Pixel Walker, Scuttle Crab, Pincer Crab, Hop Frog, Sitting Frog, Pipe Pete, Boxy Bolt, Rusty Bolt and Bolt Bot](docs/images/character-strip.png)
+
+*Sprites drawn by Claude Opus, Sonnet and Haiku 5.5 for the sprite-art task, with the names the models gave them.*
 
 These tasks cover graphic, sound and game design, in three levels. There is no right answer, so each result is scored on dimensions such as these:
 
