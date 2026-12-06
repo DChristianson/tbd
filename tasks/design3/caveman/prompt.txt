@@ -1,0 +1,11 @@
+Make a game where a caveman dodges rocks crossing a dangerous prehistoric landscape.
+
+Target: Atari 2600, NTSC. Write 6502 assembly for the DASM assembler, as one 4K cartridge with no bank switching. The standard headers are available: include "vcs.h" and include "macro.h". The program must hold a stable frame of 262 lines, and the player plays with the left joystick (joystick 0).
+
+Reply in exactly this format:
+NAME: <the game's name>
+MANUAL:
+<the game's manual, 3 to 6 sentences: the story, the controls, and how the player scores or loses>
+CHARACTER:
+<a picture of the player's character as the game draws it: 8 to 16 lines, top row first, each exactly 8 characters of 0 and 1>
+Then the complete program in a single ```asm code block.

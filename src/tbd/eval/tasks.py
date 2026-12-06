@@ -6,6 +6,7 @@
     check.toml            strict tier
     relaxed.check.toml    optional near-miss tier
     check.py              optional: check(racer), relaxed(racer), INFORMATIONAL
+                          and after_attempt(text, workdir)
     broken/*.asm          optional: programs that must fail the strict check
 
 Earlier task layouts are frozen under tasks/archive/<date>/<task>/<variant>/.
@@ -65,6 +66,15 @@ class TaskSpec:
     @property
     def human(self) -> list[Path]:
         return sorted((self.dir / "human").glob("*.txt"))
+
+    def after_attempt(self, text: str, workdir: Path) -> dict | None:
+        """The variant's optional hook, called by case0 once an attempt with a
+        reply has been graded: check.py's after_attempt(text, workdir), which
+        may write more files into the attempt folder (a full-game variant's
+        name, manual, character picture and screenshot; tbd.eval.games).
+        Returns what the hook returns, or None when the variant has none."""
+        hook = getattr(self.module, "after_attempt", None)
+        return hook(text, workdir) if hook else None
 
     def grade_reply(self, text: str, workdir: Path):
         """A design variant's grade for a reply (tbd.eval.grading.Grade)."""

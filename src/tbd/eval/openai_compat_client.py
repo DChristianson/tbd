@@ -130,26 +130,38 @@ def with_openai_images(messages: list[dict], images: list[bytes] | None) -> list
 
 def openai_body(base_url: str, model: str, messages: list[dict], *, temperature: float,
                 seed: int, max_tokens: int = MAX_OUTPUT_TOKENS,
-                images: list[bytes] | None = None) -> dict:
-    """The request body openai_chat posts (also what a dry run prints)."""
+                images: list[bytes] | None = None, reasoning_effort: str | None = None) -> dict:
+    """The request body openai_chat posts (also what a dry run prints).
+
+    `reasoning_effort` (e.g. "low", "medium", "high") is sent only when given:
+    as OpenRouter's `reasoning: {"effort": ...}`, which it translates for each
+    maker, and as OpenAI's `reasoning_effort` on any other server. Without
+    it the server's default applies. On OpenRouter that default can be heavy:
+    Claude Haiku 5.5 spent a whole 32,000-token cap on reasoning (2026-12-06)."""
     body = {"model": model, "messages": with_openai_images(messages, images), "stream": True,
             "stream_options": {"include_usage": True},
             "temperature": temperature, "seed": seed, "max_tokens": max_tokens}
     if is_openrouter(base_url):
         body["usage"] = {"include": True}
+    if reasoning_effort:
+        if is_openrouter(base_url):
+            body["reasoning"] = {"effort": reasoning_effort}
+        else:
+            body["reasoning_effort"] = reasoning_effort
     return body
 
 
 def openai_chat(base_url: str, model: str, messages: list[dict], *, temperature: float,
                 seed: int, max_tokens: int = MAX_OUTPUT_TOKENS, api_key_env: str | None = None,
                 timeout_s: float = REQUEST_TIMEOUT_S, idle_timeout_s: float = IDLE_TIMEOUT_S,
-                save_to: Path | None = None, images: list[bytes] | None = None) -> dict:
+                save_to: Path | None = None, images: list[bytes] | None = None,
+                reasoning_effort: str | None = None) -> dict:
     """One streamed chat completion. `timeout_s` is a total wall-clock deadline
     for the request; `idle_timeout_s` bounds a silent server (any one read).
     Past either it raises RequestTimeout carrying the partial output. `images`
     (PNG or JPEG bytes) go with the last user message as data-URI image_url parts."""
     body = openai_body(base_url, model, messages, temperature=temperature, seed=seed,
-                       max_tokens=max_tokens, images=images)
+                       max_tokens=max_tokens, images=images, reasoning_effort=reasoning_effort)
     if save_to:
         save_to.mkdir(parents=True, exist_ok=True)
         (save_to / "request.json").write_text(json.dumps(body, indent=2))

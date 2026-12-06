@@ -33,6 +33,9 @@ The contract in full: docs/design/execution.md, "Execution contract".
             stream.jsonl       streamed chunks as received
             design.json        design variants: the parsed NAME, NOTE and ROWS
             design.png         design variants: the sprite, when the reply passed
+            game.json          full-game variants: the reply's name, manual and character rows
+            character.png      full-game variants: the character picture, if the reply drew one
+            screenshot.png     full-game variants: frame 30 of the program, if it assembled
             prog.asm           extracted program (absent if none); with --fix-syntax on,
                                the fixed program when the fixer changed it
             prog.orig.asm      the extracted program, when the fixer changed it
@@ -161,6 +164,15 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
         else:
             asm_rec, grade, fix_rec = grade_attempt(args.spec, code, workdir, args.random_seeds,
                                                     args.fix_syntax == "on")
+        # The variant's own files for the attempt, if its check.py has the
+        # hook (a full-game variant's name, manual and screenshot). A hook
+        # that fails is recorded, and the attempt keeps its grade.
+        extra = None
+        if text and "error" not in resp:
+            try:
+                extra = args.spec.after_attempt(text, workdir)
+            except Exception as e:   # noqa: BLE001 -- the hook is a variant's own code
+                extra = {"error": f"{type(e).__name__}: {e}"[:300]}
         record = {
             "sample": sample, "seed": seed, "attempt_no": attempt_no,
             "prompt": messages[-1]["content"], "response": text, "thinking": thinking,
@@ -169,6 +181,8 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
             # With --fix-syntax on and a program: assembled as written / after the
             # fix, and the rules that fired (tbd.eval.fixer.assemble_with_fixer).
             "fix": fix_rec,
+            # What the variant's after_attempt hook returned; None without one.
+            "after_attempt": extra,
             "tokens": {"prompt": resp.get("prompt_eval_count"), "output": resp.get("eval_count"),
                        "chunks_received": resp.get("chunks"),
                        "tokens_per_s": round(resp["eval_count"] / (resp["eval_duration"] / 1e9), 1)
@@ -223,7 +237,8 @@ def chat(args, messages: list[dict], seed: int, workdir: Path) -> dict:
         return openai_chat(args.base_url, args.model, messages, temperature=args.temperature,
                            seed=seed, max_tokens=effective_max_tokens(args),
                            api_key_env=args.api_key_env, timeout_s=args.timeout,
-                           idle_timeout_s=args.idle_timeout, save_to=workdir)
+                           idle_timeout_s=args.idle_timeout, save_to=workdir,
+                           reasoning_effort=args.reasoning_effort)
     if args.provider == "runpod":
         from tbd.eval.runpod_client import runpod_chat
         return runpod_chat(args.endpoint, args.model, messages, temperature=args.temperature,
@@ -297,6 +312,10 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--runtime-record", default=None,
                    help="openai-compat only: a JSON file a self-hosted server writes at "
                         "start (runtime, quantization, weights_hash), recorded in config.json")
+    p.add_argument("--reasoning-effort", default=None,
+                   help="openai-compat only: how hard the model reasons (e.g. low, medium, "
+                        "high), sent as OpenRouter's reasoning.effort or OpenAI's "
+                        "reasoning_effort (unset: the server's default)")
     p.add_argument("--endpoint", default=None,
                    help="runpod only: the serverless endpoint id (default: TBD_RUNPOD_ENDPOINT "
                         "from the environment or .env.runpod)")
@@ -430,7 +449,10 @@ def main(argv: list[str] | None = None) -> int:
         "runtime": ("anthropic-api" if anthropic_run
                     else record.get("runtime", "openai-compat") if compat_run else "ollama"),
         "model_host": model_host(args),
-        "compute": compute(),
+        # The machine that served the model: known only when Ollama serves it
+        # (the pod runner sets it). For a model served elsewhere, this
+        # machine's GPU would be the wrong one, so nothing is recorded.
+        "compute": compute() if args.provider == "ollama" else None,
         "run_code": run_code(),
         "facts": args.facts, "fact_snapshot": facts.snapshot(args.selected_facts),
         "fact_ids": args.fact_ids, "task": args.task, "variant": args.variant,
@@ -458,6 +480,7 @@ def main(argv: list[str] | None = None) -> int:
     if compat_run:
         # The variable's name, never its value.
         config["api_key_env"] = args.api_key_env
+        config["reasoning_effort"] = args.reasoning_effort
         config["quantization"] = record.get("quantization")
         config["runtime_record"] = runtime_record
         # Not sent: the server sets its own context window, and this API has

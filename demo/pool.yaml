@@ -1,0 +1,64 @@
+# The demo's model pool (tbd.demo.runs.load_pool): the agents that can run
+# games, and the models a viewer may pick, each with the agent that runs it.
+#
+# An agent is a tbd.eval.podagent, on a pod or on this machine. `token_env`
+# names the environment variable, in the demo server's environment, that
+# holds the agent's token; the token itself is never written down here or in
+# a run folder. Start a local agent with:
+#
+#   set -a; . ./.env.openrouter; set +a
+#   TBD_AGENT_TOKEN=<any secret> python -m tbd.eval.podagent \
+#       --workdir tmp/agent --host 127.0.0.1 --port 8765
+#
+# A model's `entry` is a model entry of an experiment definition
+# (docs/running.md, "OpenAI-compatible endpoints"). The key named by
+# api_key_env must be set where the agent runs, not here.
+#
+# One model from each of three makers. Sol 6.2 and Haiku 5.5 were finalists
+# of Metergraph's 2026-12-01 report. Gemini 4 Argon is here because it is
+# quick: about a minute an attempt on the full-game task, though it failed
+# the check on all four attempts of its one trial
+# (experiments.d/design3-third-family.yaml). Kimi K2.7 Code, the report's
+# third maker, passed 2 of 3 games but took 20 minutes or more for each,
+# which a live run can't wait for. reasoning_effort and max_tokens are the settings of the first
+# full-game run (experiments.d/design3-first.yaml).
+#
+# max_tokens is set per model, as low as each can take. OpenRouter holds back
+# credit for the most every request in flight could cost, which is its
+# max_tokens at the model's output price. With 27 requests at once and 64,000
+# tokens each, a run on 2026-12-06 was refused 20 requests with HTTP 402
+# ("would exceed your available credits given your current in-flight
+# requests"). Sol used at most 2,519 output tokens a game and Gemini 6,066,
+# so 16,000 leaves room; Haiku reasons at length and has reached 64,000.
+agents:
+  local:
+    url: http://127.0.0.1:8765
+    token_env: TBD_AGENT_TOKEN
+
+models:
+  - name: Sol 6.2
+    maker: OpenAI
+    agent: local
+    entry: { provider: openai-compat, model: openai/gpt-6.2-sol,
+             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
+             reasoning_effort: low, max_tokens: 16000 }
+  - name: Gemini 4 Argon
+    maker: Google
+    agent: local
+    entry: { provider: openai-compat, model: google/gemini-4-argon,
+             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
+             reasoning_effort: low, max_tokens: 16000 }
+  - name: Haiku 5.5
+    maker: Anthropic
+    agent: local
+    entry: { provider: openai-compat, model: anthropic/claude-haiku-5.5,
+             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
+             reasoning_effort: low, max_tokens: 64000 }
+
+# What a run uses when its config doesn't say.
+defaults:
+  samples: 3
+  retries: 1
+  fix_syntax: false
+  facts: none
+  time_limit_s: 480

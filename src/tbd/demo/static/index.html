@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TBD: AI Game Generation Experiment</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header>
+  <a class="brand" href="#/">TBD <span>AI Game Generation Experiment</span></a>
+  <nav id="crumbs"></nav>
+</header>
+
+<main id="builder" hidden>
+  <section class="ideas" id="ideas"></section>
+  <p class="row"><button id="shuffle-all" type="button">Randomize all three ideas</button></p>
+
+  <section class="panel">
+    <h2>Models</h2>
+    <div class="models" id="models"></div>
+    <p class="row"><button id="dice" type="button">Roll dice</button></p>
+  </section>
+
+  <section class="panel options">
+    <h2>Run</h2>
+    <label>Samples of each game <select id="samples"></select></label>
+    <label>Retries after a failed attempt <select id="retries"></select></label>
+    <label>Time limit, minutes <input id="limit" type="number" min="1" max="60" step="1"></label>
+    <label><input id="fix" type="checkbox"> Fix assembler syntax before grading</label>
+    <label>Reference notes <select id="facts"><option value="none">none</option><option value="contributed">contributed</option></select></label>
+  </section>
+
+  <p class="go"><span id="count"></span>
+    <button id="run" type="button" class="primary">Run experiment</button></p>
+  <p class="error" id="builder-error" hidden></p>
+
+  <section class="panel">
+    <h2>Saved runs</h2>
+    <ul id="saved" class="saved"></ul>
+  </section>
+</main>
+
+<main id="cubeview" hidden>
+  <div class="cubebar">
+    <div><strong id="progress"></strong> <span id="counts"></span></div>
+    <div><button id="reset-view" type="button">Reset view</button>
+      <button id="cancel" type="button" hidden>Stop the run</button></div>
+  </div>
+  <p class="error" id="run-error" hidden></p>
+  <div class="stage" id="stage"><div class="cube" id="cube"></div></div>
+  <aside class="legend" id="legend"></aside>
+  <p class="hint">Drag to rotate. Scroll to zoom. Click a game to open it.</p>
+</main>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true">
+    <button class="close" id="close" type="button" aria-label="Close">×</button>
+    <div id="inspector"></div>
+  </div>
+</div>
+
+<script src="/emulator/stellerator-embedded.js"></script>
+<script src="/static/app.js"></script>
+</body>
+</html>

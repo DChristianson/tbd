@@ -104,6 +104,17 @@ def relaxed(racer: Racer) -> dict:   # optional: the near-miss tier
 The test suite imports every `check.py` and runs its `check` on the
 reference. That's the only special handling it gets.
 
+### Files a variant adds to an attempt
+
+A `check.py` may define `after_attempt(text, workdir)`. case0 calls it once
+it has graded an attempt that has a reply, with the reply's text and the
+attempt's folder. The hook may write more files there, and what it returns
+goes into the attempt record as `after_attempt`. It can't change the grade,
+and if it raises, the error is recorded and the attempt stands. The full-game
+variants (`tasks/design3/`) use it to save the game's name, manual and
+character picture, and a screenshot of frame 30. Their shared code is
+`tbd.eval.games`.
+
 ### Design variants
 
 Some tasks ask for a picture instead of a program, such as Task 6's sprites

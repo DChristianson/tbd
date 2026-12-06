@@ -1,0 +1,35 @@
+# Which third maker for the live demo (tbd-ugo.11)? Kimi K2.7 Code took about
+# ten minutes an attempt on the full-game task (experiments/design3-first),
+# which is too slow to show live. This tries the two other makers whose
+# models passed all three problems in the first round of Metergraph's
+# 2026-12-01 report: Grok 4.7 (xAI) and Gemini 4 Argon (Google). One game
+# each, the frog idea, with the settings of design3-first.yaml, so the
+# times compare with Sol 6.2's there (25 to 93 s a game).
+#
+#   set -a; . ./.env.openrouter; set +a
+#   python -m tbd.eval.experiment experiments.d/design3-third-family.yaml
+experiment: design3-third-family
+
+models:
+  - { provider: openai-compat, model: x-ai/grok-4.7 }
+  - { provider: openai-compat, model: google/gemini-4-argon }
+
+base_url: https://openrouter.ai/api/v1
+api_key_env: TBD_OPENROUTER_API_KEY
+
+facts: [none]
+
+tasks:
+  - { id: design3, variants: [canonical] }
+
+modes: [tool-feedback]
+retries: 3
+
+samples: 1
+seed: 42
+temperature: 0.7
+timeout: 900
+max_tokens: 64000
+reasoning_effort: low
+
+parallel: 2

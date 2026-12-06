@@ -1,0 +1,412 @@
+// The demo's pages: the experiment builder, the results cube and the game
+// inspector. Everything shown comes from the local demo server (tbd.demo.server);
+// nothing is loaded from the network.
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g,
+  (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} :
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+  return data;
+}
+
+// ---------------------------------------------------------------- the builder
+
+// The ingredients only help a viewer write a sentence. The sentence is what
+// is sent, and it can be edited to say anything.
+const WORDS = {
+  character: ["a caveman", "a robot", "a frog", "a penguin", "an astronaut", "a knight", "a chicken",
+    "a submarine", "a ghost", "a mail carrier", "a tightrope walker", "a bee"],
+  action: ["dodges", "fights", "shoots", "chases", "catches", "collects", "outruns", "jumps over",
+    "sneaks past", "weaves between", "escapes", "hunts", "herds", "rescues", "blocks", "bounces off"],
+  foe: ["rocks", "electrical hazards", "traffic", "seals", "asteroids", "dragons", "foxes", "sea mines",
+    "flashlights", "angry dogs", "gusts of wind", "raindrops"],
+  // The second action: what the character is doing in the place.
+  journey: ["crossing", "escaping", "exploring", "racing through", "sneaking through", "defending",
+    "guarding", "climbing", "digging under", "flying over", "delivering mail across", "searching",
+    "patrolling", "lost in"],
+  location: ["a dangerous prehistoric landscape", "a busy factory floor", "a busy highway", "a field of ice",
+    "a field of space junk", "a castle courtyard", "a farmyard", "a deep ocean trench",
+    "a haunted hallway", "a quiet suburban street", "a circus tent", "a stormy meadow"],
+};
+const STARTERS = [
+  ["a caveman", "dodges", "rocks", "crossing", "a dangerous prehistoric landscape"],
+  ["a robot", "dodges", "electrical hazards", "crossing", "a busy factory floor"],
+  ["a frog", "dodges", "traffic", "crossing", "a busy highway"],
+];
+const PARTS = ["character", "action", "foe", "journey", "location"];
+const LABELS = { character: "character", action: "action", foe: "foe", journey: "second action", location: "location" };
+const sentence = (w) => `Make a game where ${w[0]} ${w[1]} ${w[2]} ${w[3]} ${w[4]}.`;
+
+let pool = null;
+
+function buildIdeas() {
+  $("ideas").innerHTML = STARTERS.map((_, i) => `
+    <div class="idea" data-idea="${i}">
+      <h2>Game idea ${"ABC"[i]}</h2>
+      ${PARTS.map((p) => `<label>${LABELS[p]}<select data-part="${p}">${
+        WORDS[p].map((w) => `<option>${esc(w)}</option>`).join("")}</select></label>`).join("")}
+      <textarea spellcheck="false" aria-label="The prompt sentence for idea ${"ABC"[i]}"></textarea>
+      <button type="button" data-shuffle="${i}">Randomize</button>
+    </div>`).join("");
+  document.querySelectorAll(".idea").forEach((card, i) => {
+    setIdea(card, STARTERS[i]);
+    card.querySelectorAll("select").forEach((s) => s.addEventListener("change", () => compose(card)));
+    card.querySelector("button").addEventListener("click", () => shuffle(card));
+  });
+}
+
+function setIdea(card, words) {
+  card.querySelectorAll("select").forEach((s, k) => {
+    if (!WORDS[PARTS[k]].includes(words[k])) s.add(new Option(words[k]));
+    s.value = words[k];
+  });
+  compose(card);
+}
+function compose(card) {
+  card.querySelector("textarea").value = sentence([...card.querySelectorAll("select")].map((s) => s.value));
+}
+function shuffle(card) { setIdea(card, PARTS.map((p) => pick(WORDS[p]))); }
+
+function buildModels() {
+  const names = pool.models.map((m) => m.name);
+  $("models").innerHTML = [0, 1, 2].map((i) => `<select data-model="${i}" aria-label="Model ${i + 1}">${
+    pool.models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)}${m.maker ? " · " + esc(m.maker) : ""}</option>`).join("")
+  }<option value="">(none)</option></select>`).join("");
+  document.querySelectorAll("#models select").forEach((s, i) => {
+    s.value = names[i] || "";
+    s.addEventListener("change", updateCount);
+  });
+}
+function rollDice() {
+  const names = pool.models.map((m) => m.name).sort(() => Math.random() - 0.5);
+  document.querySelectorAll("#models select").forEach((s, i) => { s.value = names[i] || ""; });
+  updateCount();
+}
+function chosenModels() {
+  return [...new Set([...document.querySelectorAll("#models select")].map((s) => s.value).filter(Boolean))];
+}
+function chosenIdeas() {
+  return [...document.querySelectorAll(".idea textarea")].map((t) => t.value.trim()).filter(Boolean);
+}
+function updateCount() {
+  const n = chosenIdeas().length * chosenModels().length * Number($("samples").value || 0);
+  $("count").textContent = `${chosenIdeas().length} ideas × ${chosenModels().length} models × ${$("samples").value} samples = ${n} games`;
+  $("run").disabled = n === 0;
+}
+
+function buildOptions() {
+  const d = pool.defaults || {}, lim = pool.limits || { samples: 3, retries: 3 };
+  const fill = (el, max, from, value) => {
+    el.innerHTML = "";
+    for (let v = from; v <= max; v++) el.add(new Option(String(v), String(v)));
+    el.value = String(value);
+  };
+  fill($("samples"), lim.samples, 1, d.samples || 3);
+  fill($("retries"), lim.retries, 0, d.retries == null ? 1 : d.retries);
+  $("limit").value = Math.round((d.time_limit_s || 480) / 60);
+  $("fix").checked = !!d.fix_syntax;
+  $("facts").value = d.facts || "none";
+  $("samples").addEventListener("change", updateCount);
+}
+
+async function startRun() {
+  $("builder-error").hidden = true;
+  $("run").disabled = true;
+  try {
+    const run = await api("/api/runs", {
+      ideas: chosenIdeas(), models: chosenModels(), samples: Number($("samples").value),
+      retries: Number($("retries").value), fix_syntax: $("fix").checked, facts: $("facts").value,
+      time_limit_s: Number($("limit").value) * 60,
+    });
+    location.hash = `#/run/${run.id}`;
+  } catch (e) {
+    $("builder-error").textContent = e.message;
+    $("builder-error").hidden = false;
+  }
+  updateCount();
+}
+
+async function showSaved() {
+  let list = [];
+  try { list = (await api("/api/runs")).runs; } catch (e) { /* the list stays empty */ }
+  $("saved").innerHTML = list.length ? list.map((r) => {
+    const c = r.counts || {};
+    return `<li><a href="#/run/${esc(r.id)}">${esc(r.id)}</a>
+      <span>${r.total} games: ${c.passed || 0} passed, ${c.fails_check || 0} fail the check, ${c.no_rom || 0} no ROM${
+        r.state === "active" ? " · running now" : ""}</span>
+      <small>${esc(r.models.join(", "))} · ${esc(r.ideas[0])}${r.ideas.length > 1 ? " …" : ""}</small></li>`;
+  }).join("") : "<li><small>No saved runs yet.</small></li>";
+}
+
+async function showBuilder() {
+  $("cubeview").hidden = true;
+  $("builder").hidden = false;
+  $("crumbs").textContent = "";
+  if (!pool) {
+    try { pool = await api("/api/pool"); } catch (e) {
+      $("builder-error").textContent = `The demo server did not answer: ${e.message}`;
+      $("builder-error").hidden = false;
+      return;
+    }
+    buildIdeas(); buildModels(); buildOptions();
+    document.querySelectorAll(".idea textarea").forEach((t) => t.addEventListener("input", updateCount));
+  }
+  updateCount();
+  showSaved();
+}
+
+// ---------------------------------------------------------------- the cube
+
+const GAP = { x: 215, y: 180, z: 240 };
+const HOME = { rx: -18, ry: -32, zoom: 1 };
+let view = { ...HOME };
+let run = null, timer = null, cellEls = new Map(), openKey = null, dragged = false;
+
+const keyOf = (c) => `${c.idea}-${c.model}-${c.sample}`;
+const fileUrl = (path) => `/files/${run.id}/${path.split("/").map(encodeURIComponent).join("/")}`;
+const STATE_TEXT = { pending: "waiting", running: "running", passed: "passed",
+  fails_check: "runs, fails the check", no_rom: "no ROM" };
+
+function place() {
+  $("cube").style.transform = `scale(${view.zoom}) rotateX(${view.rx}deg) rotateY(${view.ry}deg)`;
+  // Every cell and label turns back to face the viewer, so thumbnails stay readable.
+  const face = `rotateY(${-view.ry}deg) rotateX(${-view.rx}deg)`;
+  document.querySelectorAll("#cube [data-pos]").forEach((el) => {
+    el.style.transform = `translate3d(${el.dataset.pos}) ${face}`;
+  });
+}
+
+function pos(i, m, s) {
+  const x = (m - (run.models.length - 1) / 2) * GAP.x;
+  const y = (i - (run.ideas.length - 1) / 2) * GAP.y;
+  const z = ((run.samples - 1) / 2 - s) * GAP.z;   // sample 1 is nearest
+  return `${x}px, ${y}px, ${z}px`;
+}
+
+function buildCube() {
+  const cube = $("cube");
+  cube.innerHTML = "";
+  cellEls = new Map();
+  for (const c of run.cells) {
+    const el = document.createElement("div");
+    el.dataset.pos = pos(c.idea, c.model, c.sample);
+    el.addEventListener("click", () => { if (!dragged) openInspector(keyOf(c)); });
+    cube.appendChild(el);
+    cellEls.set(keyOf(c), el);
+  }
+  // The axes are named in the legend beside the cube, which stays put.
+  $("legend").innerHTML =
+    `<h3>Ideas (rows)</h3>${run.ideas.map((t, i) => `<p><b>${"ABC"[i]}</b> ${esc(t)}</p>`).join("")}
+     <h3>Models (columns)</h3>${run.models.map((m) => `<p>${esc(m.name)}${m.maker ? " · " + esc(m.maker) : ""}</p>`).join("")}
+     <h3>Samples (depth)</h3><p>${run.samples} of each game, sample 1 nearest</p>
+     <h3>States</h3>
+     <p><span class="key" style="border-color:var(--pass)"></span>passed the check</p>
+     <p><span class="key" style="border-color:var(--warn)"></span>runs, but fails the check</p>
+     <p><span class="key" style="border-color:var(--fail)"></span>no ROM</p>
+     <p><span class="key" style="border-color:var(--run)"></span>running</p>`;
+  place();
+}
+
+function paintCells() {
+  for (const c of run.cells) {
+    const el = cellEls.get(keyOf(c));
+    const sig = `${c.state}|${c.screenshot}|${c.name}|${c.attempts.length}`;
+    if (!el || el.dataset.sig === sig) continue;
+    el.dataset.sig = sig;
+    el.className = `cell ${c.state}`;
+    el.title = `${"ABC"[c.idea]} · ${run.models[c.model].name} · sample ${c.sample + 1}: ${STATE_TEXT[c.state]}`;
+    const tag = c.name ? `<div class="tag">${esc(c.name)}</div>` : "";
+    if (c.screenshot) el.innerHTML = `<img src="${fileUrl(c.screenshot)}" alt="" draggable="false">${tag}`;
+    else if (c.state === "no_rom") el.innerHTML = `<div class="mark">✕</div>${tag}`;
+    else {
+      // Until the game arrives, the frame says which game it will be.
+      const who = `<b>${"ABC"[c.idea]}</b><span>${esc(run.models[c.model].name)}</span><span>sample ${c.sample + 1}</span>`;
+      const doing = c.state === "running" ? `<em>attempt ${c.attempts.length + 1}</em>` : `<em>waiting</em>`;
+      el.innerHTML = `<div class="mark who">${who}${doing}</div>`;
+    }
+  }
+  const done = run.cells.filter((c) => c.state !== "pending" && c.state !== "running").length;
+  const n = run.counts;
+  $("progress").textContent = `${done} / ${run.total} complete`;
+  $("counts").textContent = `${n.passed || 0} passed · ${n.fails_check || 0} fail the check · ${n.no_rom || 0} no ROM` +
+    (n.running ? ` · ${n.running} running` : "") + (run.state === "active" ? "" : " · run finished");
+  $("cancel").hidden = run.state !== "active";
+  const failed = Object.entries(run.agents).filter(([, a]) => a.state === "failed");
+  $("run-error").hidden = failed.length === 0;
+  $("run-error").textContent = failed.map(([name, a]) => `Agent ${name}: ${a.error}`).join("  ");
+  if (openKey) {
+    const c = run.cells.find((x) => keyOf(x) === openKey);
+    if (c && !emulator && $("inspector").dataset.sig !== cellSig(c)) renderInspector(c);
+  }
+}
+
+async function refresh(id) {
+  try {
+    const next = await api(`/api/runs/${id}`);
+    const fresh = !run || run.id !== next.id || run.total !== next.total;
+    run = next;
+    if (fresh) buildCube();
+    paintCells();
+  } catch (e) {
+    $("run-error").textContent = `Could not read the run: ${e.message}`;
+    $("run-error").hidden = false;
+  }
+  clearTimeout(timer);
+  if (location.hash === `#/run/${id}` && (!run || run.id !== id || run.state === "active")) {
+    timer = setTimeout(() => refresh(id), 1500);
+  }
+}
+
+function showCube(id) {
+  $("builder").hidden = true;
+  $("cubeview").hidden = false;
+  $("crumbs").innerHTML = `<a href="#/" style="color:inherit">← new experiment</a> · ${esc(id)}`;
+  if (!run || run.id !== id) { run = null; $("cube").innerHTML = ""; $("legend").innerHTML = ""; }
+  refresh(id);
+}
+
+function setupStage() {
+  const stage = $("stage");
+  let from = null;
+  stage.addEventListener("pointerdown", (e) => {
+    from = { x: e.clientX, y: e.clientY, rx: view.rx, ry: view.ry };
+    dragged = false;
+  });
+  window.addEventListener("pointermove", (e) => {
+    if (!from) return;
+    const dx = e.clientX - from.x, dy = e.clientY - from.y;
+    if (Math.abs(dx) + Math.abs(dy) > 5) { dragged = true; stage.classList.add("dragging"); }
+    view.ry = from.ry + dx * 0.4;
+    view.rx = Math.max(-85, Math.min(85, from.rx - dy * 0.4));
+    place();
+  });
+  window.addEventListener("pointerup", () => {
+    from = null;
+    stage.classList.remove("dragging");
+    setTimeout(() => { dragged = false; }, 0);   // after the click this release makes
+  });
+  stage.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    view.zoom = Math.max(0.45, Math.min(2.4, view.zoom * (e.deltaY < 0 ? 1.08 : 0.93)));
+    place();
+  }, { passive: false });
+  $("reset-view").addEventListener("click", () => { view = { ...HOME }; place(); });
+  $("cancel").addEventListener("click", async () => {
+    try { await api(`/api/runs/${run.id}/cancel`, {}); } catch (e) { /* shown on the next refresh */ }
+  });
+}
+
+// ---------------------------------------------------------------- the inspector
+
+const cellSig = (c) => `${keyOf(c)}|${c.state}|${c.screenshot}|${c.attempts.length}|${c.name}`;
+
+function renderInspector(c) {
+  const model = run.models[c.model];
+  const shot = c.screenshot
+    ? `<img class="shot" src="${fileUrl(c.screenshot)}" alt="Screenshot of the game at frame 30">`
+    : `<div class="noshot">${c.state === "running" ? "still running" : c.state === "pending" ? "not started" : "no ROM, so no screenshot"}</div>`;
+  const attempts = c.attempts.length
+    ? `<ol>${c.attempts.map((a) => `<li>${esc(a.category || "running")}${a.detail ? ": " + esc(a.detail).slice(0, 220) : ""}</li>`).join("")}</ol>`
+    : "";
+  const actions = [];
+  if (c.rom) {
+    const name = `${(c.name || "game").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game"}.bin`;
+    if (window.$6502) actions.push(`<a class="primary" href="#" id="play">Play</a>`);
+    actions.push(`<a ${window.$6502 ? "" : 'class="primary"'} href="${fileUrl(c.rom)}" download="${esc(name)}">Download the ROM</a>`);
+  }
+  if (c.folder) actions.push(`<a href="/api/runs/${run.id}/sample?path=${encodeURIComponent(c.folder)}">Download every file of this game</a>`);
+  $("inspector").dataset.sig = cellSig(c);
+  $("inspector").innerHTML = `<div class="insp">
+    <div id="screen">${shot}</div>
+    <div>
+      <h1>${esc(c.name || (c.state === "pending" || c.state === "running" ? "…" : "(no name)"))}</h1>
+      <p class="who">${esc(model.name)}${model.maker ? " · " + esc(model.maker) : ""} · sample ${c.sample + 1}
+        · <span class="badge ${c.state}">${STATE_TEXT[c.state]}</span></p>
+      <p class="who">Idea ${"ABC"[c.idea]}: ${esc(run.ideas[c.idea])}</p>
+      ${c.character_png || c.manual ? `<div class="char">${c.character_png
+        ? `<img src="${fileUrl(c.character_png)}" alt="The character, as the model drew it">` : ""}
+        <span class="who">The character,<br>as the model drew it</span></div>` : ""}
+      ${c.manual ? `<p class="manual">${esc(c.manual)}</p>` : ""}
+      ${c.reason ? `<p class="reason">${esc(c.reason)}</p>` : ""}
+      ${attempts ? `<p class="who">Attempts</p>${attempts}` : ""}
+      <div class="actions">${actions.join("")}</div>
+    </div></div>`;
+  const play = $("play");
+  if (play) play.addEventListener("click", (e) => { e.preventDefault(); playGame(c); });
+}
+
+// The emulator is 6502.ts's Stellerator (vendor/6502.ts/NOTICE.md), set up the
+// way its author's own pages embed it. One game plays at a time.
+let emulator = null;
+
+async function playGame(c) {
+  stopGame();
+  $("screen").innerHTML = `<canvas id="tv" class="shot" tabindex="0"></canvas>
+    <p class="who keys">Click the picture, then: arrow keys or WASD move, Space or V fires.
+      <button type="button" id="sw-reset">Reset</button> <button type="button" id="sw-select">Select</button></p>`;
+  const canvas = $("tv");
+  try {
+    const rom = new Uint8Array(await (await fetch(fileUrl(c.rom))).arrayBuffer());
+    const Stellerator = window.$6502.Stellerator;
+    emulator = new Stellerator(canvas, "/emulator/stellerator.js", {
+      gamma: 1, scalingMode: Stellerator.ScalingMode.qis, tvEmulation: Stellerator.TvEmulation.none,
+      keyboardTarget: canvas, phosphorLevel: 0.5, scanlineLevel: 0.0,
+    });
+    const hold = (id, sw) => {
+      $(id).addEventListener("mousedown", () => emulator && emulator.getControlPanel()[sw]().toggle(true));
+      $(id).addEventListener("mouseup", () => { if (emulator) emulator.getControlPanel()[sw]().toggle(false); canvas.focus(); });
+    };
+    hold("sw-reset", "reset");
+    hold("sw-select", "select");
+    await emulator.run(rom, Stellerator.TvMode.ntsc);
+    canvas.focus();
+  } catch (e) {
+    stopGame();
+    $("screen").innerHTML = `<div class="noshot">The emulator did not start: ${esc(e.message || e)}</div>`;
+  }
+}
+
+function stopGame() {
+  if (emulator) {
+    try { emulator.stop(); } catch (e) { /* already stopped */ }
+    emulator = null;
+  }
+}
+
+function openInspector(key) {
+  const c = run.cells.find((x) => keyOf(x) === key);
+  if (!c) return;
+  stopGame();
+  openKey = key;
+  renderInspector(c);
+  $("modal").hidden = false;
+}
+function closeInspector() { stopGame(); openKey = null; $("modal").hidden = true; }
+
+// ---------------------------------------------------------------- start
+
+function route() {
+  closeInspector();
+  clearTimeout(timer);
+  const m = location.hash.match(/^#\/run\/([A-Za-z0-9._-]+)$/);
+  if (m) showCube(m[1]); else showBuilder();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setupStage();
+  $("shuffle-all").addEventListener("click", () => document.querySelectorAll(".idea").forEach(shuffle));
+  $("dice").addEventListener("click", rollDice);
+  $("run").addEventListener("click", startRun);
+  $("close").addEventListener("click", closeInspector);
+  $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeInspector(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeInspector(); });
+  window.addEventListener("hashchange", route);
+  route();
+});
