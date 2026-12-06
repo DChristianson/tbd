@@ -1,0 +1,18 @@
+# Claude Haiku 5.5 draws the character study's sprites (tbd-2u0.8), to compare
+# with the first study's open models (experiments.d/t6-character-study.yaml).
+# Same prompts (design1 is t6 renamed), one-shot, no facts. The dry run: one
+# sample per subject, to inspect the requests and cost before the full run.
+experiment: design1-haiku-dry
+models:
+  - { provider: anthropic, model: claude-haiku-5-5 }
+facts: [none]
+tasks:
+  - { id: design1, variants: all }
+modes: [one-shot]
+samples: 1
+seed: 42
+temperature: 0.7
+max_tokens: 32000
+effort: high
+timeout: 900
+parallel: 1
