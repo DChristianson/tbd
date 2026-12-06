@@ -157,7 +157,7 @@ def sample_view(sample_dir: Path) -> dict:
              "fails_check": some attempt assembled (there is a ROM), none passed.
              "no_rom": no attempt assembled.
     attempt  the passing attempt's folder; else the last one with a ROM; else
-             the last attempt's (None if the sample has no attempt).
+             the last one that was graded; else the last (None if there is none).
     category that attempt's grade category ("pass", "timing", "assemble_error", ...).
     detail   that attempt's grade detail, the check's or the assembler's message.
     name, manual, character, character_png: latest_fields over all attempts."""
@@ -171,7 +171,9 @@ def sample_view(sample_dir: Path) -> dict:
             grades[d] = {}
     passed = [d for d in dirs if grades[d].get("ok")]
     with_rom = [d for d in dirs if (d / PROG_ROM).exists()]
-    shown = passed[0] if passed else with_rom[-1] if with_rom else dirs[-1] if dirs else None
+    graded = [d for d in dirs if grades[d]]   # an attempt cut short has no record
+    shown = (passed[0] if passed else with_rom[-1] if with_rom else
+             graded[-1] if graded else dirs[-1] if dirs else None)
     grade = grades.get(shown, {})
     return {"state": PASSED if passed else FAILS_CHECK if with_rom else NO_ROM,
             "attempt": shown, "attempts": len(dirs),

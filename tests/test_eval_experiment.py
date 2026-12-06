@@ -612,3 +612,15 @@ def test_baseline_trial_jobs_are_full_run_jobs_with_the_same_settings():
     for job in trial:
         assert job.job_id in by_id
         assert experiment.expected_config(job) == experiment.expected_config(by_id[job.job_id])
+
+
+def test_a_task_entry_can_give_its_own_seed():
+    """Two entries with different seeds: the same prompt can be sampled as
+    separate jobs that run side by side (the demo's run server does this)."""
+    defn = {"experiment": "x", "models": [{"model": "llama3.1", "seed": 7}], "facts": ["none"],
+            "modes": ["one-shot"], "seed": 1,
+            "tasks": [{"id": "tier1", "variants": ["canonical"], "seed": 43},
+                      {"id": "tier1", "variants": ["blue"]}]}
+    jobs = experiment.expand(defn)
+    assert [(j.variant, j.settings["seed"]) for j in jobs] == [("canonical", 43), ("blue", 7)]
+    assert "--seed 43" in " ".join(jobs[0].argv("x", Path(".")))

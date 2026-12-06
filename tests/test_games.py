@@ -164,3 +164,13 @@ def test_wrap():
     from tbd.eval.gamesheet import wrap
     assert wrap("one two three", 7, 2) == ["one two", "three"]
     assert wrap("one two three four five", 7, 2) == ["one two", "thre..."]
+
+
+def test_sample_view_shows_the_last_graded_attempt_when_there_is_no_rom(tmp_path):
+    """An attempt the time limit cut short has a folder but no record."""
+    sample = tmp_path / "sample-00"
+    first = write_attempt(sample, 1, reply=REPLY)
+    (sample / "attempt-2").mkdir()
+    view = games.sample_view(sample)
+    assert (view["state"], view["attempt"], view["category"]) == ("no_rom", first,
+                                                                  "assemble_error")

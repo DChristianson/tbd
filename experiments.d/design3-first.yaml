@@ -7,11 +7,12 @@
 # The ideas are the task's three variants: canonical (a frog and traffic),
 # caveman and robot.
 #
-# The models are finalists of Metergraph's 2026-12-01 report on Tier 1
-# (docs/results.md, "Independent results") that cost under $1 for its nine
-# problems and passed at least eight: Sol 6.2, Terra 6.1 and Haiku 5.5.
-# Sol 6.1 also qualifies. Sol and Terra are both OpenAI's, so these are two
-# families, not three; Kimi K2.7 Code, the report's third family, cost $1.11.
+# The models are three finalists of Metergraph's 2026-12-01 report on Tier 1
+# (docs/results.md, "Independent results"), one from each maker: Sol 6.2
+# (OpenAI), Kimi K2.7 Code (Moonshot) and Haiku 5.5 (Anthropic). Each passed
+# at least eight of its nine problems. The first run of this definition, on
+# 2026-12-06, had OpenAI's Terra 6.1 where Kimi is now; its three jobs are
+# still in the experiment folder, and the sheet leaves them out with --models.
 #
 # All three models are called through OpenRouter with one key. The key is in
 # the gitignored .env.openrouter, which nothing loads by itself:
@@ -19,14 +20,15 @@
 #   set -a; . ./.env.openrouter; set +a
 #   python -m tbd.eval.experiment experiments.d/design3-first.yaml --dry-run
 #   python -m tbd.eval.experiment experiments.d/design3-first.yaml
-#   python -m tbd.eval.gamesheet experiments/design3-first    # the image of all 9
+#   python -m tbd.eval.gamesheet experiments/design3-first \
+#       --models openai/gpt-6.2-sol,moonshotai/kimi-k2.7-code,anthropic/claude-haiku-5.5
 #
 # Run design3-first-dry.yaml first and read its request and reply.
 experiment: design3-first
 
 models:
   - { provider: openai-compat, model: openai/gpt-6.2-sol }
-  - { provider: openai-compat, model: openai/gpt-6.1-terra }
+  - { provider: openai-compat, model: moonshotai/kimi-k2.7-code }
   - { provider: openai-compat, model: anthropic/claude-haiku-5.5 }
 
 base_url: https://openrouter.ai/api/v1

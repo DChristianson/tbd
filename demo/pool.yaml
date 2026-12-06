@@ -1,0 +1,51 @@
+# The demo's model pool (tbd.demo.runs.load_pool): the agents that can run
+# games, and the models a viewer may pick, each with the agent that runs it.
+#
+# An agent is a tbd.eval.podagent, on a pod or on this machine. `token_env`
+# names the environment variable, in the demo server's environment, that
+# holds the agent's token; the token itself is never written down here or in
+# a run folder. Start a local agent with:
+#
+#   set -a; . ./.env.openrouter; set +a
+#   TBD_AGENT_TOKEN=<any secret> python -m tbd.eval.podagent \
+#       --workdir tmp/agent --host 127.0.0.1 --port 8765
+#
+# A model's `entry` is a model entry of an experiment definition
+# (docs/running.md, "OpenAI-compatible endpoints"). The key named by
+# api_key_env must be set where the agent runs, not here.
+#
+# The three models are finalists of Metergraph's 2026-12-01 report, one from
+# each maker. reasoning_effort and max_tokens are the settings of the first
+# full-game run (experiments.d/design3-first.yaml).
+agents:
+  local:
+    url: http://127.0.0.1:8765
+    token_env: TBD_AGENT_TOKEN
+
+models:
+  - name: Sol 6.2
+    maker: OpenAI
+    agent: local
+    entry: { provider: openai-compat, model: openai/gpt-6.2-sol,
+             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
+             reasoning_effort: low, max_tokens: 64000 }
+  - name: Kimi K2.7 Code
+    maker: Moonshot
+    agent: local
+    entry: { provider: openai-compat, model: moonshotai/kimi-k2.7-code,
+             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
+             reasoning_effort: low, max_tokens: 64000 }
+  - name: Haiku 5.5
+    maker: Anthropic
+    agent: local
+    entry: { provider: openai-compat, model: anthropic/claude-haiku-5.5,
+             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
+             reasoning_effort: low, max_tokens: 64000 }
+
+# What a run uses when its config doesn't say.
+defaults:
+  samples: 3
+  retries: 1
+  fix_syntax: false
+  facts: none
+  time_limit_s: 480

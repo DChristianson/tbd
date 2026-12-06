@@ -13,6 +13,8 @@ The definition (docs/design/execution.md, "Experiment definition"):
     facts: [none]                  # fact conditions (tbd.eval.facts.CONDITIONS)
     tasks:
       - { id: tier1, variants: all }  # all = every tasks/tier1/<variant>/ with a prompt.txt
+                                   #   a task entry may give its own seed, which its
+                                   #   jobs use instead of the definition's or the model's
     modes: [one-shot, tool-feedback]
     samples: 3                     # settings: samples, seed, temperature, retries,
     seed: 42                       #   max_tokens, num_ctx, num_thread, timeout, idle_timeout,
@@ -101,7 +103,7 @@ ON_OFF = {"think", "fix_syntax"}
 CONFIG_DEFAULTS = {"fix_syntax": False, "reasoning_effort": None}
 TOP_KEYS = {"experiment", "models", "facts", "tasks", "modes", "parallel", "gate", "gate_on", *SETTINGS}
 MODEL_KEYS = {"provider", "model", *SETTINGS}
-TASK_KEYS = {"id", "variants"}
+TASK_KEYS = {"id", "variants", "seed"}
 # What a gate job must show for the jobs behind it to run (the definition's gate_on).
 GATE_ON = ("assemble", "pass")
 
@@ -203,7 +205,7 @@ def expand(defn: dict, root: Path = TASKS) -> list[Job]:
         if c != "none" and not facts.select(facts.load(), c):
             raise DefinitionError(f"facts: the fact store has no facts for {c!r}")
 
-    cells = []
+    cells, cell_seeds = [], {}
     for t in _list(defn, "tasks"):
         t = {"id": t, "variants": "all"} if isinstance(t, str) else t
         if not isinstance(t, dict) or not t.get("id"):
@@ -221,6 +223,8 @@ def expand(defn: dict, root: Path = TASKS) -> list[Job]:
             except FileNotFoundError as e:
                 raise DefinitionError(f"task {task}: {e}") from None
             cells.append((task, v))
+            if "seed" in t:
+                cell_seeds[(task, v)] = t["seed"]
 
     modes = [str(m) for m in _list(defn, "modes")]
     for m in modes:
@@ -239,6 +243,8 @@ def expand(defn: dict, root: Path = TASKS) -> list[Job]:
         if gates and not job.gate:
             job.after = [job_id(model, t, v, cond, mode) for t, v in gates]
             job.gate_on = gate_on
+        if (task, variant) in cell_seeds:
+            job.settings["seed"] = cell_seeds[(task, variant)]
         if job.job_id in seen:
             raise DefinitionError(f"two jobs would share the folder {job.job_id}; "
                                   "case0 names a job by model, task, variant, facts and mode only")

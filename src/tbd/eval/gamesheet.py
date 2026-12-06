@@ -1,7 +1,7 @@
 """One image of an experiment's games: each game's screenshot with its name
 under it, a row for each game idea and a column for each model.
 
-    python -m tbd.eval.gamesheet experiments/<exp> [--out FILE] [--sample N]
+    python -m tbd.eval.gamesheet experiments/<exp> [--out FILE] [--sample N] [--models A,B,C]
 
 Reads a full-game experiment (tasks/design3/, tbd.eval.games) and writes
 experiments/<exp>/games.png. Each cell shows one sample of one job (sample 0
@@ -190,8 +190,14 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("experiment", type=Path, help="an experiment folder (experiments/<exp>)")
     p.add_argument("--out", type=Path, help="the PNG to write (default <experiment>/games.png)")
     p.add_argument("--sample", type=int, default=0, help="which sample of each job (default 0)")
+    p.add_argument("--models", help="only these models, comma-separated, as columns in this "
+                                    "order (default: every model, sorted by job name)")
     args = p.parse_args(argv)
     cells = load_cells(args.experiment, args.sample)
+    if args.models:
+        order = args.models.split(",")
+        cells = sorted((c for c in cells if c["model"] in order),
+                       key=lambda c: order.index(c["model"]))
     if not cells:
         print(f"{args.experiment}: no full-game (design3) jobs", file=sys.stderr)
         return 1
