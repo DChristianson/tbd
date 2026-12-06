@@ -36,6 +36,7 @@ lines = 3
 name = "blanking"
 kind = "blank_outside"
 lines = [40, 232]
+allow_colors = [0x00]
 
 # The image: picture lines 0-3 black, the digits' 5 rows of 4 lines, then black;
 # each row as runs of [color, clocks]. Glyphs from game-6c's font.

@@ -37,6 +37,7 @@ lines = 3
 name = "blanking"
 kind = "blank_outside"
 lines = [40, 232]
+allow_colors = [0x00]
 
 # The images: on frame f, counted from 0 (racer's frame f + 1), the number f mod 100.
 # Each is picture lines 0-3 black, the digits' 5 rows of 4 lines, then black;
