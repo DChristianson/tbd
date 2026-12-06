@@ -225,3 +225,17 @@ def test_embed_errors_are_request_failures(recording_ollama):
     recording_ollama["status"] = 500
     with pytest.raises(ServerError, match="HTTP 500"):
         models.ollama_embed("m", ["a", "b"])
+
+
+def test_ollama_requests_name_a_user_agent():
+    # RunPod's proxy answers 403 to urllib's default User-Agent.
+    from tbd.eval.models import USER_AGENT, ollama_request
+    get = ollama_request("/api/tags")
+    post = ollama_request("/api/embed", {"model": "m", "input": ["x"]})
+    assert get.get_method() == "GET" and get.data is None
+    assert post.get_method() == "POST"
+    assert json.loads(post.data) == {"model": "m", "input": ["x"]}
+    assert post.get_header("Content-type") == "application/json"
+    for req in (get, post):
+        assert req.get_header("User-agent") == USER_AGENT
+        assert not req.get_header("User-agent").startswith("Python-urllib")

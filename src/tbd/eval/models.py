@@ -16,6 +16,18 @@ import urllib.request
 from pathlib import Path
 
 OLLAMA = os.environ.get("OLLAMA_HOST", "http://127.0.0.1:11434")
+# Sent with every Ollama request. RunPod's HTTP proxy answers 403 to urllib's
+# default "Python-urllib/3.x", so a remote OLLAMA_HOST behind it needs a name.
+USER_AGENT = "tbd"
+
+
+def ollama_request(path: str, body: dict | None = None) -> urllib.request.Request:
+    """A request to OLLAMA + path: a POST of `body` as JSON, or a GET without one."""
+    headers = {"User-Agent": USER_AGENT}
+    if body is None:
+        return urllib.request.Request(f"{OLLAMA}{path}", headers=headers)
+    headers["Content-Type"] = "application/json"
+    return urllib.request.Request(f"{OLLAMA}{path}", data=json.dumps(body).encode(), headers=headers)
 MAX_OUTPUT_TOKENS = 4096   # includes a reasoning model's thinking
 REQUEST_TIMEOUT_S = 600
 # Longest silence allowed from Ollama. The first byte only arrives once the
@@ -136,8 +148,7 @@ def ollama_chat(model: str, messages: list[dict], *, temperature: float, seed: i
             if thinking:
                 (save_to / "thinking.md").write_text("".join(thinking))
 
-    req = urllib.request.Request(f"{OLLAMA}/api/chat", data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"})
+    req = ollama_request("/api/chat", body)
     stream_log = open(save_to / "stream.jsonl", "a") if save_to else None
     try:
         # The socket timeout bounds a silent server; the loop enforces the deadline.
@@ -200,15 +211,14 @@ def error_body(e: urllib.error.HTTPError) -> str:
 
 def model_template(model: str) -> str:
     """The chat template Ollama wraps the messages in (and any default system prompt)."""
-    req = urllib.request.Request(f"{OLLAMA}/api/show", data=json.dumps({"model": model}).encode(),
-                                 headers={"Content-Type": "application/json"})
+    req = ollama_request("/api/show", {"model": model})
     with urllib.request.urlopen(req, timeout=30) as r:
         info = json.load(r)
     return f"# TEMPLATE\n{info.get('template', '')}\n\n# SYSTEM (model default)\n{info.get('system', '')}\n"
 
 
 def model_digest(model: str) -> str | None:
-    with urllib.request.urlopen(f"{OLLAMA}/api/tags", timeout=30) as r:
+    with urllib.request.urlopen(ollama_request("/api/tags"), timeout=30) as r:
         for m in json.load(r)["models"]:
             if m["name"] == model or m["name"] == f"{model}:latest":
                 return m["digest"]
@@ -220,8 +230,7 @@ def ollama_embed(model: str, texts: list[str], timeout_s: float = REQUEST_TIMEOU
     an HTTP error or a reply without one embedding per text, RequestTimeout
     when the server can't be reached in time."""
     body = embed_body(model, texts)
-    req = urllib.request.Request(f"{OLLAMA}/api/embed", data=json.dumps(body).encode(),
-                                 headers={"Content-Type": "application/json"})
+    req = ollama_request("/api/embed", body)
     try:
         with urllib.request.urlopen(req, timeout=timeout_s) as r:
             reply = json.load(r)
