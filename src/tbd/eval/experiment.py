@@ -449,9 +449,9 @@ def subprocess_job(argv: list[str], stop: Stop, label: str | None = None) -> int
 
 def ollama_check(models: list[str]) -> str | None:
     """Why Ollama can't run these models now (unreachable, or a model not pulled), or None."""
-    from tbd.eval.models import OLLAMA, model_digest
+    from tbd.eval.models import OLLAMA, model_digest, ollama_request
     try:
-        with urllib.request.urlopen(f"{OLLAMA}/api/tags", timeout=30):
+        with urllib.request.urlopen(ollama_request("/api/tags"), timeout=30):
             pass
         missing = [m for m in models if model_digest(m) is None]
     except OSError as e:
