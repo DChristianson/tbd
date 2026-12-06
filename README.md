@@ -2,8 +2,9 @@
 
 **TBD is a series of benchmarks that ask AI models to write Atari 2600 programs, then run each program in a cycle-accurate simulator to check what it draws.**
 
-<!-- Hero animation goes here: reference programs running, plus one pass next to
-     a near miss. Plan: docs/plan/visuals.md (bead tbd-7f9.2). -->
+![Five Atari 2600 screens: a rainbow of colored lines, a ship in a blue maze, a paddle game, a highway with colored cars, and a tightrope walker above red cliffs](docs/images/hero-strip.png)
+
+*From left: three of our reference programs (a new color on every line, a ship in a maze, and a paddle game), then two whole games written by AI models from a one-line idea: Gemini 4 Argon's "Cluck Norris: Highway Defender" and GPT-6.2 Sol's "Raptor Ridge Post".*
 
 The Atari 2600 is a game console from 1977. It can't store a picture. A program draws each line of the screen as the TV shows it, by writing to the console's graphics chip, the TIA, at exactly the right moments. If the timing is off, the picture breaks. That makes the 2600 a hard, precise test for an AI model that writes code: a program either draws the right picture on every frame, or it doesn't.
 
@@ -39,6 +40,10 @@ These tasks cover graphic, sound and game design, in three levels. There is no r
 
 - **Fidelity** (in progress): does the result show what was asked for? Another AI model describes the sprite without seeing the prompt, and we measure how close its description is to the subject.
 - **Authorship** (in progress): could you tell which model made it? We train a simple classifier on each model's sprites. Then we check how often it names the right model for sprites it hasn't seen, compared with guessing. A high score means the model has a style you could recognize. A score near chance means its work looks like every other model's. Neither is better in itself: authorship measures how distinctive a model's output is, not how good it is.
+
+![Five sprites drawn by Claude models, each with its name: Little Wanderer, Scuttle Crab, Hop Frog, Pipe Pete and Boxy Bolt](docs/images/character-strip.png)
+
+*Sprites drawn by Claude models for the sprite-art task, with the names the models gave them.*
 
 | Level | Kind of task | Canonical challenge | Status | Folder |
 |---|---|---|---|---|
