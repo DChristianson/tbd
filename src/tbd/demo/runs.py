@@ -303,8 +303,12 @@ class Collector:
                         pass   # asked again on the next poll
         if status["state"] != "running":
             if not status.get("archive"):
+                try:   # the pod runner's last words usually say why
+                    last = [l for l in client.log(self.run["id"]).splitlines() if l.strip()][-1][:300]
+                except (podagent.AgentError, IndexError):
+                    last = ""
                 return self._fail(name, f"the agent's run ended (exit {status.get('exit_code')}) "
-                                        "without an archive")
+                                        "without an archive" + (f": {last}" if last else ""))
             try:
                 store_archive(client, self.run["id"], self.run_dir / "agents" / name)
             except (podagent.AgentError, podfetch.FetchError, OSError, KeyError) as e:

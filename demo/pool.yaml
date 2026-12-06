@@ -14,9 +14,22 @@
 # (docs/running.md, "OpenAI-compatible endpoints"). The key named by
 # api_key_env must be set where the agent runs, not here.
 #
-# The three models are finalists of Metergraph's 2026-12-01 report, one from
-# each maker. reasoning_effort and max_tokens are the settings of the first
+# One model from each of three makers. Sol 6.2 and Haiku 5.5 were finalists
+# of Metergraph's 2026-12-01 report. Gemini 4 Argon is here because it is
+# quick: about a minute an attempt on the full-game task, though it failed
+# the check on all four attempts of its one trial
+# (experiments.d/design3-third-family.yaml). Kimi K2.7 Code, the report's
+# third maker, passed 2 of 3 games but took 20 minutes or more for each,
+# which a live run can't wait for. reasoning_effort and max_tokens are the settings of the first
 # full-game run (experiments.d/design3-first.yaml).
+#
+# max_tokens is set per model, as low as each can take. OpenRouter holds back
+# credit for the most every request in flight could cost, which is its
+# max_tokens at the model's output price. With 27 requests at once and 64,000
+# tokens each, a run on 2026-12-06 was refused 20 requests with HTTP 402
+# ("would exceed your available credits given your current in-flight
+# requests"). Sol used at most 2,519 output tokens a game and Gemini 6,066,
+# so 16,000 leaves room; Haiku reasons at length and has reached 64,000.
 agents:
   local:
     url: http://127.0.0.1:8765
@@ -28,13 +41,13 @@ models:
     agent: local
     entry: { provider: openai-compat, model: openai/gpt-6.2-sol,
              base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
-             reasoning_effort: low, max_tokens: 64000 }
-  - name: Kimi K2.7 Code
-    maker: Moonshot
+             reasoning_effort: low, max_tokens: 16000 }
+  - name: Gemini 4 Argon
+    maker: Google
     agent: local
-    entry: { provider: openai-compat, model: moonshotai/kimi-k2.7-code,
+    entry: { provider: openai-compat, model: google/gemini-4-argon,
              base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
-             reasoning_effort: low, max_tokens: 64000 }
+             reasoning_effort: low, max_tokens: 16000 }
   - name: Haiku 5.5
     maker: Anthropic
     agent: local

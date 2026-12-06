@@ -89,11 +89,16 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   describer models, embedding similarity, judge. `experiment.py` —
   expand a YAML definition (`experiments.d/*.yaml`) into case0 jobs, run them,
   resume.
+- `src/tbd/demo/` — the live demo: `runs.py` turns a run config into jobs on
+  pod agents (`tbd.eval.podagent`), collects the games and builds a run's
+  state from disk; `server.py` serves that and the pages in `static/`.
+  `demo/pool.yaml` lists the models and agents.
 - `tasks/<task>/<variant>/` — prompt, reference program, check files, optional
   `check.py`; see docs/design/task-spec.md. `tasks/archive/<date>/` holds
   earlier layouts, frozen: an id with no folder in `tasks/` resolves there, so
   old experiment definitions and saved runs keep working. Never edit it.
-- `vendor/` — racer-check (the grader) and DASM's headers. `stella-core/` —
+- `vendor/` — racer-check (the grader), DASM's headers, and 6502.ts's
+  Stellerator (the in-browser emulator the demo plays games in). `stella-core/` —
   optional reference emulator (GPL).
 - `experiments/` — eval output, gitignored. Runs are never deleted or overwritten.
 

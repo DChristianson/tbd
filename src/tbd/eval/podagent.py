@@ -260,7 +260,8 @@ class Agent:
     `runner(run, run_dir)` gives the command that runs a run (runner_argv)."""
 
     def __init__(self, workdir: Path, runner=runner_argv):
-        self.workdir, self.runner = Path(workdir), runner
+        # Absolute: the pod runner is started in the bundle's folder, not here.
+        self.workdir, self.runner = Path(workdir).resolve(), runner
         self.lock = threading.Lock()
         self.proc: subprocess.Popen | None = None
         self.current: str | None = None   # the id of the run in progress, or the last one

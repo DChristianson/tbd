@@ -205,3 +205,40 @@ def test_the_time_limit_ends_a_run_and_keeps_what_finished(tmp_path, model_api, 
     assert good["state"] == "passed"
     assert slow["state"] == "no_rom" and slow["reason"]
     assert state["agents"]["a"]["state"] == "ended"
+
+
+def test_the_pages_are_served_from_the_package(tmp_path, model_api):
+    """The demo must work with no network: the page and everything it loads
+    come from this server, and nothing in them names another host."""
+    runs = demo_runs.Runs(tmp_path, make_pool(model_api, {"a": "http://127.0.0.1:9"}))
+    http = demo_server.serve(runs, port=0)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{http.server_address[1]}"
+    try:
+        page = urllib.request.urlopen(base + "/", timeout=10).read().decode()
+        assert "/static/app.js" in page and "/static/style.css" in page
+        for name in ("app.js", "style.css"):
+            text = urllib.request.urlopen(f"{base}/static/{name}", timeout=10).read().decode()
+            assert text and "http://" not in text and "https://" not in text
+        assert "https://" not in page and "http://" not in page
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(base + "/static/../server.py", timeout=10)
+    finally:
+        http.shutdown()
+
+
+def test_the_emulator_is_served_and_matches_its_notice(tmp_path, model_api):
+    """vendor/6502.ts/NOTICE.md records each bundle's git blob id."""
+    import hashlib
+    notice = (demo_server.EMULATOR / "NOTICE.md").read_text()
+    runs = demo_runs.Runs(tmp_path, make_pool(model_api, {"a": "http://127.0.0.1:9"}))
+    http = demo_server.serve(runs, port=0)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    try:
+        for name in ("stellerator-embedded.js", "stellerator.js"):
+            data = urllib.request.urlopen(
+                f"http://127.0.0.1:{http.server_address[1]}/emulator/{name}", timeout=10).read()
+            blob = hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+            assert f"{blob}  {name}" in notice
+    finally:
+        http.shutdown()

@@ -17,6 +17,7 @@ Requests:
     POST /api/runs/<id>/cancel
     GET  /api/runs/<id>/sample?path=<a cell's folder>   that sample's folder, as a tar.gz
     GET  /files/<id>/<path>             one file of the run folder (a screenshot, a ROM)
+    GET  /emulator/<file>               the in-browser emulator (vendor/6502.ts/)
 
 Everything a page shows comes from the run folder, so a saved run needs no
 agent and no network.
@@ -37,6 +38,7 @@ from tbd.demo import runs as demo_runs
 from tbd.paths import ROOT
 
 STATIC = Path(__file__).with_name("static")
+EMULATOR = ROOT / "vendor" / "6502.ts"
 MAX_BODY = 1 << 20
 
 
@@ -107,6 +109,9 @@ def make_handler(runs: demo_runs.Runs, static: Path = STATIC):
                     self._file(static / "index.html")
                 case ("GET", ["static", *rest]):
                     self._file(inside(static, "/".join(rest)))
+                case ("GET", ["emulator", name]):
+                    # The in-browser emulator (vendor/6502.ts/NOTICE.md).
+                    self._file(inside(EMULATOR, name))
                 case ("GET", ["api", "pool"]):
                     pool = runs.pool
                     self._json(200, {"models": [{"name": m["name"], "maker": m.get("maker"),

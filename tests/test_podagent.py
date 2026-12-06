@@ -205,6 +205,14 @@ def test_requests_need_the_token_and_a_known_bundle(tmp_path, served):
         client.run("nope")
 
 
+def test_a_relative_work_folder_is_made_absolute(tmp_path, monkeypatch):
+    """The pod runner starts in the bundle's folder, so the paths it is given
+    must not depend on where the agent was started."""
+    monkeypatch.chdir(tmp_path)
+    agent = Agent("work")
+    assert agent.workdir == tmp_path / "work" and agent.run_dir("r1").is_absolute()
+
+
 def test_the_real_pod_runner_runs_from_the_bundle(tmp_path, served):
     """The run uses the bundle's code and tasks, not the checkout's: a variant
     that exists only in the bundle is found, and the bundle's commit is passed on."""
