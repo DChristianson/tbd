@@ -1,0 +1,27 @@
+# This file checks only that a game holds a stable NTSC frame. Every game is
+# different, so nothing about its picture is checked.
+# To run it on the reference:
+#   cd tasks/design3/canonical && dasm reference.asm -f3 -I../../../vendor/atari2600 -obuild/reference.bin
+#   racer-check check.toml
+
+rom = "build/reference.bin"
+
+# 120 frames is two seconds. No controller input is given.
+[run]
+frames = 120
+skip_frames = 1
+zero = true
+random_seeds = 3
+
+[[property]]
+kind = "frame_length"
+lines = 262
+
+# Sync starts on line 0 and lasts 2-4 lines.
+[[property]]
+name = "vsync_span"
+kind = "signal_span"
+signal = "sync"
+first_line = 0
+min_clocks = 456
+max_clocks = 912

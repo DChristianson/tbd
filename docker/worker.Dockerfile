@@ -9,6 +9,8 @@
 #       --build-arg GIT_SHA=$(git rev-parse HEAD) -t tbd-worker .
 #   docker build -f docker/worker.Dockerfile --target pod-runner \
 #       --build-arg GIT_SHA=$(git rev-parse HEAD) -t tbd-pod-runner .
+#   docker build -f docker/worker.Dockerfile --target pod-agent --build-arg EXTRAS=test,eval \
+#       --build-arg GIT_SHA=$(git rev-parse HEAD) -t tbd-pod-agent .
 #
 # Stages:
 #   build       compilers only: builds DASM and racer-check. Not shipped.
@@ -17,6 +19,8 @@
 #               elsewhere.
 #   pod-runner  worker + Ollama, for one GPU machine that serves the model and
 #               runs a queue of experiments (tbd.eval.podrunner).
+#   pod-agent   pod-runner, started as a server that is sent runs over HTTP
+#               (tbd.eval.podagent). Needs TBD_AGENT_TOKEN.
 # How to run them: docs/design/execution.md ("Worker image", "Pod runner").
 #
 # The DASM and Rust versions match the dev container's, so a job graded here
@@ -156,3 +160,15 @@ ENV OLLAMA_HOST=http://127.0.0.1:11434 \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility
 
 ENTRYPOINT ["python", "-m", "tbd.eval.podrunner", "--serve-ollama"]
+
+
+# ==== pod-agent: the same image, waiting for runs ============================
+# Starts tbd.eval.podagent, which is sent each run over HTTP with the harness
+# code, tasks and definition it should use, so a new experiment needs no new
+# image. Set TBD_AGENT_TOKEN in the pod's environment; the agent refuses to
+# start without it. For runs against Claude, build with EXTRAS=test,eval.
+# With TBD_AGENT_SERVE_OLLAMA set, a run that names an ollama model gets
+# Ollama started for it.
+FROM pod-runner AS pod-agent
+EXPOSE 8000
+ENTRYPOINT ["python", "-m", "tbd.eval.podagent"]

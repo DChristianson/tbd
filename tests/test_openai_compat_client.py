@@ -300,3 +300,14 @@ def test_another_server_is_a_mismatch_not_done(tmp_path):
     (d / "metrics.json").write_text(json.dumps({"status": "completed"}))
     assert experiment.job_state(job, exp_dir)[0] == "done"
     assert experiment.job_state(other, exp_dir)[0] == "mismatch"
+
+
+def test_reasoning_effort_is_sent_only_when_given():
+    from tbd.eval.openai_compat_client import openai_body
+    msgs = [{"role": "user", "content": "hi"}]
+    kw = dict(temperature=0.7, seed=1)
+    assert "reasoning" not in openai_body("https://openrouter.ai/api/v1", "m", msgs, **kw)
+    body = openai_body("https://openrouter.ai/api/v1", "m", msgs, reasoning_effort="low", **kw)
+    assert body["reasoning"] == {"effort": "low"} and "reasoning_effort" not in body
+    body = openai_body("http://127.0.0.1:8080/v1", "m", msgs, reasoning_effort="low", **kw)
+    assert body["reasoning_effort"] == "low" and "reasoning" not in body

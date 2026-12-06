@@ -22,8 +22,7 @@ configuration is three choices:
 Each model in a definition names its provider: `ollama` (at the URL in
 `OLLAMA_HOST`), `runpod` (a serverless endpoint), `anthropic`, or
 `openai-compat` (any server with an OpenAI-compatible API; see
-"OpenAI-compatible endpoints"). So, apart
-from the one row blocked on tbd-f78.28, moving between configurations means
+"OpenAI-compatible endpoints"). So moving between configurations means
 changing the image, its command, the environment and the definition, not the
 code. Every row except the out-of-scope one has a smoke-test bead under
 tbd-f78.29.
@@ -34,7 +33,7 @@ tbd-f78.29.
 | Local | Ollama on the host, outside Docker | The host's GPU, if Ollama can use it there (Metal on a Mac, NVIDIA on Linux), else its CPU | `worker`, with `OLLAMA_HOST=http://host.docker.internal:11434`. Ollama on the host must listen beyond localhost (`OLLAMA_HOST=0.0.0.0` where Ollama runs). On Linux, `host.docker.internal` also needs `--add-host=host.docker.internal:host-gateway` *(unchecked)*. | Works from a checkout; not yet tried in the image | tbd-f78.5 |
 | Local | Ollama in the container | CPU | `pod-runner` | Not yet tried | tbd-f78.27 |
 | Local | Ollama in the container | GPU | — | Out of scope (see below) | — |
-| RunPod pod | Remote provider | A CPU pod for the worker *(unchecked)*; the provider's hardware for the model | The `worker` image with its command set to `python -m tbd.eval.podrunner` (without `--serve-ollama`) | Blocked: the pod runner accepts only `ollama` models (tbd-f78.28). Also needs a published image (tbd-f78.7). | tbd-f78.29.2 |
+| RunPod pod | Remote provider | A CPU pod for the worker *(unchecked)*; the provider's hardware for the model | The `worker` image with its command set to `python -m tbd.eval.podrunner`, and the provider's credentials as environment variables. The `pod-runner` image works too: it starts Ollama only for a queue that has an `ollama` model. | Not yet tried; needs a published image (tbd-f78.7) | tbd-f78.29.2 |
 | RunPod pod | Ollama in the container | CPU pod *(unchecked)* | `pod-runner` | Not yet tried; needs a published image (tbd-f78.7) | tbd-f78.29.3 |
 | RunPod pod | Ollama in the container | GPU pod | `pod-runner` | Tried on 2026-11-26 with an image built and pushed by hand: the run completed on the GPU, but slowly, because of too many CPU threads (tbd-f78.32; see "Run on RunPod") | tbd-f78.29.4 |
 
@@ -486,9 +485,13 @@ thinking counts against it; some models behind these APIs cap output near
 32K. Some servers ignore the
 seed. Some models reject a temperature, and OpenAI's own API wants
 `max_completion_tokens` for its reasoning models; neither case is handled
-yet, so use those models through a gateway that translates. The provider has
-no thinking switch: `think` is not sent, because the API has no standard
-field for it. A 429, 500, 502, 503 or 504 reply before the stream starts is
+yet, so use those models through a gateway that translates. `think` is not sent, because the API has no standard on/off field for
+thinking. `reasoning_effort` (for example `low`) sets how hard the model
+reasons: it is sent as OpenRouter's `reasoning.effort`, which OpenRouter
+translates for each maker, or as OpenAI's `reasoning_effort` on any other
+server. Without it the server's default applies, and reasoning counts
+against `max_tokens`: through OpenRouter, Claude Haiku 5.5 spent a whole
+32,000-token cap on reasoning and returned no program. A 429, 500, 502, 503 or 504 reply before the stream starts is
 retried twice, within the request's deadline; after that, and for any other HTTP error, the
 attempt is a server error.
 
@@ -513,7 +516,6 @@ does.
 | Bead | What |
 |---|---|
 | tbd-f78.29 | Smoke-test each worker configuration (one child bead per row of the table above, except the out-of-scope one) |
-| tbd-f78.28 | Pod runner with any provider; serve Ollama only when needed |
 | tbd-f78.7 | Build, test and publish the image from GitHub Actions |
 | tbd-f78.25 | Fetch definitions at start; partial definitions |
 | tbd-f78.26 | S3 client in the image; built-in S3 sync; test against MinIO |

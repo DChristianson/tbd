@@ -96,11 +96,34 @@ def test_every_definition_is_checked_before_anything_runs(tmp_path, capsys):
     assert "unknown mode" in capsys.readouterr().err
 
 
-def test_rejects_models_the_pod_does_not_serve(tmp_path, capsys):
+def test_a_model_served_elsewhere_runs_and_starts_no_ollama(tmp_path):
+    """Any provider is accepted. With no ollama model in the queue,
+    --serve-ollama starts nothing and pulls nothing."""
     path = write_defn(tmp_path, "x", models=[{"provider": "runpod", "model": "qwen3"}])
-    with pytest.raises(SystemExit):
-        run(tmp_path, [str(path), "--no-sync"], run_def=StubRun())
-    assert "another provider" in capsys.readouterr().err
+    stub, started, calls = StubRun(), [], []
+    assert run(tmp_path, [str(path), "--no-sync", "--serve-ollama"], run_def=stub,
+               server_factory=lambda: started.append(1),
+               ollama=lambda args: calls.append(args) or 0) == 0
+    assert stub.order == ["x"] and started == [] and calls == []
+
+
+def test_a_mixed_queue_serves_only_its_ollama_models(tmp_path):
+    path = write_defn(tmp_path, "x", models=[{"provider": "anthropic", "model": "claude-opus-5-5"},
+                                             {"model": "llama3.1"}])
+    assert podrunner.plan([path])[0].models == ["llama3.1"]
+
+
+def test_case0_records_no_compute_for_a_model_served_elsewhere(tmp_path, monkeypatch):
+    monkeypatch.setattr(case0, "RACER_CHECK", Path(__file__))
+    monkeypatch.setattr(case0, "toolchain", lambda: {})
+    monkeypatch.setattr(case0, "run_cell", lambda *a: 0)
+    monkeypatch.setattr("tbd.eval.runpod_client.health", lambda endpoint: None)
+    monkeypatch.setenv("TBD_GPU", "NVIDIA L40S")
+    monkeypatch.setenv("TBD_HOST_ID", "pod-1")
+    assert case0.main(["--provider", "runpod", "--endpoint", "ep", "--model", "qwen3",
+                       "--samples", "1", "--experiment", "e", "--out", str(tmp_path)]) == 0
+    cfg = json.loads(next(tmp_path.glob("e/jobs/*/config.json")).read_text())
+    assert cfg["compute"] is None
 
 
 def test_a_sync_target_or_no_sync_is_required(tmp_path, capsys):

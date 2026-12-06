@@ -1,0 +1,55 @@
+# The first full-game run (tbd-ugo.11): three game ideas, three frontier models,
+# one sample each, which makes 9 games. It shows whether
+# these models can write a whole 2600 game through the full-game task
+# (tasks/design3/, tbd.eval.games), how long a game takes and what it costs.
+# The live demo's time limit and retry count are set from its results.
+#
+# The ideas are the task's three variants: canonical (a frog and traffic),
+# caveman and robot.
+#
+# The models are finalists of Metergraph's 2026-12-01 report on Tier 1
+# (docs/results.md, "Independent results") that cost under $1 for its nine
+# problems and passed at least eight: Sol 6.2, Terra 6.1 and Haiku 5.5.
+# Sol 6.1 also qualifies. Sol and Terra are both OpenAI's, so these are two
+# families, not three; Kimi K2.7 Code, the report's third family, cost $1.11.
+#
+# All three models are called through OpenRouter with one key. The key is in
+# the gitignored .env.openrouter, which nothing loads by itself:
+#
+#   set -a; . ./.env.openrouter; set +a
+#   python -m tbd.eval.experiment experiments.d/design3-first.yaml --dry-run
+#   python -m tbd.eval.experiment experiments.d/design3-first.yaml
+#   python -m tbd.eval.gamesheet experiments/design3-first    # the image of all 9
+#
+# Run design3-first-dry.yaml first and read its request and reply.
+experiment: design3-first
+
+models:
+  - { provider: openai-compat, model: openai/gpt-6.2-sol }
+  - { provider: openai-compat, model: openai/gpt-6.1-terra }
+  - { provider: openai-compat, model: anthropic/claude-haiku-5.5 }
+
+base_url: https://openrouter.ai/api/v1
+api_key_env: TBD_OPENROUTER_API_KEY
+
+facts: [none]
+
+tasks:
+  - { id: design3, variants: [caveman, robot, canonical] }
+
+# A program that doesn't assemble, or doesn't hold a stable frame, gets up to
+# three more tries with the assembler's or the check's message.
+modes: [tool-feedback]
+retries: 3
+
+samples: 1
+seed: 42
+temperature: 0.7
+timeout: 900
+# Reasoning counts against max_tokens. At OpenRouter's default effort, Haiku
+# spent a 32,000-token cap on reasoning alone and returned no program.
+max_tokens: 64000
+reasoning_effort: low
+
+# The nine jobs are nine separate requests to a hosted API.
+parallel: 9

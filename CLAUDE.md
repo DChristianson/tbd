@@ -77,7 +77,10 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   model clients. `tasks.py` / `checks.py` — task specs and running their
   checks. `facts.py` — the fact store (`facts/*.toml`, see facts/README.md). `case0.py` — the eval CLI (`--task`, `--variant`). `regrade.py` — re-grade
   saved attempts. `report.py` — grid report over saved experiments. `designs.py` — design
-  tasks: parse a sprite reply, write design.json / design.png. `frames.py` —
+  tasks: parse a sprite reply, write design.json / design.png. `games.py` — full-game
+  tasks (`tasks/design3/`): parse a reply's name, manual and character, save
+  them with a screenshot, pick what to show for a sample. `gamesheet.py` — one
+  image of an experiment's games. `frames.py` —
   draw a program's frames as PNG / APNG from `racer-check --frames`, with the
   NTSC and PAL palettes in `palette.py`. `catalog.py` —
   the design catalog: dedupe an experiment's sprites, diversity metrics,

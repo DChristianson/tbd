@@ -8,10 +8,13 @@ This is the entrypoint of the pod-runner image (docker/worker.Dockerfile, target
 docs/design/execution.md, "Pod runner"). It runs where the model runs: Ollama
 in the same container, so there is no laptop and no network hop involved.
 
-1. Every definition is loaded and checked before anything starts. Each model
-   must use the ollama provider, since the pod serves its models itself.
-2. With --serve-ollama it starts `ollama serve` and waits until it answers.
-   It pulls each model just before the first job that uses it. Once no job
+1. Every definition is loaded and checked before anything starts. A model
+   may use any provider. One served elsewhere (anthropic, openai-compat,
+   runpod) needs its credentials in the environment, as it does anywhere,
+   and nothing else from this machine, so a CPU machine can run it.
+2. With --serve-ollama, and a definition that has an ollama model, it starts
+   `ollama serve` and waits until it answers. With no ollama model in the
+   queue it starts nothing. It pulls each model just before the first job that uses it. Once no job
    left needs a model, it removes it before pulling the next (PodModels).
    Jobs run grouped by model, so the disk holds about one model at a time:
    the T1 baseline's largest is 19 GB, and all six together are 74 GB.
@@ -443,7 +446,7 @@ class PodModels:
 class Item:
     path: Path
     name: str          # the experiment, i.e. the folder under --out
-    models: list[str]  # Ollama models it uses, in order
+    models: list[str]  # the Ollama models it uses, in order (other providers' are not here)
 
 
 def plan(paths: list[Path]) -> list[Item]:
@@ -451,12 +454,8 @@ def plan(paths: list[Path]) -> list[Item]:
     items = []
     for path in paths:
         defn, jobs = experiment.load(path)
-        other = sorted({f"{j.model} ({j.provider})" for j in jobs if j.provider != "ollama"})
-        if other:
-            raise experiment.DefinitionError(
-                f"{path}: the pod serves its own models through Ollama; these use another "
-                f"provider: {', '.join(other)}")
-        items.append(Item(Path(path), defn["experiment"], list(dict.fromkeys(j.model for j in jobs))))
+        items.append(Item(Path(path), defn["experiment"],
+                          list(dict.fromkeys(j.model for j in jobs if j.provider == "ollama"))))
     return items
 
 
@@ -627,7 +626,7 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ol
 
     models = list(dict.fromkeys(m for item in items for m in item.models))
     log(f"{len(items)} definition(s): {', '.join(str(i.path) for i in items)}")
-    log(f"models: {', '.join(models)}")
+    log(f"ollama models: {', '.join(models) or '(none: every model is served elsewhere)'}")
     log(f"run code: {run_code}")
     log(f"sync: {sink}")
     log(f"maximum lifetime: {lifetime_s:.0f}s; on exit: {args.on_exit or '(nothing)'}")
@@ -646,7 +645,8 @@ def main(argv: list[str] | None = None, *, run_def=run_definition, ollama=run_ol
 
     previous = {s: signal.signal(s, on_signal) for s in (signal.SIGINT, signal.SIGTERM)}
     sync = Syncer(sink)
-    server = server_factory() if args.serve_ollama else None
+    # Ollama is started only for a queue that has an ollama model.
+    server = server_factory() if args.serve_ollama and models else None
     archive = (functools.partial(write_archive, dest=sink.dest, run=run_code)
                if isinstance(sink, LocalDirSink) else None)
     finish = Finish(items, args.out, sync, server, args.on_exit, run_shell, archive)
