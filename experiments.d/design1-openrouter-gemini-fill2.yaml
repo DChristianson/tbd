@@ -1,0 +1,28 @@
+# Fills in two of Gemini 4 Argon's crabs in the character study (tbd-2u0.9).
+# In design1-openrouter-topup, the last two crab requests (samples 43 and 44)
+# got no reply: OpenRouter closed one stream after one chunk and the other
+# connection before any. That left Gemini with 48 crabs where every other
+# subject has 50. The seed starts at 92, after the top-up's last (91).
+#
+# This is the second try. The first, as design1-openrouter-gemini-fill, failed
+# the same two ways on 2026-12-07; a failed job folder is never reused, so
+# the retry runs under this new name.
+#
+#   set -a; . ./.env.openrouter; set +a
+#   python -m tbd.eval.experiment experiments.d/design1-openrouter-gemini-fill2.yaml
+experiment: design1-openrouter-gemini-fill2
+models:
+  - { provider: openai-compat, model: google/gemini-4-argon }
+base_url: https://openrouter.ai/api/v1
+api_key_env: TBD_OPENROUTER_API_KEY
+facts: [none]
+tasks:
+  - { id: design1, variants: [crab] }
+modes: [one-shot]
+samples: 2
+seed: 92
+temperature: 0.7
+max_tokens: 32000
+reasoning_effort: high
+timeout: 900
+parallel: 1

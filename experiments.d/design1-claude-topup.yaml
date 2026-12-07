@@ -1,0 +1,32 @@
+# Tops up the Claude artists in the character study (tbd-2u0.9) from 20 to 50
+# sprites per subject. Claude Haiku, Sonnet and Opus 5.5 each drew 20 per
+# subject in experiments/design1-{haiku,sonnet,opus}. A finished job can't take
+# more samples (its folder is never reused), so the other 30 run here as a
+# separate experiment.
+#
+# The settings are the same as those three runs. The seed starts at 62, so the
+# samples here are numbered on from the 20 already drawn (42 to 61). Claude
+# takes no seed, but the record then says which sample is which.
+#
+# Estimated cost, from the first runs' token counts: about $3 for all three
+# models together, most of it Opus.
+#
+#   set -a; . ./.env.anthropic; set +a
+#   python -m tbd.eval.experiment experiments.d/design1-claude-topup.yaml
+experiment: design1-claude-topup
+models:
+  - { provider: anthropic, model: claude-haiku-5-5 }
+  - { provider: anthropic, model: claude-sonnet-5-5 }
+  - { provider: anthropic, model: claude-opus-5-5 }
+facts: [none]
+tasks:
+  - { id: design1, variants: all }
+modes: [one-shot]
+samples: 30
+seed: 62
+temperature: 0.7
+max_tokens: 32000
+effort: high
+timeout: 900
+# Fifteen jobs of short requests to a hosted API.
+parallel: 5

@@ -1,0 +1,25 @@
+# Fills in Sol 6.2's missing sprites in the character study (tbd-2u0.9).
+# In design1-openrouter-topup, OpenRouter's per-minute limit for new accounts
+# (HTTP 429) refused 7 of Sol's 45 requests in each subject, because all 20
+# jobs ran at once. Those samples have no sprite, so Sol had 43 per subject
+# where the other models have 50. This draws the 7 missing per subject with
+# one job at a time. The seed starts at 92, after the top-up's last (91).
+#
+#   set -a; . ./.env.openrouter; set +a
+#   python -m tbd.eval.experiment experiments.d/design1-openrouter-sol-fill.yaml
+experiment: design1-openrouter-sol-fill
+models:
+  - { provider: openai-compat, model: openai/gpt-6.2-sol }
+base_url: https://openrouter.ai/api/v1
+api_key_env: TBD_OPENROUTER_API_KEY
+facts: [none]
+tasks:
+  - { id: design1, variants: all }
+modes: [one-shot]
+samples: 7
+seed: 92
+temperature: 0.7
+max_tokens: 32000
+reasoning_effort: high
+timeout: 900
+parallel: 1

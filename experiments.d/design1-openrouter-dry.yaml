@@ -1,0 +1,35 @@
+# Frontier models outside Claude draw the character study's sprites
+# (tbd-2u0.9): one model from each of OpenAI, Google, xAI and Moonshot,
+# all called through OpenRouter with one key. They are the models that ran
+# the full-game task through OpenRouter (design3-first.yaml,
+# design3-third-family.yaml).
+#
+# The dry run is one crab per model. Read each request and reply before
+# running design1-openrouter-trial.yaml.
+#
+# The settings follow the Claude runs (experiments/design1-opus and others):
+# one-shot, no facts, temperature 0.7. The Claude runs used effort high, so
+# these models get OpenRouter's reasoning effort high. Reasoning counts
+# against max_tokens, which is why the cap is the Claude runs' 32,000.
+#
+#   set -a; . ./.env.openrouter; set +a
+#   python -m tbd.eval.experiment experiments.d/design1-openrouter-dry.yaml
+experiment: design1-openrouter-dry
+models:
+  - { provider: openai-compat, model: openai/gpt-6.2-sol }
+  - { provider: openai-compat, model: google/gemini-4-argon }
+  - { provider: openai-compat, model: x-ai/grok-4.7 }
+  - { provider: openai-compat, model: moonshotai/kimi-k2.7-code }
+base_url: https://openrouter.ai/api/v1
+api_key_env: TBD_OPENROUTER_API_KEY
+facts: [none]
+tasks:
+  - { id: design1, variants: [crab] }
+modes: [one-shot]
+samples: 1
+seed: 42
+temperature: 0.7
+max_tokens: 32000
+reasoning_effort: high
+timeout: 900
+parallel: 4
