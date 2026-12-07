@@ -1,0 +1,40 @@
+# Tops up the OpenRouter artists in the character study (tbd-2u0.9) from 5 to
+# 50 sprites per subject, so they match the Claude artists (50 per subject,
+# see design1-claude-topup.yaml). The first 5 per subject are the trial in
+# experiments/design1-openrouter-trial. A finished job can't take more
+# samples, so the other 45 run here as a separate experiment.
+#
+# The settings are the trial's. The seed starts at 47, so the samples here
+# are numbered on from the trial's (42 to 46).
+#
+# Gemini 4 Argon stays at reasoning effort high, like the other models. A
+# trial at low (design1-openrouter-trial-gemini-low.yaml) cost about a
+# twentieth as much, but its sprites were less varied: all five crabs shared
+# the same top rows. The catalog measures diversity, so low would change the
+# result as well as the cost.
+#
+# Estimated cost, from the trial: about $22, of which Gemini is about $17.
+#
+#   set -a; . ./.env.openrouter; set +a
+#   python -m tbd.eval.experiment experiments.d/design1-openrouter-topup.yaml
+experiment: design1-openrouter-topup
+models:
+  - { provider: openai-compat, model: openai/gpt-6.2-sol }
+  - { provider: openai-compat, model: google/gemini-4-argon }
+  - { provider: openai-compat, model: x-ai/grok-4.7 }
+  - { provider: openai-compat, model: moonshotai/kimi-k2.7-code }
+base_url: https://openrouter.ai/api/v1
+api_key_env: TBD_OPENROUTER_API_KEY
+facts: [none]
+tasks:
+  - { id: design1, variants: all }
+modes: [one-shot]
+samples: 45
+seed: 47
+temperature: 0.7
+max_tokens: 32000
+reasoning_effort: high
+timeout: 900
+# All twenty jobs at once: the Gemini jobs take longest, so this starts them
+# straight away instead of after the other models' jobs.
+parallel: 20

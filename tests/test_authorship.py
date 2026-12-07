@@ -265,3 +265,20 @@ def test_cli_refuses_a_folder_it_did_not_write(experiment, tmp_path):
     empty = tmp_path / "empty"
     empty.mkdir()
     assert authorship.main([str(experiment), "--out", str(empty), "--min-per-author", "50"]) == 0
+
+
+def test_cli_reads_several_folders_as_one(experiment, tmp_path, capsys):
+    rng = random.Random(14)
+    topup = tmp_path / "topup"
+    write_job(topup / "jobs", "model-a-crab", model="model-a", variant="crab",
+              designs=[(noisy(rng, TOP_HEAVY), True, "n", "x") for _ in range(3)])
+    with pytest.raises(SystemExit):
+        authorship.main([str(experiment), str(topup)])
+    assert "--out is required" in capsys.readouterr().err
+    out = tmp_path / "both"
+    assert authorship.main([str(experiment), str(topup), "--out", str(out),
+                            "--min-per-author", "50"]) == 0
+    assert "model-a 15" in capsys.readouterr().out
+    result = json.loads((out / "authorship.json").read_text())
+    assert result["sources"] == [str(experiment.resolve()), str(topup.resolve())]
+    assert f"`{topup.resolve()}`" in (out / "report.md").read_text()

@@ -3,8 +3,11 @@ bitmap alone? (docs/design/character-study.md, "Authorship score").
 
     python -m tbd.eval.authorship experiments/<exp> [--out DIR] [--folds 5]
         [--seed 42] [--normalized] [--min-per-author N]
+    python -m tbd.eval.authorship experiments/<exp1> experiments/<exp2> ... --out DIR
 
-Reads the same designs as the catalog (tbd.eval.catalog.load_designs) and
+Reads the same designs as the catalog (tbd.eval.catalog.load_designs), from
+one folder or several read together (as the catalog does; --out is then
+required), and
 writes DIR (default experiments/<exp>/authorship/): authorship.json and a
 short report.md. The output is derived. It is rebuilt from scratch on every
 run, and nothing under the attempts is written.
@@ -42,7 +45,9 @@ Authors
     over the models only and once with the human author.
 
 authorship.json
-    {"authorship_version": 1, "source": <path given>, "folds": k, "seed": s,
+    {"authorship_version": 1, "source": <path given, or the common parent of several>,
+     "sources": [<each path given, as tbd.eval.catalog.source_names records it>],
+     "folds": k, "seed": s,
      "min_per_author": n, "skipped": {"failed": n, "no_design": n},
      "human": {"sprites": n, "rejected": n, "by_subject": {"task/variant": n}},
      "runs": [{"name": "models/as_written", "authors_set": "models" | "models+human",
@@ -76,7 +81,8 @@ import warnings
 from collections import Counter
 from pathlib import Path
 
-from tbd.eval.catalog import Design, design_key, find_job_dirs, load_designs, normalize
+from tbd.eval.catalog import (Design, add_sources_argument, check_sources, design_key,
+                              load_designs, normalize, source_names, source_root)
 from tbd.eval.designs import grade_sprite, parse_sprite
 from tbd.eval.tasks import task_dir
 from tbd.paths import TASKS
@@ -278,7 +284,8 @@ def summary_line(run: dict, named: bool = True) -> str:
 
 def render_report(result: dict) -> str:
     out = ["# Authorship score", "",
-           f"Source: `{result['source']}`. Logistic regression on the 8 x 16 bitmap, "
+           "Source: " + ", ".join(f"`{s}`" for s in result.get("sources") or [result["source"]])
+           + ". Logistic regression on the 8 x 16 bitmap, "
            f"grouped {result['folds']}-fold cross-validation (copies of a design share a "
            f"fold), seed {result['seed']}. Authors with fewer than "
            f"{result['min_per_author']} samples are left out of a run.", ""]
@@ -326,10 +333,10 @@ def _safe_out(out: Path, job_dirs: list[Path]) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("experiment", type=Path,
-                   help="experiment folder (experiments/<exp>), run-code folder or job folder")
+    add_sources_argument(p)
     p.add_argument("--out", type=Path, default=None,
-                   help="output folder (default: <experiment>/authorship)")
+                   help="output folder (default: <experiment>/authorship; required with "
+                        "several folders)")
     p.add_argument("--folds", type=int, default=5, help="cross-validation folds (default 5)")
     p.add_argument("--seed", type=int, default=42, help="fold shuffle seed (default 42)")
     p.add_argument("--normalized", action="store_true",
@@ -337,12 +344,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--min-per-author", type=int, default=DEFAULT_MIN_PER_AUTHOR,
                    help=f"leave out authors with fewer samples (default {DEFAULT_MIN_PER_AUTHOR})")
     args = p.parse_args(argv)
-    if not args.experiment.is_dir():
-        p.error(f"{args.experiment} is not a folder")
     if args.folds < 2:
         p.error("--folds must be at least 2")
-    out = args.out or args.experiment / "authorship"
-    problem = _safe_out(out, find_job_dirs(args.experiment))
+    out, job_dirs = check_sources(p, args.experiment, args.out, "authorship")
+    problem = _safe_out(out, job_dirs)
     if problem:
         p.error(problem)
     skipped: Counter = Counter()
@@ -355,7 +360,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {e}", file=sys.stderr)
         return 2
     by_subject = Counter(f"{d.task}/{d.variant}" for d in human)
-    result = {"authorship_version": AUTHORSHIP_VERSION, "source": str(args.experiment),
+    result = {"authorship_version": AUTHORSHIP_VERSION, "source": str(source_root(args.experiment)),
+              "sources": source_names(args.experiment),
               "folds": args.folds, "seed": args.seed, "min_per_author": args.min_per_author,
               "skipped": {"failed": skipped["failed"], "no_design": skipped["no_design"]},
               "human": {"sprites": len(human), "rejected": sum(rejected.values()),

@@ -2,11 +2,18 @@
 (docs/design/character-study.md, "The catalog").
 
     python -m tbd.eval.catalog experiments/<exp> [--out DIR]
+    python -m tbd.eval.catalog experiments/<exp1> experiments/<exp2> ... --out DIR
 
 Reads every passing attempt's design.json and writes DIR (default
 experiments/<exp>/catalog/): catalog.json for the scoring steps and index.html,
 a self-contained contact sheet per subject. The catalog is derived. It is
 rebuilt from scratch on every run, and nothing under the attempts is written.
+
+Several folders are read as one set of designs, for a model whose samples were
+drawn over several experiments (a first run, then top-ups). Name each one: a
+glob would also pick up dry runs and runs with other settings, whose designs
+would be counted under the same model. --out is then required, and a job
+folder reached through two of the folders given is refused.
 
 The experiment folder may hold jobs/ directly, run-code folders that each hold
 jobs/ (experiments/<exp>/<run-code>/jobs/..., as a pod run syncs them), or
@@ -39,7 +46,8 @@ Public API, for the scoring steps (fidelity, authorship):
     normalize(rows) -> list[str]
         The cropped rows themselves.
     load_designs(path) -> list[Design]
-        Every catalogued attempt under an experiment, run-code or job folder.
+        Every catalogued attempt under an experiment, run-code or job folder,
+        or under each of a list of them.
         A Design has model, task, variant, subject (= (task, variant)), run
         (run-code folder or None), job, sample, attempt, path (the attempt
         folder), rows (as written), name, note (both model-written and
@@ -54,7 +62,8 @@ Public API, for the scoring steps (fidelity, authorship):
         The content of catalog.json (CATALOG_VERSION; schema below).
 
 catalog.json
-    {"catalog_version": 1, "source": <path given>,
+    {"catalog_version": 1, "source": <path given, or the common parent of several>,
+     "sources": [<each path given, relative to the checkout when inside it>],
      "normalisation": <one-line rule>, "near_pixels": NEAR_PIXELS,
      "skipped": {"failed": n, "no_design": n},
      "subjects": [{"task", "variant", "samples", "distinct",
@@ -89,13 +98,16 @@ import hashlib
 import html
 import json
 import math
+import os
 import shutil
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Iterable
 
 from tbd.eval.designs import sprite_png
 from tbd.eval.report import job_dirs, load_job
+from tbd.paths import ROOT
 
 CATALOG_VERSION = 1
 NEAR_PIXELS = 3   # contact-sheet neighbours: at most this many pixels apart
@@ -156,10 +168,56 @@ class Design:
         return design_id(self.key)
 
 
-def find_job_dirs(path: Path) -> list[Path]:
+Sources = Path | str | Iterable[Path | str]
+
+
+def as_paths(source: Sources) -> list[Path]:
+    """One path, or a list of them, as a list of Paths."""
+    if isinstance(source, (str, os.PathLike)):
+        return [Path(source)]
+    return [Path(s) for s in source]
+
+
+def _job_dirs(source: Sources):
+    """report.job_dirs over each path. Raises ValueError when one job folder
+    is reached through two of the paths, since its designs would count twice."""
+    seen: dict[Path, Path] = {}
+    out = []
+    for path in as_paths(source):
+        for j in job_dirs(path):
+            r = j.path.resolve()
+            if r in seen:
+                raise ValueError(f"the job folder {j.path} is under both {seen[r]} and {path}")
+            seen[r] = path
+            out.append(j)
+    return out
+
+
+def find_job_dirs(source: Sources) -> list[Path]:
     """Job folders under an experiment folder (its jobs/ and each run-code
-    folder's jobs/), under a run-code folder, or the path itself if it is a job."""
-    return [j.path for j in job_dirs(path)]
+    folder's jobs/), under a run-code folder, or the path itself if it is a job;
+    given a list of paths, those under each in turn."""
+    return [j.path for j in _job_dirs(source)]
+
+
+def source_names(source: Sources) -> list[str]:
+    """Each path, as recorded in an output: relative to the checkout when it
+    is inside it, else absolute. The same folders give the same names from
+    any working directory."""
+    out = []
+    for p in as_paths(source):
+        p = p.resolve()
+        out.append(str(p.relative_to(ROOT)) if p.is_relative_to(ROOT) else str(p))
+    return out
+
+
+def source_root(source: Sources) -> Path:
+    """The folder that output paths are relative to: the one path given, or
+    the deepest folder that holds all of several."""
+    paths = as_paths(source)
+    if len(paths) == 1:
+        return paths[0]
+    return Path(os.path.commonpath([p.resolve() for p in paths]))
 
 
 def _read_design(folder: Path) -> dict | None:
@@ -208,11 +266,12 @@ def load_job_designs(job_dir: Path, run: str | None = None,
     return out
 
 
-def load_designs(path: Path, skipped: Counter | None = None) -> list[Design]:
-    """Every catalogued design under an experiment, run-code or job folder.
+def load_designs(path: Sources, skipped: Counter | None = None) -> list[Design]:
+    """Every catalogued design under an experiment, run-code or job folder, or
+    under each of a list of them (see find_job_dirs).
     Pass a Counter as `skipped` to learn how many samples were left out
     ("failed": no passing attempt; "no_design": design.json missing or blank)."""
-    return [d for j in job_dirs(path) for d in load_job_designs(j.path, j.run, skipped)]
+    return [d for j in _job_dirs(path) for d in load_job_designs(j.path, j.run, skipped)]
 
 
 # ---------------------------------------------------------------- metrics
@@ -299,10 +358,12 @@ def near_groups(designs: dict[str, list[str]], limit: int = NEAR_PIXELS
 
 # ---------------------------------------------------------------- catalog
 
-def build_catalog(designs: list[Design], source: Path | str | None = None,
+def build_catalog(designs: list[Design], source: Sources | None = None,
                   skipped: Counter | dict | None = None) -> dict:
-    """catalog.json's content (see the module docstring for the schema)."""
-    source = Path(source) if source is not None else None
+    """catalog.json's content (see the module docstring for the schema).
+    `source` is the path or paths the designs were loaded from."""
+    sources = as_paths(source) if source is not None else []
+    source = source_root(sources) if sources else None
     by_subject: dict[tuple[str, str], list[Design]] = {}
     for d in designs:
         by_subject.setdefault(d.subject, []).append(d)
@@ -336,6 +397,7 @@ def build_catalog(designs: list[Design], source: Path | str | None = None,
             "designs": entries})
     return {"catalog_version": CATALOG_VERSION,
             "source": str(source) if source is not None else None,
+            "sources": source_names(sources),
             "normalisation": NORMALISATION, "near_pixels": NEAR_PIXELS,
             "skipped": {"failed": (skipped or {}).get("failed", 0),
                         "no_design": (skipped or {}).get("no_design", 0)},
@@ -345,10 +407,12 @@ def build_catalog(designs: list[Design], source: Path | str | None = None,
 def _attempt_record(d: Design, source: Path | None) -> dict:
     path = d.path
     if source is not None:
-        try:
-            path = d.path.relative_to(source)
-        except ValueError:
-            pass
+        for base, p in ((source, d.path), (source.resolve(), d.path.resolve())):
+            try:
+                path = p.relative_to(base)
+                break
+            except ValueError:
+                pass
     return {"model": d.model, "run": d.run, "job": d.job, "sample": d.sample,
             "attempt": d.attempt, "path": str(path), "rows": list(d.rows),
             "name": d.name, "note": d.note}
@@ -402,11 +466,12 @@ def _card(entry: dict) -> str:
 
 
 def render_html(catalog: dict) -> str:
+    where = ", ".join(catalog.get("sources") or []) or catalog.get("source") or ""
     out = ["<!doctype html><html><head><meta charset=utf-8>",
            '<meta name=viewport content="width=device-width,initial-scale=1">',
-           f"<title>Design catalog: {_e(catalog.get('source') or '')}</title>",
+           f"<title>Design catalog: {_e(where)}</title>",
            f"<style>{STYLE}</style></head><body>",
-           f"<h1>Design catalog</h1><p class=muted>{_e(catalog.get('source') or '')}. "
+           f"<h1>Design catalog</h1><p class=muted>{_e(where)}. "
            f"Same design = {_e(catalog['normalisation'])}. Dashed boxes group near neighbours "
            f"(at most {catalog['near_pixels']} pixels apart) for browsing only; they are "
            f"never merged and no metric uses them. Skipped samples: "
@@ -437,6 +502,31 @@ def render_html(catalog: dict) -> str:
 
 # ---------------------------------------------------------------- CLI
 
+def add_sources_argument(p: argparse.ArgumentParser) -> None:
+    """The positional folders shared by catalog, authorship and describe."""
+    p.add_argument("experiment", type=Path, nargs="+", metavar="FOLDER",
+                   help="experiment folder (experiments/<exp>), run-code folder or job folder; "
+                        "name several to read their designs together")
+
+
+def check_sources(p: argparse.ArgumentParser, folders: list[Path], out: Path | None,
+                  default_name: str) -> tuple[Path, list[Path]]:
+    """The output folder and every job folder, after checking the folders
+    given; a problem exits through p.error. Without --out the output goes in
+    the one folder given, as <folder>/<default_name>."""
+    for f in folders:
+        if not f.is_dir():
+            p.error(f"{f} is not a folder")
+    if out is None:
+        if len(folders) > 1:
+            p.error("--out is required when more than one folder is given")
+        out = folders[0] / default_name
+    try:
+        return out, find_job_dirs(folders)
+    except ValueError as e:
+        p.error(str(e))
+
+
 def _safe_out(out: Path, job_dirs: list[Path]) -> str | None:
     """Why `out` can't be (re)written, or None. It must not contain or sit
     inside a job folder, and an existing folder must be an earlier catalog."""
@@ -453,15 +543,12 @@ def _safe_out(out: Path, job_dirs: list[Path]) -> str | None:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("experiment", type=Path,
-                   help="experiment folder (experiments/<exp>), run-code folder or job folder")
+    add_sources_argument(p)
     p.add_argument("--out", type=Path, default=None,
-                   help="output folder (default: <experiment>/catalog)")
+                   help="output folder (default: <experiment>/catalog; required with "
+                        "several folders)")
     args = p.parse_args(argv)
-    if not args.experiment.is_dir():
-        p.error(f"{args.experiment} is not a folder")
-    out = args.out or args.experiment / "catalog"
-    job_dirs = find_job_dirs(args.experiment)
+    out, job_dirs = check_sources(p, args.experiment, args.out, "catalog")
     problem = _safe_out(out, job_dirs)
     if problem:
         p.error(problem)

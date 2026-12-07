@@ -4,6 +4,7 @@ the output files and escaping model-written text."""
 
 import json
 import math
+from pathlib import Path
 
 import pytest
 
@@ -215,3 +216,65 @@ def test_cli_refuses_an_output_folder_it_does_not_own(experiment, tmp_path):
     assert (other / "keep.txt").exists()
     with pytest.raises(SystemExit):
         catalog.main([str(experiment), "--out", str(experiment / "jobs" / "a-crab" / "c")])
+
+
+# ---------------------------------------------------------------- several folders
+
+@pytest.fixture
+def topup(tmp_path):
+    """A second experiment that adds samples for model-a, as a top-up run does."""
+    exp = tmp_path / "topup"
+    write_job(exp / "jobs", "a-crab", model="model-a", variant="crab",
+              designs=[(DUDE, True, "Crab Again", "more")])
+    return exp
+
+
+def test_several_folders_are_read_as_one_set(experiment, topup):
+    both = load_designs([experiment, topup])
+    assert len(both) == len(load_designs(experiment)) + 1
+    assert [j.name for j in find_job_dirs([experiment, topup])][-1] == "a-crab"
+    crabs = build_catalog(both, [experiment, topup])["subjects"][0]
+    # model-a's sprites from both folders count as one author.
+    assert crabs["models"]["model-a"]["samples"] == 4
+
+
+def test_a_job_folder_reached_twice_is_refused(experiment):
+    with pytest.raises(ValueError, match="under both"):
+        load_designs([experiment, experiment / "jobs" / "a-crab"])
+
+
+def test_several_folders_record_each_and_paths_from_their_parent(experiment, topup):
+    cat = build_catalog(load_designs([experiment, topup]), [experiment, topup])
+    assert cat["source"] == str(experiment.parent.resolve())
+    assert cat["sources"] == [str(experiment.resolve()), str(topup.resolve())]
+    paths = {a["path"] for s in cat["subjects"] for d in s["designs"] for a in d["attempts"]}
+    assert "topup/jobs/a-crab/sample-00/attempt-1" in paths
+    assert "exp/jobs/a-crab/sample-00/attempt-1" in paths
+    # One folder: unchanged, paths relative to it.
+    one = build_catalog(load_designs(experiment), experiment)
+    assert one["source"] == str(experiment) and one["sources"] == [str(experiment.resolve())]
+    assert "jobs/a-crab/sample-00/attempt-1" in {
+        a["path"] for s in one["subjects"] for d in s["designs"] for a in d["attempts"]}
+
+
+def test_sources_inside_the_checkout_are_named_from_its_root(monkeypatch, tmp_path):
+    monkeypatch.setattr(catalog, "ROOT", tmp_path.resolve())
+    (tmp_path / "experiments" / "e").mkdir(parents=True)
+    monkeypatch.chdir(tmp_path / "experiments")
+    assert catalog.source_names([Path("e"), tmp_path / "experiments" / "e", Path("/")]) \
+        == ["experiments/e", "experiments/e", "/"]
+
+
+def test_cli_reads_several_folders_and_needs_out(experiment, topup, tmp_path, capsys):
+    with pytest.raises(SystemExit):
+        catalog.main([str(experiment), str(topup)])
+    assert "--out is required" in capsys.readouterr().err
+    with pytest.raises(SystemExit):
+        catalog.main([str(experiment), str(experiment), "--out", str(tmp_path / "out")])
+    assert "under both" in capsys.readouterr().err
+    out = tmp_path / "out"
+    assert catalog.main([str(experiment), str(topup), "--out", str(out)]) == 0
+    assert "crab: 3 distinct of 6" in capsys.readouterr().out
+    assert str(topup) in (out / "index.html").read_text()
+    with pytest.raises(SystemExit):   # inside the second folder's job
+        catalog.main([str(experiment), str(topup), "--out", str(topup / "jobs" / "a-crab" / "c")])
