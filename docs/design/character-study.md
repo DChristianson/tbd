@@ -124,6 +124,20 @@ time, and it never changes the attempts. It reads the experiment's `jobs/`
 folder and also the `jobs/` folder inside each run-code folder, which is where
 a pod run puts its jobs.
 
+A model's samples can be spread over several experiments, such as a first run
+and the top-ups that add more samples later. The catalog, the authorship score
+and the fidelity score therefore accept several experiment folders and read
+them as one set of designs. A sprite counts for the model named in its job's
+`config.json`, whichever folder it is in. The folders must be named one by
+one, because a wildcard would also pick up dry runs and runs made with other
+settings, and their sprites would count under the same model names. With
+several folders, `--out` is required, since no single experiment owns the
+result. A job folder that two of the given folders both contain is refused,
+because its sprites would otherwise be counted twice. Each output records the
+folders it read under `sources`. The fidelity score keeps them in its
+`settings.json`, so a later run into the same folder with a different list is
+refused rather than mixing descriptions of two sets of sprites.
+
 Two designs count as the same design only when their pixels match exactly,
 apart from position. The match ignores blank rows above and below the figure,
 and blank columns to its left. This makes a sprite drawn one pixel lower or

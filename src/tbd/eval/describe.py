@@ -4,7 +4,10 @@
     python -m tbd.eval.describe experiments/<exp> \\
         --describer anthropic:claude-haiku-5-5 --describer ollama:mistral-small3.2 \\
         --judge ollama:phi4 [--embed nomic-embed-text] [--repeats 3] \\
-        [--as image|rows] [--limit N] [--num-thread N] [--dry-run]
+        [--as image|rows] [--limit N] [--num-thread N] [--out DIR] [--dry-run]
+
+Several experiment folders can be named; their designs are read together, as
+the catalog does (tbd.eval.catalog), and --out is then required.
 
 For each describer, every distinct design (catalog key) is described
 `--repeats` times. The describer gets only the sprite, never the prompt, NAME
@@ -34,10 +37,13 @@ author's score is the mean over its samples, so a design drawn 30 times counts
 (attempts), with a fixed seed. The spread across repeats is reported apart,
 as the describer's own inconsistency.
 
-Output, under experiments/<exp>/describe/:
+Output, under DIR (default experiments/<exp>/describe/):
 
-    <describer-id>/settings.json     everything that would change a result;
-                                     a later run with other settings is refused
+    <describer-id>/settings.json     everything that would change a result,
+                                     including the folders read ("sources");
+                                     a later run with other settings is refused.
+                                     A settings.json written before "sources"
+                                     was recorded accepts any folders
     <describer-id>/records/<design-id>.r<k>.json
                                      one per design and repeat: the describe
                                      request and reply, the embedding model and
@@ -71,7 +77,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from tbd.eval import tasks
-from tbd.eval.catalog import design_id, design_key, find_job_dirs, load_designs
+from tbd.eval.catalog import (Sources, add_sources_argument, check_sources, design_id,
+                              design_key, load_designs, source_names)
 from tbd.eval.designs import parse_sprite, sprite_png
 from tbd.eval.models import (MAX_OUTPUT_TOKENS, OLLAMA, REQUEST_TIMEOUT_S, RequestFailed,
                              ServerError, embed_body)
@@ -529,7 +536,7 @@ class Plan:
     designs: dict[str, Sample]     # design id -> a sample with that key (first seen)
 
 
-def make_plan(exp: Path, *, random_per_subject: int, seed: int, limit: int | None = None,
+def make_plan(exp: Sources, *, random_per_subject: int, seed: int, limit: int | None = None,
               root: Path = TASKS) -> Plan:
     model = model_samples(load_designs(exp))
     subjects = sorted({s.subject for s in model})
@@ -568,6 +575,7 @@ def settings_for(describer: ModelSpec, judge: ModelSpec, args, clients, plan: Pl
                   "max_tokens": args.max_tokens or default_max_tokens(judge)},
         "options": plan.options + [NONE],
         "random": {"per_subject": args.random, "seed": args.seed},
+        "sources": source_names(args.experiment),
     }
 
 
@@ -619,7 +627,10 @@ def check_settings(folder: Path, settings: dict) -> str | None:
     if not path.exists():
         return None
     old = json.loads(path.read_text())
-    diff = sorted(k for k in set(old) | set(settings) if old.get(k) != settings.get(k))
+    keys = set(old) | set(settings)
+    if "sources" not in old:
+        keys.discard("sources")   # written before the folders were recorded
+    diff = sorted(k for k in keys if old.get(k) != settings.get(k))
     if diff:
         return (f"{folder} holds results made with other settings ({', '.join(diff)}); "
                 f"use --tag for a separate folder")
@@ -721,7 +732,7 @@ def build_parser() -> argparse.ArgumentParser:
         epilog="Chosen for the character study (docs/design/character-study.md): describers "
                "anthropic:claude-haiku-5-5 and ollama:mistral-small3.2, judge ollama:phi4, "
                "embedding model nomic-embed-text. None is from a scored model's family.")
-    p.add_argument("experiment", type=Path, help="experiment folder (experiments/<exp>)")
+    add_sources_argument(p)
     p.add_argument("--describer", action="append", required=True, metavar="PROVIDER:MODEL",
                    help=f"a describer, e.g. anthropic:claude-haiku-5-5; repeat for several. "
                         f"Providers: {', '.join(PROVIDERS)}")
@@ -762,6 +773,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="wall-clock seconds per request")
     p.add_argument("--tag", default=None,
                    help="suffix for the describer folders, to keep runs with other settings apart")
+    p.add_argument("--out", type=Path, default=None,
+                   help="output folder (default: <experiment>/describe; required with "
+                        "several folders). A rerun resumes in it")
     p.add_argument("--dry-run", action="store_true",
                    help="print the requests that would be sent; send and write nothing")
     return p
@@ -781,8 +795,7 @@ def main(argv: list[str] | None = None, clients=None, log=print) -> int:
         p.error("--repeats must be at least 1")
     if args.tag and not re.fullmatch(r"[A-Za-z0-9._-]+", args.tag):
         p.error("--tag may hold only letters, digits, '.', '_' and '-'")
-    if not args.experiment.is_dir():
-        p.error(f"{args.experiment} is not a folder")
+    out, job_dirs = check_sources(p, args.experiment, args.out, "describe")
     providers = {d.provider for d in describers} | {judge.provider}
     if "runpod" in providers and clients is None:
         from tbd.eval.runpod_client import ENDPOINT_ENV, setting
@@ -791,8 +804,7 @@ def main(argv: list[str] | None = None, clients=None, log=print) -> int:
             p.error(f"runpod needs --endpoint, or {ENDPOINT_ENV} in the environment")
     if "openai-compat" in providers and not args.base_url:
         p.error("openai-compat needs --base-url")
-    out = args.experiment / "describe"
-    for j in find_job_dirs(args.experiment):
+    for j in job_dirs:
         if j.resolve() == out.resolve() or j.resolve() in out.resolve().parents:
             p.error(f"{out} would be inside the job folder {j}; give the experiment folder")
     clients = clients or Clients(endpoint=args.endpoint, base_url=args.base_url,
@@ -805,7 +817,8 @@ def main(argv: list[str] | None = None, clients=None, log=print) -> int:
     except FileNotFoundError as e:
         p.error(str(e))
     if not plan.designs:
-        p.error(f"no passing designs under {args.experiment} (run tbd.eval.catalog to check)")
+        p.error(f"no passing designs under {', '.join(map(str, args.experiment))} "
+                "(run tbd.eval.catalog to check)")
     if args.dry_run:
         dry_run(clients, describers, judge, args, plan, out, log)
         return 0

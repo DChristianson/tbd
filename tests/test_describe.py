@@ -263,6 +263,38 @@ def test_a_run_describes_each_distinct_design_and_scores_it(experiment):
         == attempts_before
 
 
+def test_several_folders_are_described_together_into_out(experiment, tmp_path, capsys):
+    topup = tmp_path / "topup"
+    write_job(topup / "jobs", "a-crab", model="model-a", variant="crab", designs=[CRAB, FROG])
+    both = [str(experiment), str(topup), "--describer", "ollama:gemma3:12b",
+            "--judge", "ollama:judge:7b", "--random", "2"]
+    with pytest.raises(SystemExit):
+        describe.main(both, clients=FakeClients(), log=lambda *_: None)
+    assert "--out is required" in capsys.readouterr().err
+    out = tmp_path / "fidelity"
+    code = describe.main(both + ["--out", str(out)], clients=FakeClients(), log=lambda *_: None)
+    assert code == 0 and not (experiment / "describe").exists()
+    summary = json.loads((out / "ollama-gemma3-12b" / "summary.json").read_text())
+    assert summary["authors"]["model-a"]["samples"] == 5
+    settings = json.loads((out / "ollama-gemma3-12b" / "settings.json").read_text())
+    assert settings["sources"] == [str(experiment.resolve()), str(topup.resolve())]
+    # Other folders into the same output: refused, since results would mix.
+    with pytest.raises(SystemExit):
+        describe.main([str(experiment)] + both[2:] + ["--out", str(out)],
+                      clients=FakeClients(), log=lambda *_: None)
+    assert "sources" in capsys.readouterr().err
+
+
+def test_settings_written_before_sources_were_recorded_still_resume(experiment):
+    assert run(experiment)[0] == 0
+    path = experiment / "describe" / "ollama-gemma3-12b" / "settings.json"
+    old = json.loads(path.read_text())
+    del old["sources"]
+    path.write_text(json.dumps(old))
+    code, clients, _ = run(experiment)
+    assert code == 0 and not [c for c in clients.calls if c[0] == "chat"]
+
+
 def test_a_rerun_sends_nothing_new_and_more_repeats_add_only_the_new_ones(experiment):
     run(experiment, "--repeats", "1")
     folder = experiment / "describe" / "ollama-gemma3-12b" / "records"
