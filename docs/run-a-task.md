@@ -55,7 +55,7 @@ Claude takes no temperature or seed; thinking is on, with depth set by
 | Option | Default | Meaning |
 |---|---|---|
 | `--samples N` | 10 | samples (independent requests) |
-| `--facts` | `none` | `contributed`, `discovered` or `both`: put that condition's facts from `facts/` before the prompt as a "Reference notes" block (see facts/README.md) |
+| `--facts` | `none` | `contributed`, `discovered`, `both` or `agent`: put that condition's facts from `facts/` before the prompt as a "Reference notes" block (see facts/README.md) |
 | `--mode` | `one-shot` | or `tool-feedback`: on failure, the assembler or checker message goes back to the model, up to `--retries` (3) more attempts |
 | `--max-tokens` | 4096 (Ollama), 64000 (Claude) | output cap, thinking included |
 | `--timeout` | 600 | wall-clock seconds per request; output so far is kept |
