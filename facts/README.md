@@ -8,16 +8,26 @@ the Layer 1 provenance schema from `docs/design/atari-2600-synthesis-agent.md`.
 ## Format
 
 Every `facts/*.toml` file holds `[[fact]]` tables, one per fact, and nothing
-else. All six fields are required, and no others are allowed:
+else. All six fields are required, and no others are allowed, except the three
+more an `agent_discovered` fact carries (below):
 
 ```toml
 [[fact]]
 fact_id = "F007"            # F + digits, unique across all files, never reused
 text = "One or two sentences of platform knowledge."
-source_type = "official_doc"  # official_doc | human_post | self_discovered
+source_type = "official_doc"  # official_doc | human_post | self_discovered | agent_discovered
 source_ref = "where it can be checked (a file path, a named document)"
 license = "the source's license"
 confidence = 0.9            # 0..1
+```
+
+An `agent_discovered` fact also needs three more fields, which no other kind
+may have:
+
+```toml
+found_by = "claude-code claude-opus-5-5"      # the debugging agent and its model
+cites = ["racer-check on the verified fix", "a named document and section"]
+found_in = "demo-20261208T101500Z-ab12/norom-i0-m1-s2"   # run / debugging request
 ```
 
 `src/tbd/eval/facts.py` loads and validates the store. To see what a condition
@@ -31,7 +41,8 @@ selects, its snapshot hash and the block a run sends, run
 | `none` (default) | no facts; the prompt is sent unchanged |
 | `contributed` | `official_doc` + `human_post` |
 | `discovered` | `self_discovered` |
-| `both` | all |
+| `both` | `official_doc` + `human_post` + `self_discovered` |
+| `agent` | `agent_discovered` |
 
 v0 delivery: every fact in the condition goes in the first user message, as a
 `Reference notes:` block of `[F001] ...` lines before the task prompt. Tool
@@ -61,3 +72,12 @@ never pools runs made with different facts.
   condition that includes it. Don't renumber; add a new id for a new fact.
 - `self_discovered` facts are written by the discovery loop (tbd-dug.3), with
   the probe that confirmed them as `source_ref`.
+- `agent_discovered` facts come from the demo's debugging agent
+  (`tbd.demo.debug`), which proposes a fact only with a fix that the demo
+  server assembled and checked. A person accepts each one before it is
+  written here (tbd-ugo.13.4). `source_ref` is the debugging request's folder,
+  where the fix, its check and the agent's transcript are kept. `cites` lists
+  what the agent cited, and `license` is the most restrictive licence among
+  them. They are a kind of their own, kept out of `discovered` and `both`,
+  because those measure the discovery loop's clean-room probes. Mixed in, they
+  would quietly measure how well a frontier model teaches.

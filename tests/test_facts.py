@@ -34,6 +34,11 @@ def _store(tmp_path, *records, name="a.toml") -> Path:
 
 MIXED = (_fact("F001"), _fact("F002", source_type="human_post"),
          _fact("F003", source_type="self_discovered", source_ref="probe run x"))
+AGENT_FACT = {**_fact("F004", source_type="agent_discovered",
+                      source_ref="experiments/demo-1/debug/norom-i0-m0-s0", license="CC-BY-4.0"),
+              "found_by": "claude-code claude-opus-5-5",
+              "cites": ["racer-check on out/fixed.asm", "Stella Programmer's Guide, section 3"],
+              "found_in": "demo-1/norom-i0-m0-s0"}
 
 
 # ---------------------------------------------------------------- the store in the repo
@@ -112,10 +117,39 @@ def test_unverified_source_is_flagged(tmp_path):
     ("contributed", ["F001", "F002"]),
     ("discovered", ["F003"]),
     ("both", ["F001", "F002", "F003"]),
+    ("agent", ["F004"]),
 ])
 def test_condition_filtering(tmp_path, condition, ids):
-    store = facts.load(_store(tmp_path, *MIXED))
+    """A fact the debugging agent found is in "agent" only: never in
+    "discovered" or "both", which are for the discovery loop's probes."""
+    store = facts.load(_store(tmp_path, *MIXED, AGENT_FACT))
     assert [f.fact_id for f in facts.select(store, condition)] == ids
+
+
+def test_an_agent_fact_carries_its_provenance(tmp_path):
+    [f] = facts.load(_store(tmp_path, AGENT_FACT))
+    assert (f.found_by, f.found_in) == ("claude-code claude-opus-5-5", "demo-1/norom-i0-m0-s0")
+    assert f.cites == ("racer-check on out/fixed.asm", "Stella Programmer's Guide, section 3")
+
+
+@pytest.mark.parametrize("bad", [
+    {"cites": []},
+    {"cites": ["", "x"]},
+    {"cites": "one string"},
+    {"found_by": " "},
+])
+def test_an_agent_fact_needs_its_provenance(tmp_path, bad):
+    with pytest.raises(facts.FactError):
+        facts.load(_store(tmp_path, {**AGENT_FACT, **bad}))
+    rec = dict(AGENT_FACT)
+    del rec["found_in"]
+    with pytest.raises(facts.FactError, match="missing"):
+        facts.load(_store(tmp_path, rec))
+
+
+def test_only_an_agent_fact_has_the_agent_fields(tmp_path):
+    with pytest.raises(facts.FactError, match="unknown"):
+        facts.load(_store(tmp_path, {**_fact(), "found_by": "someone"}))
 
 
 def test_unknown_condition():
@@ -144,6 +178,19 @@ def test_snapshot_changes_on_edit(tmp_path, edit):
     before = facts.snapshot(facts.load(_store(tmp_path, *MIXED)))
     after = facts.snapshot(facts.load(_store(tmp_path, {**MIXED[0], **edit}, *MIXED[1:])))
     assert before != after
+
+
+def test_snapshot_of_other_facts_is_unchanged_by_the_agent_fields(tmp_path):
+    """The snapshot as it was computed before agent facts existed: over the
+    six fields alone. Runs made before and after must still pool."""
+    import hashlib
+    store = facts.load(_store(tmp_path, *MIXED))
+    records = [{k: r[k] for k in facts.FIELDS} | {"confidence": float(r["confidence"])}
+               for r in MIXED]
+    blob = json.dumps(records, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    assert facts.snapshot(store) == hashlib.sha256(blob.encode()).hexdigest()
+    with_agent = facts.load(_store(tmp_path, *MIXED, AGENT_FACT))
+    assert facts.snapshot(with_agent) != facts.snapshot(store)
 
 
 def test_snapshot_covers_only_the_selection(tmp_path):

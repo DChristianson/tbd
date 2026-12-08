@@ -7,7 +7,16 @@ grid's fact conditions (docs/design/experiment-grid.md) select by source_type:
     none         no facts
     contributed  official_doc + human_post
     discovered   self_discovered
-    both         all
+    both         official_doc + human_post + self_discovered
+    agent        agent_discovered
+
+agent_discovered facts are found by the demo's debugging agent (tbd.demo.debug)
+from a fix it verified. They carry three more fields: found_by (the agent and
+its model), cites (the references and tool runs the agent cited) and found_in
+(the request the fix came from). They are kept apart from self_discovered,
+which the design reserves for the discovery loop's clean-room probes, so the
+"discovered" and "both" conditions don't quietly measure how well a frontier
+model teaches.
 
 v0 retrieval is "all facts in the condition, in context": render() makes the
 "Reference notes" block that case0 puts before the task prompt.
@@ -24,14 +33,18 @@ from pathlib import Path
 
 from tbd.paths import FACTS
 
-SOURCE_TYPES = ("official_doc", "human_post", "self_discovered")
+SOURCE_TYPES = ("official_doc", "human_post", "self_discovered", "agent_discovered")
 CONDITIONS = {
     "none": (),
     "contributed": ("official_doc", "human_post"),
     "discovered": ("self_discovered",),
-    "both": SOURCE_TYPES,
+    "both": ("official_doc", "human_post", "self_discovered"),
+    "agent": ("agent_discovered",),
 }
 FIELDS = ("fact_id", "text", "source_type", "source_ref", "license", "confidence")
+# Required for agent_discovered facts, and allowed for no other kind.
+AGENT = "agent_discovered"
+AGENT_FIELDS = ("found_by", "cites", "found_in")
 FACT_ID = re.compile(r"^F\d{3,}$")
 UNVERIFIED = "unverified"
 
@@ -48,6 +61,9 @@ class Fact:
     source_ref: str
     license: str
     confidence: float
+    found_by: str | None = None          # agent_discovered only, as are the two below
+    cites: tuple[str, ...] | None = None
+    found_in: str | None = None
 
     @property
     def verified(self) -> bool:
@@ -56,8 +72,9 @@ class Fact:
 
 
 def _check(raw: dict, where: str) -> Fact:
-    missing = [f for f in FIELDS if f not in raw]
-    extra = sorted(set(raw) - set(FIELDS))
+    fields = FIELDS + AGENT_FIELDS if raw.get("source_type") == AGENT else FIELDS
+    missing = [f for f in fields if f not in raw]
+    extra = sorted(set(raw) - set(fields))
     if missing or extra:
         raise FactError(f"{where}: missing {missing}, unknown {extra}")
     for f in FIELDS[:-1]:
@@ -72,6 +89,15 @@ def _check(raw: dict, where: str) -> Fact:
         raise FactError(f"{where}: confidence must be a number in [0, 1]")
     if "\n" in raw["text"]:
         raise FactError(f"{where}: text must be one line")
+    if raw["source_type"] == AGENT:
+        for f in ("found_by", "found_in"):
+            if not isinstance(raw[f], str) or not raw[f].strip():
+                raise FactError(f"{where}: {f} must be a non-empty string")
+        cites = raw["cites"]
+        if not isinstance(cites, list) or not cites or not all(
+                isinstance(x, str) and x.strip() for x in cites):
+            raise FactError(f"{where}: cites must be a list of at least one non-empty string")
+        raw = {**raw, "cites": tuple(cites)}
     return Fact(**{**raw, "confidence": float(c)})
 
 
@@ -107,7 +133,10 @@ def snapshot(facts: list[Fact]) -> str | None:
     """
     if not facts:
         return None
-    records = [asdict(f) for f in sorted(facts, key=lambda f: f.fact_id)]
+    # The agent's fields enter a record only when set, so the snapshots of
+    # facts that don't have them are what they were before the fields existed.
+    records = [{k: v for k, v in asdict(f).items() if k not in AGENT_FIELDS or v is not None}
+               for f in sorted(facts, key=lambda f: f.fact_id)]
     blob = json.dumps(records, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(blob.encode()).hexdigest()
 
