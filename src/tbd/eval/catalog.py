@@ -162,10 +162,18 @@ class Design:
     name: str | None     # model-written, untrusted
     note: str | None     # model-written, untrusted
     key: str
+    # Samples that must share a cross-validation fold, when that is more than
+    # the copies of one design: the game characters written from one prompt.
+    group: str | None = None
 
     @property
     def subject(self) -> tuple[str, str]:
         return (self.task, self.variant)
+
+    @property
+    def fold_group(self) -> str:
+        """What a grouped split keeps together: group if set, else key."""
+        return self.group or self.key
 
     @property
     def id(self) -> str:
@@ -279,14 +287,15 @@ def load_designs(path: Sources, skipped: Counter | None = None) -> list[Design]:
 
 
 def _game_job_dirs(source: Path) -> list[Path]:
-    """Job folders below source (a demo run or experiment folder): any folder
-    holding a config.json and sample-NN/ folders. A demo run has each job
+    """Full-game job folders below source (a demo run or experiment folder):
+    any folder holding a config.json and sample-NN/ folders, with a game.json
+    in some attempt (other tasks' jobs are passed over). A demo run has each job
     twice, under live/ and in the agent's archive under agents/; the two
     share a run code and a name, and the archive's copy is taken."""
     found: dict[tuple, Path] = {}
     for cfg in sorted(Path(source).rglob("config.json")):
         job = cfg.parent
-        if not any(job.glob("sample-*")):
+        if not any(job.glob("sample-*/attempt-*/game.json")):
             continue
         try:
             run = json.loads(cfg.read_text()).get("run_code")
@@ -307,7 +316,9 @@ def load_game_characters(sources: Iterable[Path],
     `skipped` to learn how many samples gave none ("no_character") or one the
     design grade refuses ("refused": not 8 wide, 8 to 16 rows, with a pixel
     set). Design.attempt is 0, because the fields can come from different
-    attempts; Design.path is the folder of the character's attempt."""
+    attempts; Design.path is the folder of the character's attempt.
+    Design.group is the run and the prompt: the samples of one game idea,
+    which a grouped split keeps in one fold."""
     skipped = skipped if skipped is not None else Counter()
     out = []
     for source in sources:
@@ -330,13 +341,15 @@ def load_game_characters(sources: Iterable[Path],
                     skipped["refused"] += 1
                     continue
                 png = fields["character_png"]
+                run = cfg.get("run_code") or Path(source).name
                 out.append(Design(
                     model=str(cfg.get("model") or job.name), task=str(cfg.get("task") or "?"),
                     variant=str(cfg.get("variant") or "?"),
-                    run=cfg.get("run_code") or Path(source).name, job=job.name,
+                    run=run, job=job.name,
                     sample=int(sample_dir.name.split("-")[1]), attempt=0,
                     path=png.parent if png else sample_dir, rows=tuple(rows),
-                    name=fields["name"], note=None, key=design_key(rows)))
+                    name=fields["name"], note=None, key=design_key(rows),
+                    group=f"{run}/{design_id(str(cfg.get('prompt') or cfg.get('variant')))}"))
     return out
 
 

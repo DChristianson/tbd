@@ -382,3 +382,101 @@ def test_cli_test_writes_transfer_json(experiment, tmp_path, monkeypatch, capsys
     assert "as_written: accuracy" in capsys.readouterr().out
     with pytest.raises(SystemExit):   # the output can't sit inside a test folder
         authorship.main([str(experiment), "--test", str(run), "--out", str(run / "x")])
+
+
+
+# ---------------------------------------------------------------- a saved classifier
+
+try:
+    import onnxruntime  # noqa: F401
+    import skl2onnx  # noqa: F401
+    HAVE_ONNX = True
+except ImportError:
+    HAVE_ONNX = False
+
+
+@needs_study
+@pytest.mark.parametrize("styles", [
+    {"a": TOP_HEAVY, "b": BOTTOM_HEAVY},
+    {"a": TOP_HEAVY, "b": BOTTOM_HEAVY, "c": LEFT}])
+def test_the_exported_numbers_give_the_classifiers_probabilities(styles):
+    ds = styled(styles, 20, 1, "crab")
+    clf = authorship.fit(ds, [d.model for d in ds])
+    model = authorship.export_model(clf, normalized=False)
+    assert len(model["weights"]) == len(styles) == len(model["intercepts"])
+    proba = clf.predict_proba([authorship.features(d.rows) for d in ds])
+    for d, row in zip(ds[:15], proba):
+        got = dict(authorship.guess(model, d.rows))
+        for label, p in zip(clf.classes_, row):
+            assert got[label] == pytest.approx(p, abs=1e-9)
+
+
+@needs_study
+@pytest.mark.skipif(not HAVE_ONNX, reason="skl2onnx/onnxruntime not installed")
+def test_the_onnx_model_gives_the_classifiers_probabilities():
+    import numpy as np
+    ds = styled({"a": TOP_HEAVY, "b": BOTTOM_HEAVY, "c": LEFT}, 20, 1, "crab")
+    clf = authorship.fit(ds, [d.model for d in ds], normalized=True)
+    data = authorship.onnx_model(clf, normalized=True)
+    session = onnxruntime.InferenceSession(data)
+    meta = session.get_modelmeta().custom_metadata_map
+    assert json.loads(meta["labels"]) == ["a", "b", "c"] and meta["features"] == "normalized"
+    X = np.array([authorship.features(d.rows, True) for d in ds], dtype=np.float32)
+    labels, proba = session.run(None, {"sprite": X})
+    assert list(labels) == list(clf.predict(X))
+    assert np.abs(proba - clf.predict_proba(X)).max() < 1e-5
+
+
+def test_load_model_checks_the_shapes(tmp_path):
+    model = {"authorship_model_version": 1, "labels": ["a", "b"],
+             "weights": [[0.0] * 128, [0.0] * 127], "intercepts": [0.0, 0.0]}
+    (tmp_path / "m.json").write_text(json.dumps(model))
+    with pytest.raises(ValueError):
+        authorship.load_model(tmp_path / "m.json")
+    model["weights"][1].append(0.0)
+    (tmp_path / "m.json").write_text(json.dumps(model))
+    assert authorship.load_model(tmp_path / "m.json")["labels"] == ["a", "b"]
+
+
+@needs_study
+def test_a_group_shares_a_fold():
+    import dataclasses
+    ds = styled({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, 30, 1, "idea0-s0")
+    ds = [dataclasses.replace(d, group=f"idea{i % 6}") for i, d in enumerate(ds)]
+    folds = fold_assignments(ds, 3, seed=1)
+    by_group = {}
+    for d, k in zip(ds, folds):
+        by_group.setdefault(d.group, set()).add(k)
+    assert all(len(ks) == 1 for ks in by_group.values())
+
+
+@needs_study
+@pytest.mark.skipif(not HAVE_ONNX, reason="skl2onnx/onnxruntime not installed")
+def test_cli_save_writes_the_model_and_its_score(tmp_path, capsys):
+    from tests.test_catalog import write_game_job
+    rng = random.Random(5)
+    runs = []
+    for r in range(3):
+        run = tmp_path / f"demo-{r}"
+        runs.append(run)
+        for i in range(8):
+            for model, style in (("x/model-a.1", TOP_HEAVY), ("y/model-b", BOTTOM_HEAVY)):
+                write_game_job(run / "live" / "pod", run.name, f"{model[2:]}-{i}", model,
+                               noisy(rng, style), prompt=f"idea {i % 4}")
+    out = tmp_path / "model"
+    assert authorship.main([*map(str, runs), "--save", str(out), "--normalized"]) == 0
+    model = authorship.load_model(out / "authorship-model.json")
+    assert model["labels"] == ["model-a-1", "model-b"]
+    assert model["names"] == {"model-a-1": ["x/model-a.1"], "model-b": ["y/model-b"]}
+    assert model["trained_on"]["samples"] == 48
+    assert model["checked"] == {"json_scorer": 48, "onnxruntime": 48}
+    assert model["cross_validation"]["accuracy"] > 0.9
+    assert (out / "authorship-model.onnx").exists()
+    assert authorship.load_model(out / "authorship-model-normalized.json")["features"] == \
+        "normalized"
+    assert authorship.guess(model, TOP_HEAVY)[0][0] == "model-a-1"
+    assert "cross-validated accuracy" in capsys.readouterr().out
+    with pytest.raises(SystemExit):   # not inside a folder it reads
+        authorship.main([str(runs[0]), "--save", str(runs[0] / "model")])
+    with pytest.raises(SystemExit):
+        authorship.main([str(runs[0]), "--save", str(out), "--test", str(runs[1])])

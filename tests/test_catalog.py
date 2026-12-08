@@ -282,14 +282,16 @@ def test_cli_reads_several_folders_and_needs_out(experiment, topup, tmp_path, ca
 
 # ---------------------------------------------------------------- game characters
 
-def write_game_job(root, run, job, model, character, variant="idea0-s0", attempts=1):
+def write_game_job(root, run, job, model, character, variant="idea0-s0", attempts=1,
+                   prompt=None):
     """A full-game job folder (as case0 and the demo write it) whose first
     attempt declares `character`; later attempts give no character, as a
     retry's reply usually doesn't."""
     d = root / job
     d.mkdir(parents=True)
     (d / "config.json").write_text(json.dumps(
-        {"model": model, "task": "design3", "variant": variant, "run_code": run}))
+        {"model": model, "task": "design3", "variant": variant, "run_code": run,
+         "prompt": prompt or f"Make a game ({variant})"}))
     for n in range(1, attempts + 1):
         a = d / "sample-00" / f"attempt-{n}"
         a.mkdir(parents=True)
@@ -328,3 +330,21 @@ def test_missing_and_refused_characters_are_counted(tmp_path):
     ds = catalog.load_game_characters([tmp_path], skipped)
     assert [d.job for d in ds] == ["ok"]
     assert skipped == Counter(no_character=1, refused=2)
+
+
+def test_design_jobs_are_not_game_jobs(tmp_path):
+    from collections import Counter
+    write_job(tmp_path / "jobs", "a-crab", model="m", variant="crab",
+              designs=[(DUDE, True, "n", "x")])
+    skipped = Counter()
+    assert catalog.load_game_characters([tmp_path], skipped) == [] and not skipped
+
+
+def test_characters_of_one_prompt_in_one_run_share_a_group(tmp_path):
+    for run in ("demo-1", "demo-2"):
+        for job, prompt in (("j1", "a bee game"), ("j2", "a bee game"), ("j3", "a frog game")):
+            write_game_job(tmp_path / run / "live" / "pod", run, job, "m", DUDE, prompt=prompt)
+    ds = catalog.load_game_characters([tmp_path / "demo-1", tmp_path / "demo-2"])
+    group = {(d.run, d.job): d.fold_group for d in ds}
+    assert group["demo-1", "j1"] == group["demo-1", "j2"] != group["demo-1", "j3"]
+    assert group["demo-1", "j1"] != group["demo-2", "j1"]   # another run's games
