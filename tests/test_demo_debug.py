@@ -227,3 +227,97 @@ def test_the_queue_is_served(tmp_path):
             assert e.value.code == 404
     finally:
         http.shutdown()
+
+
+# ---------------------------------------------------------------- playthroughs
+
+PLAY = {"duration_ms": 5000,
+        "events": [{"t": 1000, "input": "left", "down": True},
+                   {"t": 1500, "input": "left", "down": False},
+                   {"t": 200, "input": "reset", "down": True}],
+        "phrases": [{"t": 2500, "text": "the frog walks through the car"}]}
+
+
+def with_rom(run_dir, sample=0):
+    """Give one game of make_run's a ROM, as a game that runs but fails the check."""
+    cell = demo_runs.run_state(run_dir)["cells"][sample]
+    attempt = run_dir / cell["folder"] / "attempt-1"
+    (attempt / "build").mkdir()
+    (attempt / "build/prog.bin").write_bytes(b"\0" * 4096)
+    (attempt / "attempt.json").write_text(json.dumps(
+        {"grade": {"ok": False, "category": "timing", "detail": "frame_length: 263 lines"}}))
+    return cell
+
+
+def test_a_playthrough_becomes_a_request_with_its_inputs_and_words(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    with_rom(run_dir)
+    rid = debug.post_playthrough(run_dir, demo_runs.run_state(run_dir), 0, 0, 0, PLAY)
+    assert rid.startswith("play-i0-m0-s0-")
+    d = run_dir / "debug" / rid
+    request = json.loads((d / "request.json").read_text())
+    assert (request["kind"], request["grade"]["category"]) == ("playthrough", "timing")
+    assert {"inputs.json", "transcript.json", "game.rom", "program.asm"} <= set(request["inputs"])
+    inputs = json.loads((d / "inputs/inputs.json").read_text())
+    assert [(e["t"], e["frame"], e["input"]) for e in inputs["events"]] == \
+        [(200, 12, "reset"), (1000, 60, "left"), (1500, 90, "left")]
+    assert inputs["frames_are_approximate"] is True
+    said = json.loads((d / "inputs/transcript.json").read_text())["phrases"]
+    assert said == [{"t": 2500, "frame": 150, "text": "the frog walks through the car"}]
+    assert debug.list_requests(out)[0]["kind"] == "playthrough"
+
+
+@pytest.mark.parametrize("bad", [
+    {**PLAY, "events": [{"t": 1, "input": "jump", "down": True}]},
+    {**PLAY, "events": [{"t": 9000, "input": "up", "down": True}]},     # after the end
+    {**PLAY, "phrases": [{"t": 1, "text": " "}]},
+    {**PLAY, "events": [], "phrases": []},
+    {**PLAY, "duration_ms": -1},
+    {**PLAY, "events": [{"t": 1, "input": "up", "down": True}] * 15_001},
+    {**PLAY, "phrases": [{"t": 1, "text": "x" * 301}]},
+])
+def test_a_playthrough_is_checked(bad):
+    with pytest.raises(debug.RequestError):
+        debug.check_playthrough(bad)
+
+
+def test_only_a_game_with_a_rom_can_be_played_back(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    with pytest.raises(debug.RequestError, match="no ROM"):
+        debug.post_playthrough(run_dir, demo_runs.run_state(run_dir), 0, 0, 0, PLAY)
+    with pytest.raises(debug.RequestError, match="no such game"):
+        debug.post_playthrough(run_dir, demo_runs.run_state(run_dir), 2, 0, 0, PLAY)
+
+
+def test_a_playthrough_is_posted_through_the_server(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    with_rom(run_dir)
+    http = demo_server.serve(demo_runs.Runs(out, POOL), port=0)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{http.server_address[1]}"
+
+    def post_play(game, body):
+        req = urllib.request.Request(f"{base}/api/runs/run1/playthrough?game={game}",
+                                     data=json.dumps(body).encode(), method="POST")
+        with urllib.request.urlopen(req, timeout=10) as r:
+            return r.status, json.loads(r.read())
+
+    try:
+        status, got = post_play("0-0-0", PLAY)
+        assert status == 201 and (run_dir / "debug" / got["id"] / "inputs/inputs.json").exists()
+        for game, body in (("0-0-1", PLAY), ("x", PLAY), ("0-0-0", {"events": "no"})):
+            with pytest.raises(urllib.error.HTTPError) as e:
+                post_play(game, body)
+            assert e.value.code == 400
+        req = urllib.request.Request(f"{base}/api/runs/run1/playthrough?game=0-0-0",
+                                     data=b"not json", method="POST")
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req, timeout=10)
+        assert e.value.code == 400 and json.loads(e.value.read())["error"] == "the body must be JSON"
+        req = urllib.request.Request(f"{base}/api/runs/nope/playthrough?game=0-0-0",
+                                     data=json.dumps(PLAY).encode(), method="POST")
+        with pytest.raises(urllib.error.HTTPError) as e:
+            urllib.request.urlopen(req, timeout=10)
+        assert e.value.code == 404
+    finally:
+        http.shutdown()

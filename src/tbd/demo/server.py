@@ -21,6 +21,8 @@ Requests:
     GET  /api/runs/<id>                 the run's state (tbd.demo.runs.run_state)
     POST /api/runs/<id>/cancel
     GET  /api/runs/<id>/sample?path=<a cell's folder>   that sample's folder, as a tar.gz
+    POST /api/runs/<id>/playthrough?game=<idea>-<model>-<sample>
+                                        queue a recorded playthrough of that game
     GET  /api/debug                     the debugging queue, every run's requests, newest first
     GET  /api/debug/<id>/<request>      one request: request, status, recommendation, verification
     GET  /files/<id>/<path>             one file of the run folder (a screenshot, a ROM)
@@ -148,6 +150,30 @@ def make_handler(runs: demo_runs.Runs, static: Path = STATIC):
                         return self._json(404, {"error": "no such sample"})
                     self._send(200, folder_archive(folder), "application/gzip",
                                f"{run_id}-{folder.parent.name}.tar.gz")
+                case ("POST", ["api", "runs", run_id, "playthrough"]):
+                    run_dir = runs.run_dir(run_id)
+                    try:
+                        idea, model, sample = (int(x) for x in (query.get("game") or [""])[0].split("-"))
+                    except ValueError:
+                        return self._json(400, {"error": "game: <idea>-<model>-<sample>"})
+                    try:
+                        n = int(self.headers.get("Content-Length") or 0)
+                    except ValueError:
+                        return self._json(400, {"error": "Content-Length must be a number"})
+                    if n > MAX_BODY:
+                        return self._json(413, {"error": "the playthrough is too large"})
+                    try:
+                        body = json.loads(self.rfile.read(n))
+                    except ValueError:
+                        return self._json(400, {"error": "the body must be JSON"})
+                    try:
+                        rid = debug.post_playthrough(run_dir, demo_runs.run_state(run_dir),
+                                                     idea, model, sample, body)
+                    except debug.RequestError as e:
+                        return self._json(400, {"error": str(e)})
+                    if runs.on_posted:
+                        runs.on_posted()
+                    self._json(201, {"id": rid})
                 case ("GET", ["api", "debug"]):
                     self._json(200, {"requests": debug.list_requests(runs.out),
                                      "debugger": runs.debugger})

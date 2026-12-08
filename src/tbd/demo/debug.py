@@ -205,6 +205,99 @@ def post_no_rom(run_dir: Path, state: dict) -> list[str]:
     return posted
 
 
+# What a playthrough may hold: the inputs the page records, and limits that
+# keep a request small.
+PLAY_INPUTS = ("up", "down", "left", "right", "fire", "reset", "select", "pause", "hard_reset")
+# 15,000 events and 500 phrases of 300 characters stay inside the server's
+# 1 MB body limit.
+PLAY_LIMITS = {"events": 15_000, "phrases": 500, "phrase_chars": 300,
+               "duration_ms": 60 * 60 * 1000}
+FRAMES_PER_SECOND = 60
+
+
+def playthrough_id(idea: int, model: int, sample: int, now: datetime | None = None) -> str:
+    now = now or datetime.now(timezone.utc)
+    return f"play-i{idea}-m{model}-s{sample}-{now:%Y%m%dT%H%M%S%fZ}"
+
+
+def check_playthrough(body: dict) -> tuple[dict, dict]:
+    """The page's playthrough, checked: (inputs.json, transcript.json).
+
+    body: {"duration_ms", "events": [{"t": ms since power-on, "input": one of
+    PLAY_INPUTS, "down": bool}], "phrases": [{"t": ms, "text": str}]}. Each
+    event and phrase gets its frame, counted from power-on at 60 a second;
+    the page records wall time, so the frame is approximate."""
+    def number(v, what, high):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not 0 <= v <= high:
+            raise RequestError(f"{what}: a number from 0 to {high}")
+        return v
+    if not isinstance(body, dict):
+        raise RequestError("the playthrough must be an object")
+    duration = number(body.get("duration_ms"), "duration_ms", PLAY_LIMITS["duration_ms"])
+    events, phrases = body.get("events"), body.get("phrases")
+    if not isinstance(events, list) or len(events) > PLAY_LIMITS["events"]:
+        raise RequestError(f"events: a list of at most {PLAY_LIMITS['events']}")
+    if not isinstance(phrases, list) or len(phrases) > PLAY_LIMITS["phrases"]:
+        raise RequestError(f"phrases: a list of at most {PLAY_LIMITS['phrases']}")
+    if not events and not phrases:
+        raise RequestError("the playthrough has no inputs and nothing said")
+    frame = lambda t: int(t * FRAMES_PER_SECOND / 1000)
+    out_events = []
+    for e in events:
+        if not isinstance(e, dict) or e.get("input") not in PLAY_INPUTS \
+                or not isinstance(e.get("down"), bool):
+            raise RequestError(f"events: each is {{t, input: one of {', '.join(PLAY_INPUTS)}, down}}")
+        t = number(e.get("t"), "event t", duration)
+        out_events.append({"t": round(t), "frame": frame(t), "input": e["input"], "down": e["down"]})
+    out_phrases = []
+    for ph in phrases:
+        text = ph.get("text") if isinstance(ph, dict) else None
+        if not isinstance(text, str) or not text.strip() or len(text) > PLAY_LIMITS["phrase_chars"]:
+            raise RequestError(f"phrases: each is {{t, text}} with up to "
+                               f"{PLAY_LIMITS['phrase_chars']} characters")
+        t = number(ph.get("t"), "phrase t", duration)
+        out_phrases.append({"t": round(t), "frame": frame(t), "text": text.strip()})
+    inputs = {"duration_ms": round(duration), "frames_per_second": FRAMES_PER_SECOND,
+              "frames_are_approximate": True,
+              "note": "Key presses and releases from power-on; an input is held from its "
+                      "down event to its up event. Frames are counted from wall time, so "
+                      "after a pause or a hard_reset they no longer line up with the game.",
+              "events": sorted(out_events, key=lambda e: e["t"])}
+    return inputs, {"phrases": sorted(out_phrases, key=lambda p: p["t"])}
+
+
+def post_playthrough(run_dir: Path, state: dict, idea: int, model: int, sample: int,
+                     body: dict) -> str:
+    """Queue a playthrough of one game (runs.run_state's cell for idea, model
+    and sample), with the inputs and commentary the page recorded. The game
+    must have a ROM. Returns the request's id."""
+    from tbd.eval import games
+
+    cell = next((c for c in state["cells"]
+                 if (c["idea"], c["model"], c["sample"]) == (idea, model, sample)), None)
+    if cell is None:
+        raise RequestError("no such game in this run")
+    if not cell["rom"] or not cell["folder"]:
+        raise RequestError("this game has no ROM to play")
+    inputs, transcript = check_playthrough(body)
+    attempt = games.sample_view(run_dir / cell["folder"])["attempt"]
+    grade = (_read_json(attempt / "attempt.json", {}) or {}).get("grade") or {}
+    m = state["models"][model]
+    variant = f"idea{idea}-s{sample}"
+    game = {"idea": idea, "idea_text": state["ideas"][idea], "model": m["name"],
+            "model_id": m["model"], "sample": sample, "job": cell["job"],
+            "folder": cell["folder"], "attempt": int(attempt.name.split("-")[1]),
+            "task": "design3", "variant": variant}
+    rid = playthrough_id(idea, model, sample)
+    create_request(run_dir, rid, "playthrough", game, attempt,
+                   {"category": "pass" if grade.get("ok") else grade.get("category"),
+                    "detail": grade.get("detail")},
+                   run_dir / "tasks" / "design3" / variant,
+                   extra={"inputs.json": (json.dumps(inputs, indent=2) + "\n").encode(),
+                          "transcript.json": (json.dumps(transcript, indent=2) + "\n").encode()})
+    return rid
+
+
 # ---------------------------------------------------------------- recommendations
 
 def check_recommendation(out_dir: Path) -> dict:

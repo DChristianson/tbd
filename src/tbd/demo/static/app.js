@@ -458,11 +458,16 @@ function renderInspector(c) {
 // way its author's own pages embed it. One game plays at a time.
 let emulator = null;
 
-async function playGame(c) {
+async function playGame(c, record = false) {
   stopGame();
   $("screen").innerHTML = `<canvas id="tv" class="shot" tabindex="0"></canvas>
     <p class="who keys">Click the picture, then: arrow keys or WASD move, Space or V fires.
-      <button type="button" id="sw-reset">Reset</button> <button type="button" id="sw-select">Select</button></p>`;
+      <button type="button" id="sw-reset">Reset</button> <button type="button" id="sw-select">Select</button></p>
+    <p class="who rec">${record ? "" : `<button type="button" id="rec-start">Record a playthrough for the debugger</button>`}
+      <span id="rec-status"></span> <span id="rec-count"></span></p>
+    <p class="said" id="rec-said" hidden></p>`;
+  const recStart = $("rec-start");
+  if (recStart) recStart.addEventListener("click", () => playGame(c, true));
   const canvas = $("tv");
   try {
     const rom = new Uint8Array(await (await fetch(fileUrl(c.rom))).arrayBuffer());
@@ -471,21 +476,155 @@ async function playGame(c) {
       gamma: 1, scalingMode: Stellerator.ScalingMode.qis, tvEmulation: Stellerator.TvEmulation.none,
       keyboardTarget: canvas, phosphorLevel: 0.5, scanlineLevel: 0.0,
     });
-    const hold = (id, sw) => {
-      $(id).addEventListener("mousedown", () => emulator && emulator.getControlPanel()[sw]().toggle(true));
-      $(id).addEventListener("mouseup", () => { if (emulator) emulator.getControlPanel()[sw]().toggle(false); canvas.focus(); });
+    const hold = (id, sw, name) => {
+      $(id).addEventListener("mousedown", () => {
+        if (emulator) emulator.getControlPanel()[sw]().toggle(true);
+        recordInput(name, true);
+      });
+      $(id).addEventListener("mouseup", () => {
+        if (emulator) emulator.getControlPanel()[sw]().toggle(false);
+        recordInput(name, false);
+        canvas.focus();
+      });
     };
-    hold("sw-reset", "reset");
-    hold("sw-select", "select");
+    hold("sw-reset", "reset", "reset");
+    hold("sw-select", "select", "select");
     await emulator.run(rom, Stellerator.TvMode.ntsc);
     canvas.focus();
+    if (record) startRecording(c, canvas);
   } catch (e) {
     stopGame();
     $("screen").innerHTML = `<div class="noshot">The emulator did not start: ${esc(e.message || e)}</div>`;
   }
 }
 
+// ---------------------------------------------------------------- recording a playthrough
+
+// A playthrough for the debugging agent (tbd.demo.debug.post_playthrough): the
+// game restarts from power-on, the page notes each press and release of the
+// keys the emulator reads, and the browser's speech recognition writes down
+// what the player says. Times are from power-on; the server turns them into
+// approximate frames. Speech recognition is in Chrome, Edge and Safari; Chrome
+// sends the audio to Google's speech service to transcribe it.
+// The emulator's keys (Stellerator's defaults): the joystick with no modifier,
+// and with Shift the console switches. Shift+R is a hard reset and P pauses;
+// both are noted, because times after them no longer count from power-on.
+const KEYS = { ArrowUp: "up", KeyW: "up", ArrowDown: "down", KeyS: "down", ArrowLeft: "left",
+  KeyA: "left", ArrowRight: "right", KeyD: "right", Space: "fire", KeyV: "fire", KeyP: "pause" };
+const SHIFT_KEYS = { Space: "select", Enter: "reset", KeyR: "hard_reset" };
+const LIMITS = { events: 15000, phrases: 500, chars: 300, ms: 60 * 60 * 1000 };
+let rec = null;   // the recording in progress: {cell, start, events, phrases, held, speech}
+
+function recordInput(input, down, r = rec) {
+  if (!r || r.stopped) return;
+  if (down === r.held.has(input)) return;   // a key held down repeats; note it once
+  if (down) r.held.add(input); else r.held.delete(input);
+  if (r.events.length < LIMITS.events) r.events.push({ t: Math.round(performance.now() - r.start), input, down });
+  showCount(r);
+}
+function showCount(r) {
+  if (rec === r) $("rec-count").textContent = `(${r.events.length} inputs, ${r.phrases.length} things said)`;
+}
+
+function startRecording(c, canvas) {
+  const r = { cell: c, start: performance.now(), events: [], phrases: [], held: new Set(),
+    speech: null, stopped: false, ended: null };
+  rec = r;
+  const onKey = (down) => (e) => {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    const input = e.shiftKey ? SHIFT_KEYS[e.code] : KEYS[e.code];
+    if (input) recordInput(input, down, r);
+  };
+  canvas.addEventListener("keydown", onKey(true));
+  canvas.addEventListener("keyup", onKey(false));
+  // A key still held when the picture loses focus is never released to it.
+  canvas.addEventListener("blur", () => [...r.held].forEach((input) => recordInput(input, false, r)));
+  const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+  $("rec-status").innerHTML = `Recording from power-on. ${Speech ? "Say what you see as you play."
+    : "This browser has no speech recognition, so only your inputs are recorded."}
+    <button type="button" id="rec-send">Stop and send to the debugger</button>
+    <button type="button" id="rec-cancel">Cancel</button>`;
+  $("rec-send").addEventListener("click", () => sendRecording(r));
+  $("rec-cancel").addEventListener("click", () => { stopRecording(); playGame(c); });
+  if (Speech) {
+    const speech = new Speech();
+    speech.continuous = true;
+    speech.interimResults = true;
+    let heard = {}, fatal = false;
+    // This recognizer writes only into its own recording, `r`, even after
+    // that recording has stopped: stop() delivers the last phrase.
+    speech.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        // A phrase is timed from when it was first heard, not when it was final.
+        if (heard[i] === undefined) heard[i] = Math.round(performance.now() - r.start);
+        if (e.results[i].isFinal) {
+          const text = e.results[i][0].transcript.trim().slice(0, LIMITS.chars);
+          if (text && r.phrases.length < LIMITS.phrases) r.phrases.push({ t: heard[i], text });
+          if (rec === r) {
+            $("rec-said").hidden = false;
+            $("rec-said").textContent = r.phrases.map((p) => p.text).join(" · ");
+          }
+          showCount(r);
+        }
+      }
+    };
+    speech.onerror = (e) => {
+      if (["not-allowed", "service-not-allowed", "audio-capture", "network"].includes(e.error)) {
+        fatal = true;
+        if (rec === r) {
+          $("rec-said").hidden = false;
+          $("rec-said").textContent = `Speech recognition stopped (${e.error}); your inputs are still recorded.`;
+        }
+      }
+    };
+    r.ended = new Promise((resolve) => {
+      // Recognition stops after a silence; keep it going while recording,
+      // unless it failed for good.
+      speech.onend = () => {
+        if (!r.stopped && !fatal) { heard = {}; try { speech.start(); return; } catch (err) { /* gone */ } }
+        resolve();
+      };
+    });
+    r.speech = speech;
+    try { speech.start(); } catch (err) { fatal = true; }
+  }
+}
+
+function stopRecording() {
+  const r = rec;
+  rec = null;
+  if (r && !r.stopped) {
+    r.stopped = true;
+    if (r.speech) { try { r.speech.stop(); } catch (err) { /* already stopped */ } }
+  }
+  return r;
+}
+
+async function sendRecording(r) {
+  if (rec === r) stopRecording();
+  $("rec-send").disabled = true;
+  $("rec-cancel").hidden = true;
+  // Wait for the last phrase, which arrives after stop(), for up to two seconds.
+  if (r.ended) await Promise.race([r.ended, new Promise((ok) => setTimeout(ok, 2000))]);
+  const body = { duration_ms: Math.min(Math.round(performance.now() - r.start), LIMITS.ms),
+    events: r.events.filter((e) => e.t <= LIMITS.ms), phrases: r.phrases.filter((p) => p.t <= LIMITS.ms) };
+  try {
+    const res = await fetch(`/api/runs/${run.id}/playthrough?game=${r.cell.idea}-${r.cell.model}-${r.cell.sample}`,
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || `${res.status} ${res.statusText}`);
+    $("rec-count").textContent = "";
+    $("rec-status").textContent = `Sent to the debugger as ${data.id}: ${body.events.length} inputs, ${body.phrases.length} things said.`;
+  } catch (e) {
+    // Keep the recording, so the send can be tried again.
+    $("rec-send").disabled = false;
+    $("rec-send").textContent = "Try sending again";
+    $("rec-count").textContent = `Could not send the playthrough: ${e.message}`;
+  }
+}
+
 function stopGame() {
+  stopRecording();
   if (emulator) {
     try { emulator.stop(); } catch (e) { /* already stopped */ }
     emulator = null;
@@ -500,12 +639,16 @@ function openInspector(key) {
   renderInspector(c);
   $("modal").hidden = false;
 }
-function closeInspector() { stopGame(); openKey = null; $("modal").hidden = true; }
+function closeInspector(force = false) {
+  if (!force && rec && (rec.events.length || rec.phrases.length)
+      && !window.confirm("Close the game and throw away this recording?")) return;
+  stopGame(); openKey = null; $("modal").hidden = true;
+}
 
 // ---------------------------------------------------------------- start
 
 function route() {
-  closeInspector();
+  closeInspector(true);
   clearTimeout(timer);
   const m = location.hash.match(/^#\/run\/([A-Za-z0-9._-]+)$/);
   if (m) showCube(m[1]); else showBuilder();

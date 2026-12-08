@@ -30,9 +30,10 @@ The request folder holds:
 - `inputs/game.rom`: the ROM, when there is one.
 - `inputs/design-report.json`: how well the game's pictures match the idea,
   when the game has one.
-- For a playthrough: `inputs/inputs.json`, the joystick and switches on every
-  frame of the person's play from power-on, and `inputs/transcript.json`, what
-  they said, each phrase with the frame it was said at.
+- For a playthrough: `inputs/inputs.json`, the person's joystick and switch
+  presses and releases from power-on, and `inputs/transcript.json`, what they
+  said. Each event and phrase has its time and the frame it fell on. The frame
+  is counted from the time, so it is approximate.
 
 The notes your environment adds after these instructions say how to run the
 assembler and racer-check, and where the reference documents are.
