@@ -362,6 +362,22 @@ module docstring has the command line and the output layout.
 - **A small first run.** `--limit N` describes only the N most-drawn designs,
   so the user can check a few real replies before the full run. `--dry-run`
   prints the requests and sends nothing.
+- **Several records at once.** By default the run describes one record (a
+  describe, an embed and a judge request) and waits for it to finish, so the
+  GPU sits idle between requests. In the first fidelity run, on
+  `t6-character-study`, each record took about 2 seconds with Mistral and
+  about 4 with Haiku. `--parallel N` keeps up to N records in flight. Ollama
+  answers requests together only when the server is started with
+  `OLLAMA_NUM_PARALLEL` of at least N. A new record starts only when one
+  finishes, so a stop never sends anything beyond the records already under
+  way. Those records still finish and are saved if they succeed, after a stop
+  for 5 failures in a row and after an unexpected error or Ctrl-C alike,
+  because they may be billed. Ctrl-C therefore returns only once they finish.
+  A record's seeds come from its repeat number, not from the order in which
+  records finish, so the order changes nothing in it. A server that batches
+  requests can still round its arithmetic slightly differently, so each record
+  notes the `parallel` it was sent with. `--parallel` is not part of
+  `settings.json`, so a run can resume with a different value.
 - **Across describers.** `describe/summary.json` is rebuilt from every
   describer's summary on each run. It has the per-describer scores, their
   mean, and the 20 designs whose mean cosine differs most between describers.
