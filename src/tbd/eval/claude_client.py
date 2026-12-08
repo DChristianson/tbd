@@ -95,6 +95,7 @@ def claude_chat(model: str, messages: list[dict], *, max_tokens: int, effort: st
     carrying the partial output. `images` (PNG or JPEG bytes) go with the last
     user message as image content blocks."""
     import anthropic  # optional dependency: pip install -e '.[eval]'
+    import httpx2 as httpx  # the HTTP library under the anthropic SDK
 
     body = claude_body(model, messages, max_tokens=max_tokens, effort=effort, images=images)
     if save_to:
@@ -136,7 +137,13 @@ def claude_chat(model: str, messages: list[dict], *, max_tokens: int, effort: st
                     raise RequestTimeout(f"deadline of {timeout_s:g}s passed after {events} events",
                                         partial())
             final = stream.get_final_message()
-    except (anthropic.APITimeoutError, anthropic.APIConnectionError) as e:
+    except (anthropic.APITimeoutError, anthropic.APIConnectionError,
+            httpx.NetworkError, httpx.RemoteProtocolError, httpx.TimeoutException) as e:
+        # A connection that drops partway through a streamed reply surfaces from the
+        # HTTP library itself (e.g. httpx2.RemoteProtocolError), not as an Anthropic
+        # error: it is a failed request all the same. Only transient transport errors
+        # are caught; a configuration error (an unsupported protocol, a proxy error)
+        # still stops the run.
         flush()
         raise RequestTimeout(f"{type(e).__name__}: {e} after {events} events", partial()) from e
     finally:
