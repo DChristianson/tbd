@@ -44,6 +44,24 @@ button.primary:disabled { opacity: .5; cursor: default; }
 .saved a { color: var(--a2); }
 .saved small { color: var(--dim); }
 
+/* The run's debugging queue, beside the cube */
+.debugq { position: absolute; right: 24px; top: 64px; width: 340px; max-height: calc(68vh - 10px);
+  overflow: auto; font-size: 13px; background: rgba(21, 25, 39, .92); z-index: 2; }
+.debugq-list { list-style: none; padding: 0; margin: 0; }
+.debugq-list > li { border-top: 1px solid var(--line); padding: 8px 0; }
+.debugq-list .head { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
+.debugq-list .head span { flex: 1; overflow-wrap: anywhere; }
+.debugq-list .sub { color: var(--dim); font-size: 12px; margin: 2px 0 0; overflow-wrap: anywhere; }
+.debugq-list .detail { margin: 8px 0 0; padding-left: 10px; border-left: 2px solid var(--line); }
+.debugq-list .detail h4 { margin: 8px 0 2px; font-size: 11px; letter-spacing: 1px; color: var(--dim);
+  text-transform: uppercase; }
+.debugq-list .detail p, .debugq-list .detail li { margin: 2px 0; overflow-wrap: anywhere; }
+.debugq-list .detail ul { padding-left: 16px; margin: 2px 0; }
+.debugq-list a { color: var(--a2); }
+.badge.queued { background: var(--dim); } .badge.done { background: var(--pass); }
+.badge.failed { background: var(--fail); }
+.ok { color: var(--pass); } .bad { color: var(--fail); }
+
 /* The cube */
 #cubeview { max-width: none; position: relative; }
 .cubebar { display: flex; justify-content: space-between; align-items: center; }
@@ -111,4 +129,5 @@ canvas.shot:focus { border-color: var(--a2); }
 .insp .actions a { color: var(--text); text-decoration: none; border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px; }
 .insp .actions a:hover { border-color: var(--a2); }
 .insp .actions a.primary { background: var(--a1); border-color: var(--a1); font-weight: 700; }
+@media (max-width: 1100px) { .debugq { position: static; width: auto; max-height: none; margin-top: 12px; } }
 @media (max-width: 900px) { .ideas, .models, .insp { grid-template-columns: 1fr; } .legend { position: static; width: auto; } }

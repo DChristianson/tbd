@@ -25,6 +25,8 @@ Where a run lives: experiments/<run id>/, never overwritten.
     live/<agent>/<job>/   each finished sample's folder, fetched during the run
     agents/<agent>/       the agent's whole experiment, from its checked archive,
                           in the usual layout (jobs/...), once its run has ended
+    debug/<request>/      requests to the debugging agent, one for each game with
+                          no ROM and each playthrough sent (tbd.demo.debug)
 
 State comes from disk only (run_state): it reads run.json and the folders
 above, never an agent. So a finished run opens with no network, and shows
@@ -51,6 +53,7 @@ from pathlib import Path
 
 import yaml
 
+from tbd.demo import debug
 from tbd.eval import experiment, facts, games, podagent, podfetch
 from tbd.eval.grading import PROG_ROM
 from tbd.paths import ROOT, TASKS
@@ -229,8 +232,10 @@ class Collector:
     """Sends a run to its agents and collects it, on its own thread. Every
     change to run.json goes through here, one at a time."""
 
-    def __init__(self, run_dir: Path, client_for=client_for, poll_s: float = POLL_S):
+    def __init__(self, run_dir: Path, client_for=client_for, poll_s: float = POLL_S,
+                 on_posted=None):
         self.run_dir, self.client_for, self.poll_s = Path(run_dir), client_for, poll_s
+        self.on_posted = on_posted
         self.run = json.loads((self.run_dir / "run.json").read_text())
         self.lock = threading.Lock()
         self.thread = threading.Thread(target=self._work, daemon=True, name=f"run-{self.run['id']}")
@@ -291,6 +296,7 @@ class Collector:
                 self._fail(name, f"the agent stopped answering: {e}")
             return
         write_json(self._agent_file(name), status)
+        arrived = False
         for job in status["jobs"]:
             for sample in job["samples"]:
                 dest = self.run_dir / "live" / name / job["job"]
@@ -299,8 +305,11 @@ class Collector:
                     try:
                         unpack_sample(client.sample(self.run["id"], job["job"], sample["sample"]),
                                       dest)
+                        arrived = True
                     except (podagent.AgentError, tarfile.TarError, OSError):
                         pass   # asked again on the next poll
+        if arrived:
+            self.post_debug()
         if status["state"] != "running":
             if not status.get("archive"):
                 try:   # the pod runner's last words usually say why
@@ -321,6 +330,16 @@ class Collector:
                 self._save()
         elif overdue:
             self._fail(name, "the agent's run was still going long after its time limit")
+
+    def post_debug(self) -> None:
+        """Queue the games that arrived with no ROM for the debugger
+        (tbd.demo.debug). A failure here must not stop the collecting."""
+        try:
+            if debug.post_no_rom(self.run_dir, run_state(self.run_dir)) and self.on_posted:
+                self.on_posted()
+        except Exception as e:   # noqa: BLE001
+            print(f"[demo] could not post {self.run['id']}'s failures to the debugger: "
+                  f"{type(e).__name__}: {e}", flush=True)
 
     def _agent_file(self, name: str) -> Path:
         d = self.run_dir / "live" / name
@@ -485,10 +504,13 @@ class Runs:
     """The server's runs: creates one at a time, and goes on collecting a run
     that was active when the server last stopped."""
 
-    def __init__(self, out: Path, pool: dict, client_for=client_for, poll_s: float = POLL_S):
+    def __init__(self, out: Path, pool: dict, client_for=client_for, poll_s: float = POLL_S,
+                 on_posted=None):
         self.out, self.pool, self.client_for, self.poll_s = Path(out), pool, client_for, poll_s
+        self.on_posted = on_posted
         self.lock = threading.Lock()
         self.collector: Collector | None = None
+        self.debugger: str | None = None   # the debugging backend's name, for the page
         self.out.mkdir(parents=True, exist_ok=True)
         for path in sorted(self.out.glob("*/run.json")):
             try:
@@ -502,7 +524,7 @@ class Runs:
         return self.collector is not None and self.collector.thread.is_alive()
 
     def _collect(self, run_dir: Path) -> None:
-        self.collector = Collector(run_dir, self.client_for, self.poll_s)
+        self.collector = Collector(run_dir, self.client_for, self.poll_s, self.on_posted)
         self.collector.start()
 
     def start(self, config: dict) -> dict:
