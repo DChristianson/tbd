@@ -163,7 +163,7 @@ class Design:
     note: str | None     # model-written, untrusted
     key: str
     # Samples that must share a cross-validation fold, when that is more than
-    # the copies of one design: the game characters written from one prompt.
+    # the copies of one design: the game characters written from one game idea.
     group: str | None = None
 
     @property
@@ -286,25 +286,44 @@ def load_designs(path: Sources, skipped: Counter | None = None) -> list[Design]:
     return [d for j in _job_dirs(path) for d in load_job_designs(j.path, j.run, skipped)]
 
 
+# The tasks whose jobs ask for a whole game (tbd.eval.games).
+GAME_TASKS = ("design3",)
+
+
 def _game_job_dirs(source: Path) -> list[Path]:
     """Full-game job folders below source (a demo run or experiment folder):
-    any folder holding a config.json and sample-NN/ folders, with a game.json
-    in some attempt (other tasks' jobs are passed over). A demo run has each job
+    any folder holding a config.json and sample-NN/ folders whose task is a
+    full-game task, or with a game.json in some attempt. Other tasks' jobs,
+    design jobs among them, are passed over, so that a folder holding both
+    kinds can be read for its designs and its characters. A game job whose
+    requests all failed has no game.json, but its config names the task, so
+    it is still read and its samples are counted as giving no character.
+    A demo run has each job
     twice, under live/ and in the agent's archive under agents/; the two
     share a run code and a name, and the archive's copy is taken."""
     found: dict[tuple, Path] = {}
     for cfg in sorted(Path(source).rglob("config.json")):
         job = cfg.parent
-        if not any(job.glob("sample-*/attempt-*/game.json")):
+        if not any(job.glob("sample-*")):
             continue
         try:
-            run = json.loads(cfg.read_text()).get("run_code")
+            config = json.loads(cfg.read_text())
         except (OSError, ValueError):
             continue
+        if config.get("task") not in GAME_TASKS and not any(job.glob("sample-*/attempt-*/game.json")):
+            continue
+        run = config.get("run_code")
         key = (run or str(job.parent), job.name)
         if key not in found or ("agents" in job.parts and "agents" not in found[key].parts):
             found[key] = job
     return sorted(found.values())
+
+
+def _idea_group(cfg: dict, run: str) -> str:
+    """The fold group of a game job's characters: its prompt, else its run
+    and variant."""
+    prompt = cfg.get("prompt")
+    return "idea:" + (design_id(str(prompt)) if prompt else f"{run}/{cfg.get('variant')}")
 
 
 def load_game_characters(sources: Iterable[Path],
@@ -317,8 +336,11 @@ def load_game_characters(sources: Iterable[Path],
     design grade refuses ("refused": not 8 wide, 8 to 16 rows, with a pixel
     set). Design.attempt is 0, because the fields can come from different
     attempts; Design.path is the folder of the character's attempt.
-    Design.group is the run and the prompt: the samples of one game idea,
-    which a grouped split keeps in one fold."""
+    Design.group names the game idea (the prompt), which a grouped split
+    keeps in one fold. It is the prompt alone, not the run and the prompt,
+    because the demo draws its ideas at random and one idea can come up in
+    several runs. A job whose config has no prompt falls back to its run and
+    variant."""
     skipped = skipped if skipped is not None else Counter()
     out = []
     for source in sources:
@@ -349,7 +371,7 @@ def load_game_characters(sources: Iterable[Path],
                     sample=int(sample_dir.name.split("-")[1]), attempt=0,
                     path=png.parent if png else sample_dir, rows=tuple(rows),
                     name=fields["name"], note=None, key=design_key(rows),
-                    group=f"{run}/{design_id(str(cfg.get('prompt') or cfg.get('variant')))}"))
+                    group=_idea_group(cfg, run)))
     return out
 
 
