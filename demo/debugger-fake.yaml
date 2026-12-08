@@ -1,0 +1,9 @@
+# A debugger config for trying the debugging queue without an agent
+# (tbd.demo.debug.load_backend). The fake backend answers every request with
+# "can't be fixed", so the sidebar shows requests going from queued to done.
+#
+#   python -m tbd.demo.server --pool demo/pool.yaml --debugger demo/debugger-fake.yaml
+#
+# The real backend, Claude Code run headless on this machine, is tbd-ugo.13.2.
+backend: fake
+time_limit_s: 60

@@ -13,6 +13,7 @@
 </header>
 
 <main id="builder" hidden>
+ <div class="build-main">
   <section class="ideas" id="ideas"></section>
   <p class="row"><button id="shuffle-all" type="button">Randomize all three ideas</button></p>
 
@@ -39,6 +40,12 @@
     <h2>Saved runs</h2>
     <ul id="saved" class="saved"></ul>
   </section>
+ </div>
+ <aside class="debugq panel" aria-labelledby="debugq-title">
+  <h2 id="debugq-title">Debugger</h2>
+  <p class="who" id="debugq-status"></p>
+  <ul id="debugq" class="debugq-list"></ul>
+ </aside>
 </main>
 
 <main id="cubeview" hidden>

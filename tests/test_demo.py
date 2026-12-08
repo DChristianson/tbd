@@ -173,6 +173,11 @@ def test_a_run_end_to_end_and_reloaded_from_disk(tmp_path, model_api, agents, mo
     assert slow["state"] == "no_rom" and "did not take the run" in slow["reason"]
     assert state["agents"]["a"]["state"] == "ended" and state["agents"]["gone"]["state"] == "failed"
     assert state["counts"] == {"passed": 1, "no_rom": 2}
+    # The broken game is queued for the debugger; the one whose agent was
+    # never reached is not, because there is nothing of the model's to debug.
+    queue = json.loads(call("/api/debug"))["requests"]
+    assert [(r["id"], r["state"], r["grade"]["category"]) for r in queue] == \
+        [("norom-i0-m2-s0", "queued", "assemble_error")]
     # The game's files are served, and the sample's folder downloads whole.
     assert call(f"/files/{state['id']}/{good['screenshot']}").startswith(b"\x89PNG")
     assert len(call(f"/files/{state['id']}/{good['rom']}")) == 4096

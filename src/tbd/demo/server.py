@@ -1,11 +1,16 @@
 """The demo's local server: starts runs, and serves their state and files.
 
     set -a; . ./.env.openrouter; set +a          # only if an agent runs here too
-    TBD_AGENT_TOKEN=... python -m tbd.demo.server --pool demo/pool.yaml --port 8700
+    TBD_AGENT_TOKEN=... python -m tbd.demo.server --pool demo/pool.yaml --port 8700 \
+        [--debugger demo/debugger.yaml]
 
 It listens on 127.0.0.1 only. Runs are kept under --out (default
 experiments/), one folder each (tbd.demo.runs). A run that was active when
 the server stopped is picked up again when it starts.
+
+A game that ends with no ROM is posted to the debugging queue
+(tbd.demo.debug). With --debugger, the queue runs its requests with the
+backend that file names; without it, requests are listed and stay queued.
 
 Requests:
 
@@ -16,6 +21,8 @@ Requests:
     GET  /api/runs/<id>                 the run's state (tbd.demo.runs.run_state)
     POST /api/runs/<id>/cancel
     GET  /api/runs/<id>/sample?path=<a cell's folder>   that sample's folder, as a tar.gz
+    GET  /api/debug                     the debugging queue, every run's requests, newest first
+    GET  /api/debug/<id>/<request>      one request: request, status, recommendation, verification
     GET  /files/<id>/<path>             one file of the run folder (a screenshot, a ROM)
     GET  /emulator/<file>               the in-browser emulator (vendor/6502.ts/)
 
@@ -34,6 +41,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from tbd.demo import debug
 from tbd.demo import runs as demo_runs
 from tbd.paths import ROOT
 
@@ -140,6 +148,14 @@ def make_handler(runs: demo_runs.Runs, static: Path = STATIC):
                         return self._json(404, {"error": "no such sample"})
                     self._send(200, folder_archive(folder), "application/gzip",
                                f"{run_id}-{folder.parent.name}.tar.gz")
+                case ("GET", ["api", "debug"]):
+                    self._json(200, {"requests": debug.list_requests(runs.out),
+                                     "debugger": runs.debugger})
+                case ("GET", ["api", "debug", run_id, request_id]):
+                    d = inside(runs.run_dir(run_id) / "debug", request_id)
+                    if d is None or not (d / "request.json").is_file():
+                        return self._json(404, {"error": "no such request"})
+                    self._json(200, debug.request_view(d))
                 case ("GET", ["files", run_id, *rest]):
                     self._file(inside(runs.run_dir(run_id), "/".join(rest)))
                 case _:
@@ -167,12 +183,20 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", type=Path, default=ROOT / "experiments")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8700)
+    p.add_argument("--debugger", type=Path, default=None,
+                   help="debugger config (tbd.demo.debug.load_backend); without it, "
+                        "requests to the debugger stay queued")
     args = p.parse_args(argv)
     try:
         pool = demo_runs.load_pool(args.pool)
-    except demo_runs.ConfigError as e:
+        backend, limit = debug.load_backend(args.debugger) if args.debugger else (None, 0)
+    except (demo_runs.ConfigError, debug.RequestError) as e:
         p.error(str(e))
-    server = serve(demo_runs.Runs(args.out, pool), args.host, args.port)
+    queue = debug.Queue(args.out, backend, limit) if backend else debug.Queue(args.out)
+    runs = demo_runs.Runs(args.out, pool, on_posted=queue.notify)
+    runs.debugger = backend.name if backend else None
+    queue.start()
+    server = serve(runs, args.host, args.port)
     print(f"[demo] http://{args.host}:{args.port}/  runs in {args.out}; "
           f"{len(pool['models'])} models on {len(pool['agents'])} agent(s)", flush=True)
     try:

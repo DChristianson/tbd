@@ -1,0 +1,445 @@
+"""The debugging queue: games that went wrong become requests to a debugging
+agent, and its answers become recommendations the demo shows (tbd-ugo.13).
+
+The demo and the agent meet at a folder of files and one small protocol, so
+any agent can stand behind it: Claude Code run headless, a Messages API loop,
+or another provider's model. Each is a backend, chosen by configuration
+(load_backend). The demo never trusts a backend's account of its own fix: it
+assembles and checks the fixed program itself (verify).
+
+A request lives in its run's folder, experiments/<run>/debug/<request id>/:
+
+    request.json       the request (below)
+    instructions.md    what the agent is asked to do: debugger_instructions.md,
+                       copied, so each request keeps what it was told
+    inputs/            what the agent reads: prompt.txt, conversation.json,
+                       response.md, program.asm, assemble.json, check.toml,
+                       check.result.json, game.rom, design-report.json, and for
+                       a playthrough inputs.json and transcript.json; only the
+                       ones that exist
+    status.json        queued, running, done or failed; the backend, its
+                       model, times, cost, and the error when it failed
+    out/               what the backend wrote: recommendation.json, fixed.asm,
+                       and its transcript
+    verify/            the server's check of out/fixed.asm: verification.json,
+                       and the fixed program's ROM at build/prog.bin
+
+request.json:
+
+    {"id", "kind": "no_rom" | "playthrough", "run", "created",
+     "game": {"idea", "idea_text", "model", "model_id", "sample", "job",
+              "folder", "attempt"},     folder: the sample's, under the run
+     "grade": {"category", "detail"}, "truncated": bool,
+     "facts": {"condition", "ids"},     the reference notes the model was given
+     "inputs": [file names under inputs/]}
+
+out/recommendation.json is described to the agent in debugger_instructions.md
+and checked by check_recommendation: a diagnosis; facts for compile errors
+and visual bugs, backed by out/fixed.asm; prompt changes for design problems;
+or the reason it can't be fixed.
+
+A game with no ROM is posted once (post_no_rom), when its sample folder
+arrives. Failures that were not the model's (a provider error, the run's time
+limit, a refusal) are left out: there is nothing in them to debug.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import threading
+import time
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Protocol
+
+import yaml
+
+from tbd.eval import checks, grading, tasks
+
+INSTRUCTIONS = Path(__file__).with_name("debugger_instructions.md")
+KINDS = ("no_rom", "playthrough")
+QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
+# The grade categories of an attempt with no ROM that a debugger can work on.
+# server_error, timeout and refusal are left out: the provider failed, the
+# run's time ran out, or the model declined, and there is no program to read.
+DEBUGGABLE = ("assemble_error", "no_code", "truncated")
+DEFAULT_TIME_LIMIT_S = 900
+POLL_S = 2.0
+
+
+class RequestError(ValueError):
+    """A request or a recommendation that doesn't follow the interface."""
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def write_json(path: Path, obj) -> None:
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(json.dumps(obj, indent=2) + "\n")
+    os.replace(tmp, path)
+
+
+def _read_json(path: Path, default=None):
+    try:
+        return json.loads(path.read_text())
+    except (OSError, ValueError):
+        return default
+
+
+# ---------------------------------------------------------------- making requests
+
+def no_rom_id(idea: int, model: int, sample: int) -> str:
+    """One no_rom request per game, so posting it twice changes nothing."""
+    return f"norom-i{idea}-m{model}-s{sample}"
+
+
+def _attempt_dirs(sample_dir: Path) -> list[Path]:
+    return sorted((d for d in sample_dir.glob("attempt-*") if d.is_dir()),
+                  key=lambda d: int(d.name.split("-")[1]))
+
+
+def debuggable_attempt(sample_dir: Path) -> tuple[Path, dict] | None:
+    """The last attempt whose failure a debugger can work on, with its grade."""
+    for d in reversed(_attempt_dirs(sample_dir)):
+        grade = (_read_json(d / "attempt.json", {}) or {}).get("grade") or {}
+        if grade.get("category") in DEBUGGABLE:
+            return d, grade
+    return None
+
+
+def _copy_inputs(attempt: Path, spec_dir: Path, inputs: Path) -> None:
+    """The attempt's files the agent reads, under the names the instructions use."""
+    inputs.mkdir(parents=True)
+    body = _read_json(attempt / "request.json", {}) or {}
+    messages = body.get("messages") or []
+    first = next((m for m in messages if m.get("role") == "user"), None)
+    if first:
+        content = first.get("content")
+        if isinstance(content, list):   # content blocks: keep the text
+            content = "\n".join(b.get("text", "") for b in content if isinstance(b, dict))
+        (inputs / "prompt.txt").write_text(str(content))
+    if messages:
+        (inputs / "conversation.json").write_text(json.dumps(messages, indent=2) + "\n")
+    for src, name in (("response.md", "response.md"), ("prog.asm", "program.asm"),
+                      ("assemble.json", "assemble.json"),
+                      ("check.result.json", "check.result.json"),
+                      (grading.PROG_ROM, "game.rom")):
+        if (attempt / src).is_file():
+            shutil.copy(attempt / src, inputs / name)
+    for d in (attempt, attempt.parent):   # the design report, when the game has one
+        if (d / "design-report.json").is_file():
+            shutil.copy(d / "design-report.json", inputs / "design-report.json")
+            break
+    # The check, pointed at the ROM where `dasm ... -obuild/prog.bin` puts it.
+    check = (spec_dir / "check.toml").read_text()
+    (inputs / "check.toml").write_text(grading.with_rom(check, grading.PROG_ROM))
+
+
+def create_request(run_dir: Path, request_id: str, kind: str, game: dict, attempt: Path,
+                   grade: dict, spec_dir: Path, extra: dict[str, bytes] | None = None) -> Path:
+    """Write a request folder and queue it. `extra` adds files under inputs/
+    (a playthrough's inputs.json and transcript.json). Returns the folder;
+    raises FileExistsError if the request exists: requests are never rewritten."""
+    if kind not in KINDS:
+        raise RequestError(f"kind: one of {', '.join(KINDS)}")
+    final = run_dir / "debug" / request_id
+    if final.exists():
+        raise FileExistsError(final)
+    final.parent.mkdir(parents=True, exist_ok=True)
+    tmp = final.parent / f".{request_id}.tmp"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    tmp.mkdir()
+    _copy_inputs(attempt, spec_dir, tmp / "inputs")
+    for name, data in (extra or {}).items():
+        (tmp / "inputs" / name).write_bytes(data)
+    config = _read_json(attempt.parent.parent / "config.json", {}) or {}
+    shutil.copy(INSTRUCTIONS, tmp / "instructions.md")
+    request = {"id": request_id, "kind": kind, "run": run_dir.name, "created": _now(),
+               "game": game, "grade": {"category": grade.get("category"),
+                                       "detail": grade.get("detail")},
+               "truncated": grade.get("category") == "truncated",
+               "facts": {"condition": config.get("facts"), "ids": config.get("fact_ids") or []},
+               "inputs": sorted(p.name for p in (tmp / "inputs").iterdir())}
+    write_json(tmp / "request.json", request)
+    write_json(tmp / "status.json", {"state": QUEUED, "queued": request["created"]})
+    tmp.rename(final)   # the request appears whole
+    return final
+
+
+def post_no_rom(run_dir: Path, state: dict) -> list[str]:
+    """Queue a request for each game in the run's state (runs.run_state) that
+    ended with no ROM for a reason a debugger can work on, unless it is
+    queued already. Returns the new requests' ids."""
+    run_dir = Path(run_dir)
+    run = _read_json(run_dir / "run.json", {}) or {}
+    posted = []
+    for cell in state["cells"]:
+        if cell["state"] != "no_rom" or not cell["folder"]:
+            continue
+        rid = no_rom_id(cell["idea"], cell["model"], cell["sample"])
+        if (run_dir / "debug" / rid).exists():
+            continue
+        found = debuggable_attempt(run_dir / cell["folder"])
+        if found is None:
+            continue
+        attempt, grade = found
+        model = state["models"][cell["model"]]
+        variant = f"idea{cell['idea']}-s{cell['sample']}"
+        game = {"idea": cell["idea"], "idea_text": state["ideas"][cell["idea"]],
+                "model": model["name"], "model_id": model["model"], "sample": cell["sample"],
+                "job": cell["job"], "folder": cell["folder"],
+                "attempt": int(attempt.name.split("-")[1]),
+                "task": "design3", "variant": variant}
+        try:
+            create_request(run_dir, rid, "no_rom", game, attempt, grade,
+                           run_dir / "tasks" / "design3" / variant)
+        except FileExistsError:
+            continue
+        posted.append(rid)
+    return posted
+
+
+# ---------------------------------------------------------------- recommendations
+
+def check_recommendation(out_dir: Path) -> dict:
+    """out/recommendation.json, checked against the interface; raises
+    RequestError saying what is wrong."""
+    rec = _read_json(out_dir / "recommendation.json")
+    if not isinstance(rec, dict):
+        raise RequestError("out/recommendation.json is missing or not a JSON object")
+    if not isinstance(rec.get("diagnosis"), str) or not rec["diagnosis"].strip():
+        raise RequestError("diagnosis: a non-empty string")
+    facts = rec.get("facts") or []
+    if not isinstance(facts, list) or not all(
+            isinstance(f, dict) and isinstance(f.get("text"), str) and f["text"].strip()
+            and f.get("problem") in ("compile", "visual")
+            and isinstance(f.get("citations", []), list) for f in facts):
+        raise RequestError("facts: a list of {text, problem: compile or visual, citations: [...]}")
+    prompt = rec.get("prompt")
+    if prompt is not None and not (isinstance(prompt, dict) and isinstance(prompt.get("text"), str)
+                                   and prompt["text"].strip()
+                                   and isinstance(prompt.get("changes", []), list)):
+        raise RequestError("prompt: null, or {changes: [...], text: the whole revised prompt}")
+    unfixable = rec.get("unfixable")
+    if unfixable is not None and (not isinstance(unfixable, str) or not unfixable.strip()):
+        raise RequestError("unfixable: null, or the reason as a string")
+    if unfixable and (facts or prompt):
+        raise RequestError("unfixable is set, so facts must be empty and prompt null")
+    if not (facts or prompt or unfixable):
+        raise RequestError("the recommendation has no facts, no prompt and no reason it can't be fixed")
+    fixed = rec.get("fixed_program")
+    if facts:
+        if fixed != "fixed.asm" or not (out_dir / "fixed.asm").is_file():
+            raise RequestError("facts need their fix: fixed_program \"fixed.asm\" and out/fixed.asm")
+    elif fixed is not None:
+        raise RequestError("fixed_program: null when there are no facts")
+    return {"diagnosis": rec["diagnosis"], "facts": facts,
+            "fixed_program": fixed, "prompt": prompt, "unfixable": unfixable}
+
+
+def verify(request_dir: Path, run_dir: Path) -> dict | None:
+    """Assemble out/fixed.asm and run the game's check on it, in verify/, as
+    the eval grades a program (checks.grade_program). Writes and returns
+    verification.json; None when there is no fixed program."""
+    fixed = request_dir / "out" / "fixed.asm"
+    if not fixed.is_file():
+        return None
+    request = _read_json(request_dir / "request.json", {})
+    game = request["game"]
+    spec = tasks.load(game.get("task", "design3"), game["variant"], root=run_dir / "tasks")
+    workdir = request_dir / "verify"
+    if workdir.exists():
+        shutil.rmtree(workdir)
+    asm, grade = checks.grade_program(spec, fixed.read_text(), workdir)
+    result = {"assembled": bool(asm.get("ok")), "passed": bool(grade.ok),
+              "category": "pass" if grade.ok else grade.category, "detail": grade.detail,
+              "rom": f"verify/{grading.PROG_ROM}" if (workdir / grading.PROG_ROM).is_file() else None,
+              "checked": _now()}
+    write_json(workdir / "verification.json", result)
+    return result
+
+
+# ---------------------------------------------------------------- backends
+
+class Backend(Protocol):
+    """A debugging agent. `run` reads the request folder (request.json,
+    instructions.md, inputs/), writes its answer into out_dir
+    (recommendation.json, fixed.asm, a transcript), stops by time_limit_s,
+    and returns what it knows about itself: {"model", "cost_usd",
+    "transcript"}, each optional. It raises to fail the request; the
+    message is shown."""
+
+    name: str
+
+    def run(self, request_dir: Path, out_dir: Path, time_limit_s: float) -> dict: ...
+
+
+@dataclass
+class FakeBackend:
+    """For tests and for trying the page: writes a fixed recommendation, or
+    with `recommendation` set, that one (and `fixed_program` as out/fixed.asm)."""
+
+    name: str = "fake"
+    recommendation: dict | None = None
+    fixed_program: str | None = None
+    calls: list[str] = field(default_factory=list)
+
+    def run(self, request_dir: Path, out_dir: Path, time_limit_s: float) -> dict:
+        self.calls.append(request_dir.name)
+        rec = self.recommendation or {
+            "diagnosis": "The fake debugger doesn't read the game.", "facts": [],
+            "fixed_program": None, "prompt": None,
+            "unfixable": "This is the fake backend; configure a real one."}
+        if self.fixed_program is not None:
+            (out_dir / "fixed.asm").write_text(self.fixed_program)
+        write_json(out_dir / "recommendation.json", rec)
+        return {"model": "none"}
+
+
+BACKENDS = {"fake": lambda options: FakeBackend(**options)}
+
+
+def load_backend(path: Path) -> tuple[Backend, float]:
+    """The debugger config file: {"backend": a name in BACKENDS,
+    "time_limit_s": per request, "options": {...} for the backend}."""
+    try:
+        conf = yaml.safe_load(Path(path).read_text()) or {}
+        make = BACKENDS[conf["backend"]]
+        limit = float(conf.get("time_limit_s", DEFAULT_TIME_LIMIT_S))
+        return make(conf.get("options") or {}), limit
+    except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as e:
+        raise RequestError(f"{path}: not a debugger config ({type(e).__name__}: {e}); "
+                           f"backend is one of {', '.join(BACKENDS)}") from None
+
+
+# ---------------------------------------------------------------- the queue
+
+def request_dirs(out: Path) -> list[Path]:
+    return [p.parent for p in Path(out).glob("*/debug/*/request.json")]
+
+
+def request_view(request_dir: Path) -> dict:
+    """One request for the page: the request, its status, and when done its
+    recommendation and the server's verification."""
+    view = {"request": _read_json(request_dir / "request.json", {}),
+            "status": _read_json(request_dir / "status.json", {}),
+            "recommendation": None, "verification": None}
+    if view["status"].get("state") == DONE:
+        view["recommendation"] = _read_json(request_dir / "out" / "recommendation.json")
+        view["verification"] = _read_json(request_dir / "verify" / "verification.json")
+    return view
+
+
+def list_requests(out: Path) -> list[dict]:
+    """Every request under `out`, newest first, in brief for the sidebar."""
+    found = []
+    for d in request_dirs(out):
+        v = request_view(d)
+        r, s, rec = v["request"], v["status"], v["recommendation"] or {}
+        if not r:
+            continue
+        found.append({"id": r["id"], "run": r["run"], "kind": r["kind"], "created": r["created"],
+                      "game": r["game"], "grade": r["grade"], "truncated": r.get("truncated"),
+                      "state": s.get("state"), "error": s.get("error"),
+                      "backend": s.get("backend"),
+                      "facts": len(rec.get("facts") or []), "prompt": bool(rec.get("prompt")),
+                      "unfixable": rec.get("unfixable"),
+                      "verified": (v["verification"] or {}).get("passed")})
+    return sorted(found, key=lambda r: (r["created"], r["run"], r["id"]), reverse=True)
+
+
+class Queue:
+    """Runs queued requests one at a time with the configured backend, on its
+    own thread. A request left running when the server stopped is marked
+    failed, not run again, so a request's cost is never paid twice unasked.
+    With no backend, requests are listed and stay queued."""
+
+    def __init__(self, out: Path, backend: Backend | None = None,
+                 time_limit_s: float = DEFAULT_TIME_LIMIT_S, poll_s: float = POLL_S):
+        self.out, self.backend, self.time_limit_s, self.poll_s = Path(out), backend, time_limit_s, poll_s
+        self.wake = threading.Event()
+        self.stopping = False
+        for d in request_dirs(self.out):
+            status = _read_json(d / "status.json", {})
+            if status.get("state") == RUNNING:
+                write_json(d / "status.json", {**status, "state": FAILED, "ended": _now(),
+                                                "error": "the demo server stopped while it ran"})
+        self.thread = threading.Thread(target=self._work, daemon=True, name="debug-queue")
+
+    def start(self) -> None:
+        if self.backend is not None:
+            self.thread.start()
+
+    def stop(self) -> None:
+        self.stopping = True
+        self.wake.set()
+
+    def next_request(self) -> Path | None:
+        queued = [d for d in request_dirs(self.out)
+                  if (_read_json(d / "status.json", {}) or {}).get("state") == QUEUED]
+        return min(queued, key=lambda d: (_read_json(d / "request.json", {}).get("created", ""),
+                                          str(d)), default=None)
+
+    def _work(self) -> None:
+        while not self.stopping:
+            d = self.next_request()
+            if d is None:
+                self.wake.wait(self.poll_s)
+                self.wake.clear()
+                continue
+            self.run_one(d)
+
+    def run_one(self, request_dir: Path) -> dict:
+        """Run the backend on one request, check its answer, verify its fix,
+        and record the outcome in status.json, which is returned."""
+        status = {**_read_json(request_dir / "status.json", {}), "state": RUNNING,
+                  "backend": self.backend.name, "started": _now(), "error": None}
+        write_json(request_dir / "status.json", status)
+        out_dir = request_dir / "out"
+        if out_dir.exists():
+            shutil.rmtree(out_dir)
+        out_dir.mkdir()
+        t0 = time.monotonic()
+        try:
+            about = self.backend.run(request_dir, out_dir, self.time_limit_s) or {}
+            status.update({k: about.get(k) for k in ("model", "cost_usd", "transcript")})
+            rec = check_recommendation(out_dir)
+            # Only facts need a fix; a fixed.asm left beside an answer without
+            # facts is not checked.
+            verified = verify(request_dir, request_dir.parent.parent) if rec["facts"] else None
+            status.update(state=DONE, verified=None if verified is None else verified["passed"])
+        except Exception as e:   # noqa: BLE001 -- any backend failure fails this request only
+            status.update(state=FAILED, error=f"{type(e).__name__}: {e}")
+        status.update(ended=_now(), seconds=round(time.monotonic() - t0, 1))
+        write_json(request_dir / "status.json", status)
+        return status
+
+    def notify(self) -> None:
+        """A request was posted: look now rather than at the next poll."""
+        self.wake.set()
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Post the no-ROM games of saved runs: python -m tbd.demo.debug post <run folder>..."""
+    import argparse
+
+    from tbd.demo import runs as demo_runs
+
+    p = argparse.ArgumentParser(description=main.__doc__)
+    p.add_argument("command", choices=["post"])
+    p.add_argument("runs", nargs="+", type=Path)
+    args = p.parse_args(argv)
+    for run_dir in args.runs:
+        posted = post_no_rom(run_dir, demo_runs.run_state(run_dir))
+        print(f"{run_dir.name}: {len(posted)} new request(s)" + (f": {', '.join(posted)}" if posted else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
