@@ -10,8 +10,10 @@ dependencies = ["PyYAML>=6"]
 test = ["pytest"]
 # Claude through the Anthropic API, for tbd.eval (beads tbd-1nx.6)
 eval = ["anthropic==2.8.0"]
-# The authorship classifier, tbd.eval.authorship (beads tbd-2u0.5).
-study = ["numpy==2.4.6", "scikit-learn==1.9.1"]
+# The authorship classifier, tbd.eval.authorship (beads tbd-2u0.5), and its
+# ONNX export and check (--save, beads tbd-ugo.12.2).
+study = ["numpy==2.4.6", "scikit-learn==1.9.1", "skl2onnx==1.20.0", "onnx==1.23.2",
+         "onnxruntime==1.32.0"]
 
 [build-system]
 requires = ["setuptools>=68"]
