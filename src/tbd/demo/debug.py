@@ -45,6 +45,7 @@ limit, a refusal) are left out: there is nothing in them to debug.
 
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import shutil
@@ -68,6 +69,10 @@ QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
 DEBUGGABLE = ("assemble_error", "no_code", "truncated")
 DEFAULT_TIME_LIMIT_S = 900
 POLL_S = 2.0
+# A fix that keeps less than this share of the model's program is flagged as
+# replacing it: its facts may come from a program the model never wrote.
+REPLACED_BELOW = 0.5
+CLAIM = ".claim"
 
 
 class RequestError(ValueError):
@@ -336,9 +341,26 @@ def check_recommendation(out_dir: Path) -> dict:
             "fixed_program": fixed, "prompt": prompt, "unfixable": unfixable}
 
 
+def change(original: Path, fixed: Path) -> dict:
+    """How much of the model's program a fix keeps: the share of lines the
+    two have in common ("similarity", difflib's ratio), the lines changed,
+    and "replaced" when it keeps less than REPLACED_BELOW. With no program
+    from the model (no code, a reply cut off) the fix is "from_scratch"."""
+    if not original.is_file():
+        return {"from_scratch": True, "similarity": None, "lines_changed": None, "replaced": True}
+    a, b = original.read_text().splitlines(), fixed.read_text().splitlines()
+    matcher = difflib.SequenceMatcher(None, a, b, autojunk=False)
+    changed = sum(max(i2 - i1, j2 - j1) for op, i1, i2, j1, j2 in matcher.get_opcodes()
+                  if op != "equal")
+    similarity = round(matcher.ratio(), 3)
+    return {"from_scratch": False, "similarity": similarity, "lines_changed": changed,
+            "replaced": similarity < REPLACED_BELOW}
+
+
 def verify(request_dir: Path, run_dir: Path) -> dict | None:
     """Assemble out/fixed.asm and run the game's check on it, in verify/, as
-    the eval grades a program (checks.grade_program). Writes and returns
+    the eval grades a program (checks.grade_program), and measure how much of
+    the model's program it keeps (change). Writes and returns
     verification.json; None when there is no fixed program."""
     fixed = request_dir / "out" / "fixed.asm"
     if not fixed.is_file():
@@ -353,6 +375,7 @@ def verify(request_dir: Path, run_dir: Path) -> dict | None:
     result = {"assembled": bool(asm.get("ok")), "passed": bool(grade.ok),
               "category": "pass" if grade.ok else grade.category, "detail": grade.detail,
               "rom": f"verify/{grading.PROG_ROM}" if (workdir / grading.PROG_ROM).is_file() else None,
+              "change": change(request_dir / "inputs" / "program.asm", fixed),
               "checked": _now()}
     write_json(workdir / "verification.json", result)
     return result
@@ -395,7 +418,12 @@ class FakeBackend:
         return {"model": "none"}
 
 
-BACKENDS = {"fake": lambda options: FakeBackend(**options)}
+def _claude_code(options: dict) -> Backend:
+    from tbd.demo.claude_debugger import ClaudeCodeBackend
+    return ClaudeCodeBackend(**options)
+
+
+BACKENDS = {"fake": lambda options: FakeBackend(**options), "claude-code": _claude_code}
 
 
 def load_backend(path: Path) -> tuple[Backend, float]:
@@ -443,26 +471,31 @@ def list_requests(out: Path) -> list[dict]:
                       "backend": s.get("backend"),
                       "facts": len(rec.get("facts") or []), "prompt": bool(rec.get("prompt")),
                       "unfixable": rec.get("unfixable"),
-                      "verified": (v["verification"] or {}).get("passed")})
+                      "verified": (v["verification"] or {}).get("passed"),
+                      "replaced": ((v["verification"] or {}).get("change") or {}).get("replaced")})
     return sorted(found, key=lambda r: (r["created"], r["run"], r["id"]), reverse=True)
 
 
 class Queue:
     """Runs queued requests one at a time with the configured backend, on its
-    own thread. A request left running when the server stopped is marked
-    failed, not run again, so a request's cost is never paid twice unasked.
-    With no backend, requests are listed and stay queued."""
+    own thread, in the demo server or in a worker of its own (main's "work").
+    A request is claimed (a .claim file made with O_EXCL) before it runs, so
+    two queues never run the same one. A queue with a backend marks a
+    request it finds running at start as failed, not run again, so a
+    request's cost is never paid twice unasked; run one worker at a time.
+    With no backend, requests are listed and stay queued, and nothing is
+    marked."""
 
     def __init__(self, out: Path, backend: Backend | None = None,
                  time_limit_s: float = DEFAULT_TIME_LIMIT_S, poll_s: float = POLL_S):
         self.out, self.backend, self.time_limit_s, self.poll_s = Path(out), backend, time_limit_s, poll_s
         self.wake = threading.Event()
         self.stopping = False
-        for d in request_dirs(self.out):
+        for d in request_dirs(self.out) if backend is not None else []:
             status = _read_json(d / "status.json", {})
             if status.get("state") == RUNNING:
                 write_json(d / "status.json", {**status, "state": FAILED, "ended": _now(),
-                                                "error": "the demo server stopped while it ran"})
+                                                "error": "the debugger stopped while it ran"})
         self.thread = threading.Thread(target=self._work, daemon=True, name="debug-queue")
 
     def start(self) -> None:
@@ -474,8 +507,8 @@ class Queue:
         self.wake.set()
 
     def next_request(self) -> Path | None:
-        queued = [d for d in request_dirs(self.out)
-                  if (_read_json(d / "status.json", {}) or {}).get("state") == QUEUED]
+        queued = [d for d in request_dirs(self.out) if not (d / CLAIM).exists()
+                  and (_read_json(d / "status.json", {}) or {}).get("state") == QUEUED]
         return min(queued, key=lambda d: (_read_json(d / "request.json", {}).get("created", ""),
                                           str(d)), default=None)
 
@@ -488,9 +521,17 @@ class Queue:
                 continue
             self.run_one(d)
 
-    def run_one(self, request_dir: Path) -> dict:
-        """Run the backend on one request, check its answer, verify its fix,
-        and record the outcome in status.json, which is returned."""
+    def run_one(self, request_dir: Path) -> dict | None:
+        """Claim one request, run the backend on it, check its answer, verify
+        its fix, and record the outcome in status.json, which is returned.
+        None when another queue claimed it first."""
+        try:
+            fd = os.open(request_dir / CLAIM, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            return None
+        with os.fdopen(fd, "w") as f:
+            f.write(json.dumps({"pid": os.getpid(), "host": os.uname().nodename,
+                                "backend": self.backend.name, "claimed": _now()}) + "\n")
         status = {**_read_json(request_dir / "status.json", {}), "state": RUNNING,
                   "backend": self.backend.name, "started": _now(), "error": None}
         write_json(request_dir / "status.json", status)
@@ -519,15 +560,51 @@ class Queue:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Post the no-ROM games of saved runs: python -m tbd.demo.debug post <run folder>..."""
+    """The debugging queue from the command line.
+
+    python -m tbd.demo.debug post <run folder>...
+        Queue the no-ROM games of saved runs.
+    python -m tbd.demo.debug work --debugger demo/debugger.yaml [--out experiments]
+        Run queued requests until stopped (Ctrl-C), one at a time, with the
+        config's backend. This is the worker that runs on the Mac, where
+        Docker is, beside a demo server that only posts and lists requests.
+    """
     import argparse
 
     from tbd.demo import runs as demo_runs
+    from tbd.paths import ROOT
 
-    p = argparse.ArgumentParser(description=main.__doc__)
-    p.add_argument("command", choices=["post"])
-    p.add_argument("runs", nargs="+", type=Path)
+    p = argparse.ArgumentParser(description=main.__doc__.split("\n")[0],
+                                formatter_class=argparse.RawDescriptionHelpFormatter,
+                                epilog=main.__doc__)
+    sub = p.add_subparsers(dest="command", required=True)
+    post = sub.add_parser("post", help="queue the no-ROM games of saved runs")
+    post.add_argument("runs", nargs="+", type=Path)
+    work = sub.add_parser("work", help="run queued requests until stopped")
+    work.add_argument("--debugger", type=Path, required=True, help="the debugger config")
+    work.add_argument("--out", type=Path, default=ROOT / "experiments")
     args = p.parse_args(argv)
+    if args.command == "work":
+        try:
+            backend, limit = load_backend(args.debugger)
+        except RequestError as e:
+            p.error(str(e))
+        queue = Queue(args.out, backend, limit)
+        print(f"[debug] {backend.name}: working on requests under {args.out}; "
+              f"{limit:.0f} s each; Ctrl-C stops", flush=True)
+        try:
+            while True:
+                d = queue.next_request()
+                if d is None:
+                    time.sleep(queue.poll_s)
+                    continue
+                print(f"[debug] {d.parent.parent.name}/{d.name}: running", flush=True)
+                status = queue.run_one(d)
+                if status:
+                    print(f"[debug] {d.parent.parent.name}/{d.name}: {status['state']}"
+                          + (f" ({status['error']})" if status.get("error") else ""), flush=True)
+        except KeyboardInterrupt:
+            return 0
     for run_dir in args.runs:
         posted = post_no_rom(run_dir, demo_runs.run_state(run_dir))
         print(f"{run_dir.name}: {len(posted)} new request(s)" + (f": {', '.join(posted)}" if posted else ""))

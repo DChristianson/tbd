@@ -321,3 +321,138 @@ def test_a_playthrough_is_posted_through_the_server(tmp_path):
         assert e.value.code == 404
     finally:
         http.shutdown()
+
+
+# ---------------------------------------------------------------- the worker and Claude Code
+
+import os
+import subprocess
+import sys
+
+from tbd.demo import claude_debugger
+from tbd.paths import ROOT
+
+# Stands in for `claude -p`: writes an answer into out/ (its working folder is
+# the scratch copy), leaves a symlink that must not come back, and prints a
+# stream-json transcript. MODE in the environment picks a failure.
+FAKE_CLAUDE = r"""
+import json, os, sys, time
+mode = os.environ.get("FAKE_MODE", "ok")
+print(json.dumps({"type": "system", "subtype": "init", "model": "claude-opus-5-5"}), flush=True)
+if mode == "slow":
+    time.sleep(30)
+assert os.path.exists("instructions.md") and os.path.exists("inputs/prompt.txt")
+os.makedirs("out/notes", exist_ok=True)
+open("out/fixed.asm", "w").write(open("inputs/program.asm").read() + "; fixed\n")
+open("out/notes/n.md", "w").write("a note")
+os.symlink("/etc/hostname", "out/stolen.asm")
+json.dump({"diagnosis": "d", "facts": [], "fixed_program": None, "prompt": None,
+           "unfixable": "for the test"}, open("out/recommendation.json", "w"))
+print(json.dumps({"type": "result", "is_error": mode == "error", "result": "it failed",
+                  "total_cost_usd": 0.42, "num_turns": 3}), flush=True)
+sys.exit(1 if mode == "error" else 0)
+"""
+
+
+def claude_backend(**kw):
+    return claude_debugger.ClaudeCodeBackend(runner="local",
+                                             command=[sys.executable, "-c", FAKE_CLAUDE], **kw)
+
+
+def test_claude_code_runs_on_a_copy_and_only_out_comes_back(tmp_path, monkeypatch):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    queue = debug.Queue(out, claude_backend())
+    d = queue.next_request()
+    status = queue.run_one(d)
+    assert (status["state"], status["model"], status["cost_usd"]) == ("done", "claude-opus-5-5", 0.42)
+    assert status["transcript"] == "out/transcript.jsonl"
+    assert (d / "out/transcript.jsonl").read_text().count('"type"') == 2
+    assert (d / "out/fixed.asm").read_text().endswith("; fixed\n")
+    assert (d / "out/notes/n.md").read_text() == "a note"
+    assert not (d / "out/stolen.asm").exists()            # a symlink never comes back
+    assert not list(d.glob(".work-*"))                    # the scratch copy is gone
+    assert (d / "inputs/program.asm").read_text() == " not_an_opcode\n"   # inputs untouched
+
+
+def test_claude_code_failures_fail_the_request(tmp_path, monkeypatch):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    monkeypatch.setenv("FAKE_MODE", "error")
+    queue = debug.Queue(out, claude_backend(), time_limit_s=20)
+    status = queue.run_one(queue.next_request())
+    assert status["state"] == "failed" and "it failed" in status["error"]
+    monkeypatch.setenv("FAKE_MODE", "slow")
+    queue.time_limit_s = 1
+    status = queue.run_one(queue.next_request())
+    assert status["state"] == "failed" and "time limit" in status["error"]
+
+
+def test_claude_code_in_docker_sees_only_its_copy(tmp_path, monkeypatch):
+    refs = tmp_path / "refs"
+    refs.mkdir()
+    backend = claude_debugger.ClaudeCodeBackend(refs=str(refs))
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sekrit-token")
+    argv = backend.argv(tmp_path / "work", "c1")
+    mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "-v"]
+    assert mounts == [f"{tmp_path / 'work'}:/work", f"{refs.resolve()}:/refs:ro"]
+    assert "sekrit-token" not in " ".join(argv)            # passed by name, not by value
+    assert argv[argv.index("-e") + 1] == "CLAUDE_CODE_OAUTH_TOKEN"
+    assert "--bare" not in argv and "dontAsk" in argv and "/refs" in argv[argv.index("-p") + 1]
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
+    with pytest.raises(RuntimeError, match="setup-token"):
+        backend.run(tmp_path, tmp_path, 1)
+    with pytest.raises(ValueError):
+        claude_debugger.ClaudeCodeBackend(runner="nope")
+
+
+def test_the_example_config_loads():
+    backend, limit = debug.load_backend(ROOT / "demo" / "debugger.yaml")
+    assert (backend.name, backend.image, limit) == ("claude-code", "tbd-debugger", 900.0)
+
+
+def test_a_claimed_request_is_not_run_twice(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    first, second = debug.Queue(out, debug.FakeBackend()), debug.Queue(out, debug.FakeBackend())
+    d = first.next_request()
+    (d / debug.CLAIM).write_text("{}")         # the other worker got there first
+    assert first.run_one(d) is None and second.next_request() != d
+
+
+def test_a_queue_without_a_backend_leaves_running_requests_alone(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    d = run_dir / "debug" / "norom-i0-m0-s0"
+    debug.write_json(d / "status.json", {"state": "running"})   # a worker on the Mac has it
+    debug.Queue(out)                                            # the demo server starts
+    assert json.loads((d / "status.json").read_text())["state"] == "running"
+
+
+def test_the_change_from_the_models_program_is_measured(tmp_path):
+    original, fixed = tmp_path / "a.asm", tmp_path / "b.asm"
+    original.write_text("".join(f" lda #{i}\n" for i in range(20)))
+    fixed.write_text(original.read_text().replace(" lda #3\n", " ldx #3\n"))
+    small = debug.change(original, fixed)
+    assert (small["replaced"], small["lines_changed"]) == (False, 1) and small["similarity"] > 0.9
+    fixed.write_text(tasks.load("design3").reference.read_text())
+    assert debug.change(original, fixed)["replaced"] is True
+    assert debug.change(tmp_path / "none.asm", fixed)["from_scratch"] is True
+
+
+@needs_racer
+def test_the_sandbox_check_command_assembles_and_checks(tmp_path):
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "out").mkdir()
+    (tmp_path / "inputs/check.toml").write_text(
+        (ROOT / "tasks/design3/canonical/check.toml").read_text())
+    (tmp_path / "out/fixed.asm").write_text(tasks.load("design3").reference.read_text())
+    env = {**os.environ, "WORK": str(tmp_path), "HEADERS": str(ROOT / "vendor/atari2600"),
+           "PATH": f"{RACER_CHECK.parent}{os.pathsep}{os.environ['PATH']}"}
+    run = subprocess.run([str(ROOT / "docker/debugger/check"), "out/fixed.asm"], cwd=tmp_path,
+                         env=env, capture_output=True, text=True)
+    assert run.returncode == 0 and json.loads(run.stdout.splitlines()[0])["passed"] is True
+    (tmp_path / "out/bad.asm").write_text(" not_an_opcode\n")
+    run = subprocess.run([str(ROOT / "docker/debugger/check"), "out/bad.asm"], cwd=tmp_path,
+                         env=env, capture_output=True, text=True)
+    assert run.returncode == 1 and "did not assemble" in run.stderr
