@@ -23,6 +23,7 @@ This runs the scripts in `build/` in order, and each one adds its part to `data.
 4. `featured.py` adds the featured examples.
 5. `words.py` adds the word counts.
 6. `topwords.py` adds each describer's most frequent words.
+7. `robustness.py` adds three checks on the headlines: authorship on a subject the classifier has never seen, and fidelity counted two other ways (person, plumber and robot as one humanlike answer, and each distinct design once).
 
 A rebuild from the same scores gives the same file, byte for byte. `experiments/` is not in the repository, so a fresh checkout has to run the experiments and scores first.
 

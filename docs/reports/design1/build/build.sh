@@ -7,7 +7,7 @@ set -e
 EXP=${1:-experiments/design1-all}
 OUT=${2:-docs/reports/design1/data.json}
 HERE=$(dirname "$0")
-for step in report_data fidelity_data dims featured words topwords; do
+for step in report_data fidelity_data dims featured words topwords robustness; do
   echo "== $step"
   python "$HERE/$step.py" "$EXP" "$OUT"
 done

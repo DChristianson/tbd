@@ -129,6 +129,7 @@ code{overflow-wrap:anywhere;font-size:13px}
 .dgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:14px}
 .wnote{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:flex-start;margin-top:8px}.wnote p{flex:1 1 320px;margin:0}.wside{display:flex;gap:10px;align-items:flex-end;margin:0;flex:0 1 260px}.wside figcaption{font-size:14px;line-height:1.35}
 .twa .gap{display:inline-block;margin:2px 6px 2px 0;color:var(--soft)}
+.rob td{text-align:right}.rob td.top{font-weight:700}.rob th[colspan]{text-align:center}
 .twa{width:100%;table-layout:fixed}.twa th:first-child{width:9em}.twa td{text-align:left;vertical-align:top;white-space:normal;line-height:1.4}.twa .w{display:inline-block;margin:2px 6px 2px 0;padding:1px 7px;border-radius:4px;background:color-mix(in oklab,var(--rule) 45%,transparent);white-space:nowrap}.twa .w small{color:var(--soft)}.twa .own{color:var(--acc);font-weight:700}.twa .mark{background:var(--acc);color:var(--bg);font-weight:700}.twa .mark small{color:var(--bg)}
 .tw{list-style:none;padding:0;margin:8px 0 0}.tw li{display:flex;justify-content:space-between;gap:12px;padding:3px 0;border-bottom:1px solid var(--rule)}.tw li.own span:first-child{color:var(--acc);font-weight:700}
 .dl{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:14px}
@@ -245,7 +246,7 @@ Each score records its settings next to its output: catalog/catalog.json, author
 
 ## Making this report
 
-The report lives in the repository at docs/reports/design1/: a single HTML page (index.html) that loads one data file (data.json). It was built with Claude Code in the same session that ran the scores. data.json is rebuilt from the tools' outputs by docs/reports/design1/build/build.sh, which runs six small Python scripts in order: report_data.py (catalog and authorship), fidelity_data.py (the three describers' summaries and example descriptions), dims.py (the size analysis), featured.py (the featured examples), words.py and topwords.py (the word counts). A rebuild from the same scores gives the same file.
+The report lives in the repository at docs/reports/design1/: a single HTML page (index.html) that loads one data file (data.json). It was built with Claude Code in the same session that ran the scores. data.json is rebuilt from the tools' outputs by docs/reports/design1/build/build.sh, which runs seven small Python scripts in order: report_data.py (catalog and authorship), fidelity_data.py (the three describers' summaries and example descriptions), dims.py (the size analysis), featured.py (the featured examples), words.py and topwords.py (the word counts), and robustness.py (the unseen-subject test, and fidelity counted as humanlike and per design). A rebuild from the same scores gives the same file.
 
 The report was shaped by these instructions from the person running the study, given as the first request and then as comments on the page:
 
@@ -279,7 +280,7 @@ The report was shaped by these instructions from the person running the study, g
       <p><b>How the judge was chosen.</b> The judge’s job is narrow: read one sentence and pick the closest of six options. It should not favour any describer’s way of writing, so it comes from a third family, Microsoft, with no artist or describer in it. It is a text-only model that never sees the sprite, so it can’t add its own reading of the picture. It runs locally at temperature 0 with a fixed seed, so the same description always gets the same pick, and every describer is judged by the same model.</p>
       <p><b>What ${esc(F.embed)} does.</b> It is a small text-embedding model. It turns a sentence into a list of numbers, so that sentences with similar meaning get similar lists. Comparing a description’s list with that of each subject’s name (“a crab”, “a plumber”, …) gives a similarity from 0 to 1, a second score that needs no judge. It agrees with the judge for crabs, frogs and robots. It misses what the judge knows, though: “a pixel-art silhouette of Mario” scores 0.34 against “a plumber” and 0.54 against “a person”. So the judge is the headline score, and the embedding is a cross-check.</p></div>
     <div class="card box"><h2>What this report adds</h2>
-      <p>The report is in the repository at <code>docs/reports/design1/</code>. Its data file is rebuilt from the tools’ outputs by <code>docs/reports/design1/build/build.sh</code>: the report data, the size analysis, the featured examples and the word counts. The word counts drop function words and each describer’s stock phrases, and count a word once per description.</p></div>
+      <p>The report is in the repository at <code>docs/reports/design1/</code>. Its data file is rebuilt from the tools’ outputs by <code>docs/reports/design1/build/build.sh</code>: the report data, the size analysis, the featured examples, the word counts, and the robustness checks (an unseen subject for authorship; humanlike and per-design counts for fidelity). The word counts drop function words and each describer’s stock phrases, and count a word once per description.</p></div>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>The nine experiment runs</h2>
     <p class="note">Each run’s definition is <code>experiments.d/&lt;run&gt;.yaml</code>; its output, never deleted or overwritten, is <code>experiments/&lt;run&gt;/</code>. Runs that failed or were refused were filled by later runs with new seeds, so each model has 50 sprites per subject.</p>
@@ -358,29 +359,29 @@ function summary() {
     ${M.map((m, mi) => `<div class="m">${esc(m.name)}</div>${S.map(s => { const t = topDesign(s, mi); return `<div class="c" title="${esc(m.name)}'s most-drawn ${esc(s.label.toLowerCase())}, ${t.by[mi]} of 50">${sprite(t.rows, 4)}</div>`; }).join('')}`).join('')}</div>`;
   const kimi = mIdx('moonshotai/kimi-k2.7-code'), opus = mIdx('claude-opus-5-5');
   return `<section class="band top"><div class="wrap hero">
-    <div><h1>Each model draws in a style a classifier can name, but only some draw sprites another model can recognise</h1>
+    <div><h1>Each model draws each subject in a style a classifier can name, but only some draw sprites another model can recognise</h1>
       <div class="figs">
-        <div class="fig"><b>${pct(P.all)}</b><span>artist named from the pixels, all subjects (chance ${pct(P.chance)}); ${pct(Math.min(...S.map(s => s.own.all)))}–${pct(Math.max(...S.map(s => s.own.all)))} one subject at a time</span></div>
-        <div class="fig"><b>${pct(per[0][best[0]])}–${pct(per[1][best[0]])}</b><span>of ${esc(M[best[0]].name)}’s sprites recognised as their subject, the best artist (random bitmaps ${pct(DS[0].random.judge_correct)}–${pct(DS[1].random.judge_correct)})</span></div>
+        <div class="fig"><b>${pct(P.all)}</b><span>artist named from the pixels, all subjects (chance ${pct(P.chance)}); ${pct(Math.min(...S.map(s => s.own.all)))}–${pct(Math.max(...S.map(s => s.own.all)))} one subject at a time; ${pct(D.robust.heldout.mean)} on a subject it hasn’t seen</span></div>
+        <div class="fig"><b>${pct(per[0][best[0]])}–${pct(per[1][best[0]])}</b><span>of ${esc(M[best[0]].name)}’s sprites recognised as their subject, the highest by this count (random bitmaps ${pct(DS[0].random.judge_correct)}–${pct(DS[1].random.judge_correct)})</span></div>
         <div class="fig"><b>${total.toLocaleString()}</b><span>sprites, ${distinct.toLocaleString()} distinct designs</span></div>
       </div></div>
     <div><p class="note" style="color:#c9c7c0;margin-bottom:12px">Each model’s most-drawn design per subject</p>${grid}</div>
   </div></section>
   <section class="band"><div class="wrap grid">
-    <div class="card"><h2>Authorship: every model has a nameable style</h2>
+    <div class="card"><h2>Authorship: every model has a nameable style for each subject</h2>
       <p class="note">Share of sprites whose artist a classifier named correctly: one classifier for all subjects, and one per subject.</p>
       ${legend('one classifier for all subjects', 'one classifier per subject')}
       <div class="rows">${S.map(s => dumbRow(s.label, s.pooled_acc, s.own.all, s.own.chance)).join('')}</div>${axis}
       <p style="margin-top:12px"><a href="#authorship">The authorship report →</a></p></div>
-    <div class="card"><h2>Fidelity: Opus’s sprites are recognised most, Kimi’s least</h2>
+    <div class="card"><h2>Fidelity: Kimi’s sprites are recognised least; Opus leads by this count</h2>
       <p class="note">Share of descriptions the judge matched to the subject the artist was asked to draw, per artist and describer.</p>${dlegend()}
       <div class="rows">${best.map(mi => dotRow(M[mi].name, DS.map(d => d.artists[M[mi].id].judge), M[mi].name, DS[0].random.judge_correct)).join('')}</div>${axis}
       <p style="margin-top:12px"><a href="#fidelity">The fidelity report →</a></p></div>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>What we found</h2><ul class="take">
-    <li><b>Style is mostly subject-specific.</b> One classifier for all subjects names the artist ${pct(P.all, 1)} of the time; one per subject does ${pct(meanOwn, 1)} on average.</li>
+    <li><b>Style is mostly subject-specific.</b> One classifier for all subjects names the artist ${pct(P.all, 1)} of the time; one per subject does ${pct(meanOwn, 1)} on average. On a subject the classifier has never seen, it names the artist only ${pct(D.robust.heldout.mean)} of the time (chance ${pct(P.chance)}): each model has a recognisable way of drawing each subject, more than one hand that carries across subjects.</li>
     <li><b>The pixels carry the style, not the size.</b> A sprite’s height alone names the artist ${pct(D.dims.pooled.height)} of the time; the pixels name it ${pct(D.dims.same_height.accuracy)} even among sprites of exactly the same height.</li>
-    <li><b>Recognisable and nameable are different things.</b> ${esc(M[kimi].name)} never repeats a design within a subject and its style is easy to name, yet its sprites are recognised least (${pct(per[0][kimi])} and ${pct(per[1][kimi])}). ${esc(M[opus].name)} repeats itself most and is recognised most.</li>
+    <li><b>Recognisable and nameable are different things.</b> ${esc(M[kimi].name)} never repeats a design within a subject and its style is easy to name, yet its sprites are recognised least (${pct(per[0][kimi])} and ${pct(per[1][kimi])}). ${esc(M[opus].name)} repeats itself most and scores highest, partly because its repeated designs are its most recognisable.</li>
     <li><b>The two good describers agree.</b> Claude Haiku and Gemini Flash Lite rank the artists alike (rank correlation ${spearman(per[0], per[1]).toFixed(2)}). Mistral is too weak to separate them.</li>
     <li><b>Frogs are hardest to recognise, then crabs.</b> Most frog descriptions match no subject. Plumbers are a special case: a plumber is a person too, so it counts only when the describer says something like “Mario”.</li>
   </ul></div></section>
@@ -391,7 +392,8 @@ function summary() {
 }
 
 function authorship() {
-  const S = D.subjects, M = D.models, P = D.pooled, X = D.dims;
+  const S = D.subjects, M = D.models, P = D.pooled, X = D.dims, H = D.robust.heldout;
+  const byHeld = M.map((m, mi) => mi).sort((a, b) => H.per_model[b] - H.per_model[a]);
   const meanOwn = M.map((m, mi) => S.reduce((a, s) => a + s.own.per_model[mi], 0) / S.length);
   const byAll = M.map((m, mi) => mi).sort((a, b) => P.per_model[b] - P.per_model[a]), byOwn = M.map((m, mi) => mi).sort((a, b) => meanOwn[b] - meanOwn[a]);
   const order = M.map((m, mi) => mi).sort((a, b) => P.per_model[b] - P.per_model[a]);
@@ -415,7 +417,7 @@ function authorship() {
     <tr><th scope="row">All</th><td>${pct(X.pooled.height)}</td><td>${pct(X.pooled.height_width)}</td><td>${pct(X.pooled.dims)}</td><td>${pct(P.all)}</td><td>${pct(X.pooled.chance)}</td></tr>
     ${S.map(s => { const x = X.subjects[s.id]; return `<tr><th scope="row">${esc(s.label)}</th><td>${pct(x.height)}</td><td>${pct(x.height_width)}</td><td>${pct(x.dims)}</td><td>${pct(s.own.all)}</td><td>${pct(s.own.chance)}</td></tr>`; }).join('')}</tbody></table></div>`;
   return `<section class="band"><div class="wrap">
-    <h1>A classifier names the artist ${pct(P.all, 1)} of the time from the pixels alone</h1>
+    <h1>A classifier names the artist ${pct(P.all, 1)} of the time from the pixels alone, for subjects it has seen</h1>
     <p class="note" style="margin-top:10px">Authorship: a logistic regression on each sprite’s 8×16 pixels, scored by ${P.folds}-fold cross-validation over ${P.samples.toLocaleString()} sprites. Copies of a design always share a fold, so it is never tested on a bitmap it learned. Chance is ${pct(P.chance, 1)}.</p>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap grid">
@@ -428,6 +430,16 @@ function authorship() {
       ${heat(P.confusion, 'Confusion matrix, all subjects')}</div>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>The easiest and hardest artist to name</h2><div class="feats">${good}${bad}</div></div></section>
+  <section class="band" style="padding-top:0"><div class="wrap grid">
+    <div class="card"><h2>On a subject it has never seen, the classifier names the artist ${pct(H.mean)} of the time</h2>
+      <p>The scores above test new sprites of subjects the classifier trained on. Here it trains on four subjects and is tested on the fifth, so it has to recognise an artist on a subject it has never seen that artist draw. It does better than chance (${pct(P.chance)}), but far worse than the ${pct(P.all)} it reaches on familiar subjects. So what the classifier learns is mostly how each model draws each subject. That is not overfitting: every score here is measured on sprites the classifier never trained on. It means the signature is tied to the subject more than to one hand. ${esc(M[byHeld[0]].name)} is the exception: it is still named ${pct(H.per_model[byHeld[0]])} of the time on an unseen subject, while the others fall to ${pct(H.per_model[byHeld[byHeld.length - 1]])}–${pct(H.per_model[byHeld[1]])}.</p>
+      <div class="scroll"><table aria-label="Artist named on a familiar and an unseen subject"><thead><tr><th>Subject</th><th>Familiar subject</th><th>Unseen subject</th></tr></thead><tbody>
+      ${S.map(s => `<tr><th scope="row">${esc(s.label)}</th><td>${pct(s.pooled_acc)}</td><td>${pct(H.subjects[s.id])}</td></tr>`).join('')}
+      <tr><th scope="row">Mean</th><td>${pct(S.reduce((a, s) => a + s.pooled_acc, 0) / S.length)}</td><td>${pct(H.mean)}</td></tr></tbody></table></div>
+      <p class="note">“Familiar” is the classifier trained on all five subjects, scored on that subject’s sprites. “Unseen” trains on the other four.</p></div>
+    <div class="card"><h3>Per artist, on an unseen subject</h3><p class="note">Share of each artist’s 250 sprites named correctly when their subject was left out of training.</p>
+      <div class="rows">${byHeld.map(mi => barRow(M[mi].name, H.per_model[mi])).join('')}</div></div>
+  </div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>Can a sprite’s size alone name its artist? Partly, but the pixels do far more</h2>
     <div class="grid"><div class="card">
       <p>Every model had to fit its character inside the same box, at most 8 pixels wide and 16 rows tall. Within that box, each model still chose how tall and how wide to draw the figure. The question here is whether those choices alone, without looking at which pixels are lit, are enough to tell who drew a sprite.</p>
@@ -462,12 +474,12 @@ function fidelity() {
   const subjTable = `<div class="scroll"><table aria-label="Judge accuracy per subject"><thead><tr><th>Subject</th>${DS.map(d => `<th>${esc(d.name)}</th>`).join('')}</tr></thead><tbody>
     ${S.map((s, si) => `<tr><th scope="row"><a href="#${s.label.toLowerCase()}">${esc(s.label)}</a></th>${DS.map(d => { const c = d.confusion[s.id], tot = Object.values(c).reduce((a, b) => a + b, 0); return `<td>${pct((c[F.options[si]] || 0) / tot)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
   return `<section class="band"><div class="wrap">
-    <h1>Haiku and Flash Lite agree on whose sprites are recognisable: Opus first, Kimi last</h1>
+    <h1>Haiku and Flash Lite agree that Kimi’s sprites are recognised least; who leads depends on how you count</h1>
     <p class="note" style="margin-top:10px">Fidelity: three describer models (Haiku, Flash Lite and Mistral Small) were shown only the pixels of each distinct sprite, never the subject or the name the artist gave the character, and asked what it depicts, three times each. One judge, Phi-4, running locally, then matched every description to one of the five subjects or “none of these”. The judge is the same for all three describers, so the differences between columns come from the describers. Every artist’s ${S.length * 50} sprites were scored. Random bitmaps of the same height and pixel count show the floor.</p>
     <p class="note" style="margin-top:6px">A match means the description agrees with the subject in the artist’s prompt. It is not a verdict of right or wrong. A mismatch can mean the artist drew something that doesn’t look like the subject, or that the describer reads the sprite differently than a person would. This score can’t tell those apart.</p>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap grid">
-    <div class="card"><h2>${esc(M[order[0]].name)}’s sprites are recognised most, ${esc(M[order[order.length - 1]].name)}’s least</h2>
+    <div class="card"><h2>${esc(M[order[0]].name)} leads on this count, and ${esc(M[order[order.length - 1]].name)} trails</h2>
       <p class="note">Share of descriptions matched to the prompted subject. Sorted by the mean of Haiku and Flash Lite; the number is Haiku’s.</p>${dlegend()}
       <div class="rows">${order.map(mi => dotRow(M[mi].name, DS.map(d => d.artists[M[mi].id].judge), `${M[mi].name}: ${DS.map(d => `${d.name} ${pct(d.artists[M[mi].id].judge)}`).join(', ')}`, rnd)).join('')}
       ${dotRow('Random bitmaps', DS.map(d => d.random.judge_correct), 'random bitmaps', null)}</div>${axis}</div>
@@ -475,10 +487,25 @@ function fidelity() {
       <li><b>Haiku and Flash Lite rank the artists alike</b> (rank correlation ${rho(0, 1).toFixed(2)}). Mistral’s ranking runs against both (${rho(0, 2).toFixed(2)} and ${rho(1, 2).toFixed(2)}), and it scores every artist within ${pct(Math.min(...per[2]))}–${pct(Math.max(...per[2]))}. It is reported, but too weak to separate the artists.</li>
       <li><b>Flash Lite rates Gemini 4 Argon ${Math.round(100 * (per[1][gem] - per[0][gem]))} points above Haiku.</b> Both are Google models, so this may be a same-family effect. Read Gemini’s Flash Lite score with that in mind.</li>
       <li><b>Haiku shows no lift for Claude artists.</b> It rates its own model’s sprites second-lowest. Flash Lite, a Google model, rates Opus and Sonnet higher than Haiku does (Opus ${pct(per[1][mIdx('claude-opus-5-5')])} against ${pct(per[0][mIdx('claude-opus-5-5')])}), so Haiku isn’t favouring its own family.</li>
-      <li><b>Varied artists are harder to recognise.</b> Kimi never drew the same sprite twice for one subject and is recognised least; Opus repeats itself most and is recognised most.</li>
+      <li><b>Varied artists are harder to recognise.</b> Kimi never drew the same sprite twice for one subject and is recognised least; Opus repeats itself most and leads, partly on the strength of its repeated designs (see “How firm is the ranking?”).</li>
     </ul></div>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap">${table}</div></section>
+  <section class="band" style="padding-top:0"><div class="wrap"><h2>How firm is the ranking? Kimi last holds; the lead does not</h2>
+    <p style="max-width:75ch">The headline counts a sprite as recognised only when the judge picks its exact subject, and counts every sprite, so a design an artist drew many times counts many times. Two other ways of counting test how much the ranking depends on that.</p>
+    <ul class="take" style="max-width:75ch">
+      <li><b>Humanlike.</b> Person, plumber and robot are all humanlike figures, and “a small humanoid figure with a cap” doesn’t say which one is meant. Here a sprite of any of the three counts when the judge picks any of the three.</li>
+      <li><b>Per design.</b> Each distinct design counts once per artist, however often it was drawn.</li>
+    </ul>
+    <div class="scroll"><table class="rob" aria-label="Fidelity per artist, counted three ways"><thead><tr><th rowspan="2">Artist</th>${DS.slice(0, 2).map(d => `<th colspan="3">${esc(d.name)}</th>`).join('')}</tr>
+      <tr>${DS.slice(0, 2).map(() => '<th>Exact</th><th>Humanlike</th><th>Per design</th>').join('')}</tr></thead><tbody>
+      ${order.map(mi => `<tr><th scope="row">${esc(M[mi].name)}</th>${DS.slice(0, 2).map(d => { const R = D.robust.fidelity[d.id]; return ['exact', 'humanlike', 'exact_design'].map(k => { const top = Math.max(...R[k]) === R[k][mi]; return `<td${top ? ' class="top"' : ''}>${pct(R[k][mi])}</td>`; }).join(''); }).join('')}</tr>`).join('')}
+      </tbody></table></div>
+    <p class="note">Bold marks the leader in each column. Rows are sorted by the headline order. Haiku and Flash Lite rank the artists alike to a degree of ${['exact', 'humanlike', 'exact_design'].map(k => spearman(D.robust.fidelity[DS[0].id][k], D.robust.fidelity[DS[1].id][k]).toFixed(2)).join(', ')} (rank correlation; exact, humanlike, per design). Mistral is left out: it barely separates the artists on any count.</p>
+    <ul class="take" style="max-width:75ch">
+      <li><b>Kimi is last</b> for both describers, whichever way you count.</li>
+      <li><b>The lead moves.</b> Under Flash Lite, Opus leads on the exact and humanlike counts, and is level with Gemini per design. Under Haiku, Sol overtakes Opus once humanlike picks count, and the two are level per design. So “Opus recognised most” depends on the exact person/plumber split and on Opus’s repeated designs.</li>
+    </ul></div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>One that works, one that doesn’t</h2><div class="feats">
     ${featureCard('opus_crab', 'A crab every describer names', true)}
     ${featureCard('grok_plumber', 'A plumber read as a robot', false)}
