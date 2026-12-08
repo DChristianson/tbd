@@ -309,3 +309,76 @@ def test_cli_reads_several_folders_as_one(experiment, tmp_path, capsys):
     result = json.loads((out / "authorship.json").read_text())
     assert result["sources"] == [str(experiment.resolve()), str(topup.resolve())]
     assert f"`{topup.resolve()}`" in (out / "report.md").read_text()
+
+
+# ---------------------------------------------------------------- transfer
+
+def test_canonical_name_agrees_across_providers():
+    assert authorship.canonical_name("anthropic/claude-haiku-5.5") == "claude-haiku-5-5"
+    assert authorship.canonical_name("claude-haiku-5-5") == "claude-haiku-5-5"
+    assert authorship.canonical_name("openai/gpt-6.2-sol") == authorship.canonical_name("gpt-6-2-sol")
+
+
+def test_wilson_and_binomial():
+    lo, hi = authorship.wilson(50, 100)
+    assert lo < 0.5 < hi and round(lo + hi, 3) == 1.0
+    assert authorship.binomial_p(0, 10, 0.5) == 1.0
+    assert authorship.binomial_p(10, 10, 0.5) == pytest.approx(0.5 ** 10, abs=1e-6)
+
+
+def styled(styles, n, seed, variant):
+    rng = random.Random(seed)
+    return [design(model, noisy(rng, style), variant=variant, sample=i)
+            for model, style in styles.items() for i in range(n)]
+
+
+@needs_study
+def test_a_style_that_carries_over_beats_chance():
+    train = styled({"claude-a-5-5": TOP_HEAVY, "b": BOTTOM_HEAVY}, 40, 1, "crab")
+    test = styled({"anthropic/claude-a-5.5": TOP_HEAVY, "x/b": BOTTOM_HEAVY}, 20, 2, "idea0-s0")
+    run = authorship.transfer(train, test)["runs"][0]
+    assert run["authors"] == ["b", "claude-a-5-5"]
+    assert run["accuracy"] > 0.9 and run["p_value"] < 0.001
+    assert sum(map(sum, run["confusion"]["matrix"])) == 40
+
+
+@needs_study
+def test_training_is_restricted_to_the_authors_tested():
+    train = styled({"a": TOP_HEAVY, "b": BOTTOM_HEAVY, "c": LEFT, "d": LEFT}, 30, 1, "crab")
+    test = (styled({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, 20, 2, "idea0-s0")
+            + styled({"c": LEFT}, 3, 3, "idea0-s0") + styled({"e": LEFT}, 20, 4, "idea0-s0"))
+    r = authorship.transfer(train, test, min_per_author=10)
+    assert r["excluded"] == {"c": 3, "e": 20}   # too few test sprites; never trained on
+    assert r["train"]["by_author"] == {"a": 30, "b": 30}
+    assert r["runs"][0]["authors"] == ["a", "b"] and r["runs"][0]["samples"] == 40
+
+
+def test_one_author_left_is_no_transfer_score():
+    train = styled({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, 10, 1, "crab")
+    r = authorship.transfer(train, styled({"a": TOP_HEAVY}, 20, 2, "idea0-s0"))
+    assert r["runs"] == [] and "at least 2" in r["reason"]
+
+
+@needs_study
+def test_cli_test_writes_transfer_json(experiment, tmp_path, monkeypatch, capsys):
+    from tests.test_catalog import write_game_job
+    run = tmp_path / "demo-1"
+    rng = random.Random(5)
+    styles = {"model-a": TOP_HEAVY, "model-b": BOTTOM_HEAVY}
+    monkeypatch.setattr(authorship, "load_designs",
+                        lambda sources: styled(styles, 30, 1, "crab"))
+    for i in range(12):
+        for model, style in styles.items():
+            write_game_job(run / "live" / "pod", "demo-1", f"{model}-{i}", f"x/{model}",
+                           noisy(rng, style))
+    out = tmp_path / "out"
+    assert authorship.main([str(experiment), "--test", str(run), "--normalized",
+                            "--out", str(out)]) == 0
+    result = json.loads((out / "transfer.json").read_text())
+    assert result["mode"] == "transfer"
+    assert [r["features"] for r in result["runs"]] == ["as_written", "normalized"]
+    assert result["runs"][0]["samples"] == 24
+    assert "## normalized" in (out / "transfer.md").read_text()
+    assert "as_written: accuracy" in capsys.readouterr().out
+    with pytest.raises(SystemExit):   # the output can't sit inside a test folder
+        authorship.main([str(experiment), "--test", str(run), "--out", str(run / "x")])

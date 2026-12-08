@@ -85,7 +85,8 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   NTSC and PAL palettes in `palette.py`. `catalog.py` —
   the design catalog: dedupe an experiment's sprites, diversity metrics,
   contact sheet. `authorship.py` — the authorship score: which model drew a
-  sprite (optional extra `study`). `describe.py` — the fidelity score:
+  sprite (optional extra `study`). With `--test` it trains on design
+  sprites and scores the game characters of demo runs. `describe.py` — the fidelity score:
   describer models, embedding similarity, judge. `experiment.py` —
   expand a YAML definition (`experiments.d/*.yaml`) into case0 jobs, run them,
   resume.
