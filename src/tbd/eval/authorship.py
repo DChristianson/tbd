@@ -7,7 +7,7 @@ bitmap alone? (docs/design/character-study.md, "Authorship score").
     python -m tbd.eval.authorship experiments/<design exp> ... --test experiments/<demo run> ...
         [--out DIR] [--normalized] [--min-per-author N]
     python -m tbd.eval.authorship experiments/<demo run> ... --save DIR
-        [--normalized] [--folds 5] [--seed 42] [--min-per-author N]
+        [--features normalized|as_written] [--folds 5] [--seed 42] [--min-per-author N]
 
 Reads the same designs as the catalog (tbd.eval.catalog.load_designs), from
 one folder or several read together (as the catalog does; --out is then
@@ -116,11 +116,23 @@ A saved classifier (--save)
     For the demo, which guesses who drew each game's character: train on
     the sprites under the folders given, design sprites and game characters
     alike, and write the classifier to DIR. Authors are canonical names, as
-    in transfer; an author with fewer than --min-per-author sprites is left
-    out, and the classifier is trained on every sprite of the others. Game characters should be the training set: on the saved
-    demo runs, a classifier trained on their characters scores about 63% on
-    unseen ideas, and adding the design1 sprites lowers that to about 50%
-    (beads tbd-ugo.12.1, tbd-ugo.12.2).
+    in transfer. An author with fewer than --min-per-author sprites is left
+    out, and the classifier is trained on every sprite of the others.
+
+    Give it the demo runs (experiments/demo-*) alone. On the ten saved runs
+    (85 characters by three models), a classifier trained on their
+    characters scores 62% (normalized) and 66% (as written) on ideas it has
+    not seen, at seed 42, against chance at 33%; other seeds move each by a
+    few points. Adding those three models' design1 sprites lowers that to 45% to
+    52% on the same characters, because design1's fixed subjects teach a
+    style that carries over poorly to free subjects. Adding all of design1
+    is worse still (18%), because it brings in four authors that the demo
+    runs barely use (beads tbd-ugo.12.1, tbd-ugo.12.2).
+    --features picks the feature step, normalized by default. In
+    cross-validation on the game characters the two steps are within a few
+    points of each other. Normalized carried over better from design1 to the
+    game characters (bead tbd-ugo.12.1), which suggests it depends less on
+    where a model happens to place its figure.
 
     authorship-model.json
         {"authorship_model_version": 1, "features": "as_written" | "normalized",
@@ -130,25 +142,28 @@ A saved classifier (--save)
          "names": {author: [model names as the runs wrote them]},
          "trained_on": {"sources", "samples", "by_task", "by_author", "excluded", "skipped"},
          "cross_validation": {"folds_used", "seed", "grouping", "accuracy", "chance",
-                              "majority", "confusion", "per_author"},
+                              "majority", "confusion", "per_author",
+                              "by_task": {task: {"samples", "accuracy"}}},
          "checked": {"json_scorer": n, "onnxruntime": n | null},
          "onnx": <file name>, "trained": <UTC time>, "versions": {...}}
         A label's probability is the softmax over labels of weights . features
-        + intercepts, which guess() computes in plain Python; the file is
+        + intercepts, which guess() computes in plain Python. The file is
         enough to score a sprite without numpy or scikit-learn, in Python or
         in a browser. The cross-validated accuracy is measured before the
-        final training, with grouped folds as above, and the game characters
-        written from one prompt (one game idea in one run) also share a fold,
-        so the score is for ideas the classifier has not seen.
-    authorship-model.onnx
-        The same classifier as ONNX (skl2onnx): input "sprite", float, n x
-        128, the features above; outputs "label" and "probabilities" (n x
-        labels). Its metadata holds the labels, in the probabilities' order,
-        and the feature rule.
+        final training, with grouped folds as above. The game characters
+        written for one idea (one prompt, in any run) also share a fold, so
+        the score is for ideas the classifier has not seen; ungrouped folds
+        overstate it. "by_task" splits the accuracy by task, so that with
+        design sprites in the training set the game characters' own score is
+        still visible.
+    authorship.onnx
+        The same classifier as ONNX (skl2onnx, zipmap off): input "sprite",
+        float, n x 128, the features above; outputs "label" and
+        "probabilities" (n x labels). Its metadata holds the labels, in the
+        probabilities' order, and the feature step.
     Before writing, the JSON numbers and (with onnxruntime) the ONNX model are
     checked to give the classifier's own guess for every training sprite;
-    "checked" counts them. With --normalized, a second pair is written,
-    authorship-model-normalized.*. DIR is rebuilt from scratch.
+    "checked" counts them. DIR is rebuilt from scratch.
 
 numpy and scikit-learn are the optional extra "study"
 (pip install -e '.[study]'), with skl2onnx, onnx and onnxruntime for
@@ -449,7 +464,8 @@ def transfer(train: list[Design], test: list[Design], *, normalized: bool = Fals
 # ---------------------------------------------------------------- a saved classifier
 
 MODEL_VERSION = 1
-MODEL_FILE = "authorship-model"
+MODEL_FILE = "authorship-model.json"
+ONNX_FILE = "authorship.onnx"
 FEATURE_RULE = ("the sprite's rows top first, each cut or padded with 0s to 8 columns, blank "
                 "rows added at the bottom to 16 rows (rows past 16 dropped); 1 for a set "
                 "pixel, else 0; row-major from the top-left. normalized: the sprite is "
@@ -531,7 +547,7 @@ def _onnx_guesses(data: bytes, designs: list[Design], normalized: bool) -> list[
     return [str(label) for label in session.run(["label"], {"sprite": X})[0]]
 
 
-def train_model(designs: list[Design], *, normalized: bool = False, folds: int = 5,
+def train_model(designs: list[Design], *, normalized: bool = True, folds: int = 5,
                 seed: int = 42, min_per_author: int = DEFAULT_MIN_PER_AUTHOR):
     """Score the designs by grouped cross-validation, then train on all of
     them. Authors are canonical names. Returns (the model's JSON content, the
@@ -556,6 +572,13 @@ def train_model(designs: list[Design], *, normalized: bool = False, folds: int =
     if onnx_guesses is not None and onnx_guesses != expected:
         raise RuntimeError("the ONNX model doesn't reproduce the classifier's guesses")
     by_task = Counter(d.task for d in kept)
+    cv_by_task: dict[str, dict] = {}
+    for s in cv["per_subject"]:
+        t = cv_by_task.setdefault(s["task"], {"samples": 0, "correct": 0})
+        t["samples"] += s["samples"]
+        t["correct"] += round(s["accuracy"] * s["samples"])
+    cv_by_task = {task: {"samples": t["samples"], "accuracy": round(t["correct"] / t["samples"], 4)}
+                  for task, t in sorted(cv_by_task.items())}
     model = {"authorship_model_version": MODEL_VERSION, **model,
              "names": {a: sorted(names[a]) for a in model["labels"]},
              "trained_on": {"samples": len(kept), "by_task": dict(sorted(by_task.items())),
@@ -564,8 +587,10 @@ def train_model(designs: list[Design], *, normalized: bool = False, folds: int =
                             "excluded": cv["excluded"]},
              "cross_validation": {k: cv[k] for k in ("folds_used", "accuracy", "chance",
                                                      "majority", "confusion", "per_author")}
-                                 | {"seed": seed, "grouping": "copies of a design share a fold; "
-                                    "so do the game characters written from one prompt"},
+                                 | {"by_task": cv_by_task, "seed": seed,
+                                    "grouping": "copies of a design share a fold; so do the "
+                                    "game characters written for one idea (one prompt, in "
+                                    "any run)"},
              "checked": {"json_scorer": len(kept), "onnxruntime": len(kept)
                          if onnx_guesses is not None else None}}
     return model, data
@@ -578,16 +603,16 @@ def _save_main(p, args) -> int:
         if not f.is_dir():
             p.error(f"{f} is not a folder")
     out = args.save
-    problem = _safe_out(out, list(args.experiment), marker=f"{MODEL_FILE}.json")
+    problem = _safe_out(out, list(args.experiment), marker=MODEL_FILE)
     if problem:
         p.error(problem)
     skipped: Counter = Counter()
     designs = load_designs(args.experiment, skipped) + load_game_characters(args.experiment,
                                                                             skipped)
     try:
-        saved = [(n, *train_model(designs, normalized=n, folds=args.folds, seed=args.seed,
-                                  min_per_author=args.min_per_author))
-                 for n in ([False, True] if args.normalized else [False])]
+        model, data = train_model(designs, normalized=args.features == "normalized",
+                                  folds=args.folds, seed=args.seed,
+                                  min_per_author=args.min_per_author)
     except ImportError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
@@ -597,20 +622,23 @@ def _save_main(p, args) -> int:
     if out.exists():
         shutil.rmtree(out)   # derived: rebuilt from scratch
     out.mkdir(parents=True)
-    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    sources = source_names(args.experiment)
-    for normalized, model, data in saved:
-        stem = MODEL_FILE + ("-normalized" if normalized else "")
-        model["trained_on"] = {"sources": sources, **model["trained_on"],
-                               "skipped": dict(sorted(skipped.items()))}
-        model |= {"onnx": f"{stem}.onnx", "trained": now, "versions": _versions()}
-        (out / f"{stem}.json").write_text(json.dumps(model, indent=2) + "\n")
-        (out / f"{stem}.onnx").write_bytes(data)
-        cv = model["cross_validation"]
-        print(f"{model['features']}: {model['trained_on']['samples']} sprites, "
-              f"{', '.join(f'{a} {n}' for a, n in model['trained_on']['by_author'].items())}; "
-              f"cross-validated accuracy {_pct(cv['accuracy'])} ({cv['folds_used']} folds), "
-              f"chance {_pct(cv['chance'])}; wrote {out}/{stem}.json and .onnx")
+    model["trained_on"] = {"sources": source_names(args.experiment), **model["trained_on"],
+                           "skipped": dict(sorted(skipped.items()))}
+    model |= {"onnx": ONNX_FILE,
+              "trained": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+              "versions": _versions()}
+    (out / MODEL_FILE).write_text(json.dumps(model, indent=2) + "\n")
+    (out / ONNX_FILE).write_bytes(data)
+    cv = model["cross_validation"]
+    print(f"{model['features']}: {model['trained_on']['samples']} sprites, "
+          f"{', '.join(f'{a} {n}' for a, n in model['trained_on']['by_author'].items())}; "
+          f"cross-validated accuracy {_pct(cv['accuracy'])} ({cv['folds_used']} folds, "
+          f"grouped by design and idea), chance {_pct(cv['chance'])}, always "
+          f"{cv['majority']['author']} {_pct(cv['majority']['accuracy'])}")
+    if len(cv["by_task"]) > 1:
+        print("by task: " + ", ".join(f"{t} {_pct(v['accuracy'])} of {v['samples']}"
+                                      for t, v in cv["by_task"].items()))
+    print(f"wrote {out}/{MODEL_FILE} and {ONNX_FILE}")
     return 0
 
 
@@ -822,15 +850,24 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--save", type=Path, default=None, metavar="DIR",
                    help="train on the folders given (design sprites and game characters, "
                         "every sprite of each author kept) and write the classifier to DIR as "
-                        f"{MODEL_FILE}.json and .onnx, with its grouped cross-validated "
-                        "accuracy; --normalized adds a normalized pair")
+                        f"{MODEL_FILE} and {ONNX_FILE}, with its grouped cross-validated "
+                        "accuracy")
+    p.add_argument("--features", choices=["normalized", "as_written"], default=None,
+                   help="with --save: the feature step of the saved classifier "
+                        "(default normalized)")
     args = p.parse_args(argv)
     if args.save and args.test:
         p.error("--save and --test are separate runs")
     if args.save:
-        if args.per_subject or args.out:
-            p.error("--per-subject and --out don't apply with --save")
+        if args.per_subject or args.out or args.normalized:
+            p.error("--per-subject, --out and --normalized don't apply with --save "
+                    "(--features picks the feature step)")
+        if args.folds < 2:
+            p.error("--folds must be at least 2")
+        args.features = args.features or "normalized"
         return _save_main(p, args)
+    if args.features:
+        p.error("--features applies only with --save")
     if args.test:
         return _transfer_main(p, args)
     if args.folds < 2:

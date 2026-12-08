@@ -340,11 +340,26 @@ def test_design_jobs_are_not_game_jobs(tmp_path):
     assert catalog.load_game_characters([tmp_path], skipped) == [] and not skipped
 
 
-def test_characters_of_one_prompt_in_one_run_share_a_group(tmp_path):
+def test_only_full_game_jobs_are_read_for_characters(tmp_path):
+    """A design job that drew nothing, and another task's job, have no
+    design.json and no game.json; neither is read as a game. A game job
+    whose requests all failed is, so its sample counts as no character."""
+    from collections import Counter
+    for job, task in (("design-empty", "design1"), ("asm", "t1"), ("game-failed", "design3")):
+        d = tmp_path / job
+        (d / "sample-00" / "attempt-1").mkdir(parents=True)
+        (d / "config.json").write_text(json.dumps({"task": task, "variant": "v", "model": "m",
+                                                   "run_code": "r", "prompt": "p"}))
+    skipped = Counter()
+    assert catalog.load_game_characters([tmp_path], skipped) == []
+    assert skipped == Counter({"no_character": 1})
+
+
+def test_characters_of_one_prompt_share_a_group_across_runs(tmp_path):
     for run in ("demo-1", "demo-2"):
         for job, prompt in (("j1", "a bee game"), ("j2", "a bee game"), ("j3", "a frog game")):
             write_game_job(tmp_path / run / "live" / "pod", run, job, "m", DUDE, prompt=prompt)
     ds = catalog.load_game_characters([tmp_path / "demo-1", tmp_path / "demo-2"])
     group = {(d.run, d.job): d.fold_group for d in ds}
     assert group["demo-1", "j1"] == group["demo-1", "j2"] != group["demo-1", "j3"]
-    assert group["demo-1", "j1"] != group["demo-2", "j1"]   # another run's games
+    assert group["demo-1", "j1"] == group["demo-2", "j1"]   # the same idea in another run

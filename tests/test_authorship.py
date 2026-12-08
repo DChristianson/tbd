@@ -425,6 +425,10 @@ def test_the_onnx_model_gives_the_classifiers_probabilities():
     labels, proba = session.run(None, {"sprite": X})
     assert list(labels) == list(clf.predict(X))
     assert np.abs(proba - clf.predict_proba(X)).max() < 1e-5
+    model = authorship.export_model(clf, normalized=True)   # and the JSON scorer agrees
+    for d, row in zip(ds, proba):
+        got = dict(authorship.guess(model, d.rows))
+        assert [got[label] for label in json.loads(meta["labels"])] == pytest.approx(row, abs=1e-5)
 
 
 def test_load_model_checks_the_shapes(tmp_path):
@@ -464,19 +468,27 @@ def test_cli_save_writes_the_model_and_its_score(tmp_path, capsys):
                 write_game_job(run / "live" / "pod", run.name, f"{model[2:]}-{i}", model,
                                noisy(rng, style), prompt=f"idea {i % 4}")
     out = tmp_path / "model"
-    assert authorship.main([*map(str, runs), "--save", str(out), "--normalized"]) == 0
+    assert authorship.main([*map(str, runs), "--save", str(out)]) == 0
+    assert sorted(p.name for p in out.iterdir()) == ["authorship-model.json", "authorship.onnx"]
     model = authorship.load_model(out / "authorship-model.json")
+    assert model["features"] == "normalized"   # the default
     assert model["labels"] == ["model-a-1", "model-b"]
     assert model["names"] == {"model-a-1": ["x/model-a.1"], "model-b": ["y/model-b"]}
     assert model["trained_on"]["samples"] == 48
     assert model["checked"] == {"json_scorer": 48, "onnxruntime": 48}
-    assert model["cross_validation"]["accuracy"] > 0.9
-    assert (out / "authorship-model.onnx").exists()
-    assert authorship.load_model(out / "authorship-model-normalized.json")["features"] == \
-        "normalized"
+    cv = model["cross_validation"]
+    assert cv["accuracy"] > 0.9 and cv["seed"] == 42
+    assert cv["by_task"] == {"design3": {"samples": 48, "accuracy": cv["accuracy"]}}
+    assert model["onnx"] == "authorship.onnx"
     assert authorship.guess(model, TOP_HEAVY)[0][0] == "model-a-1"
     assert "cross-validated accuracy" in capsys.readouterr().out
+    assert authorship.main([*map(str, runs), "--save", str(out), "--features", "as_written"]) == 0
+    assert authorship.load_model(out / "authorship-model.json")["features"] == "as_written"
     with pytest.raises(SystemExit):   # not inside a folder it reads
         authorship.main([str(runs[0]), "--save", str(runs[0] / "model")])
     with pytest.raises(SystemExit):
         authorship.main([str(runs[0]), "--save", str(out), "--test", str(runs[1])])
+    with pytest.raises(SystemExit):   # --features picks the step; --normalized means "also"
+        authorship.main([str(runs[0]), "--save", str(out), "--normalized"])
+    with pytest.raises(SystemExit):
+        authorship.main([str(runs[0]), "--features", "as_written"])
