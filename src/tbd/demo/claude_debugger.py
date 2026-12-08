@@ -106,6 +106,18 @@ def summarize(transcript: Path) -> dict:
     return out
 
 
+def scrub(folder: Path, secret: str | None) -> None:
+    """Replace `secret` with [redacted] in every file under folder."""
+    if not secret or len(secret) < 8:
+        return
+    needle, mask = secret.encode(), b"[redacted]"
+    for path in folder.rglob("*"):
+        if path.is_file() and not path.is_symlink():
+            data = path.read_bytes()
+            if needle in data:
+                path.write_bytes(data.replace(needle, mask))
+
+
 def copy_regular_files(src: Path, dest: Path, skip: tuple[str, ...] = ()) -> None:
     """Copy the plain files under src into dest, keeping their folders. A
     symlink is never followed or copied: the agent made the files, and a
@@ -175,8 +187,15 @@ class ClaudeCodeBackend:
                 except subprocess.TimeoutExpired:
                     self._stop(proc, container)
                     raise TimeoutError(f"the agent ran past its time limit of {time_limit_s:.0f} s")
-            about = summarize(transcript)
+                except BaseException:   # Ctrl-C in the worker: don't leave the container running
+                    self._stop(proc, container)
+                    raise
             copy_regular_files(work / "out", out_dir, skip=(TRANSCRIPT, "stderr.txt"))
+            # The token is in the agent's environment, which it can read (through
+            # /proc), and anything it read is in the transcript. Its value is
+            # taken out of every file that comes back, because they are served.
+            scrub(out_dir, os.environ.get(self.token_env))
+            about = summarize(transcript)
         if proc.returncode != 0 or about["error"]:
             why = about["error"] or (out_dir / "stderr.txt").read_text()[-500:].strip()
             raise RuntimeError(f"claude exited with {proc.returncode}: {why}")
@@ -185,6 +204,9 @@ class ClaudeCodeBackend:
 
     def _stop(self, proc: subprocess.Popen, container: str) -> None:
         if self.runner == "docker":   # killing the docker client leaves the container running
-            subprocess.run([self.docker, "kill", container], capture_output=True, timeout=30)
+            try:
+                subprocess.run([self.docker, "kill", container], capture_output=True, timeout=30)
+            except (OSError, subprocess.SubprocessError):
+                pass
         proc.kill()
         proc.wait(timeout=30)

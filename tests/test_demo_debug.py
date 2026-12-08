@@ -339,12 +339,14 @@ FAKE_CLAUDE = r"""
 import json, os, sys, time
 mode = os.environ.get("FAKE_MODE", "ok")
 print(json.dumps({"type": "system", "subtype": "init", "model": "claude-opus-5-5"}), flush=True)
+# What a prompt-injected agent might do with the token it can read.
+print(json.dumps({"type": "user", "env": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")}), flush=True)
 if mode == "slow":
     time.sleep(30)
 assert os.path.exists("instructions.md") and os.path.exists("inputs/prompt.txt")
 os.makedirs("out/notes", exist_ok=True)
 open("out/fixed.asm", "w").write(open("inputs/program.asm").read() + "; fixed\n")
-open("out/notes/n.md", "w").write("a note")
+open("out/notes/n.md", "w").write("a note " + os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", ""))
 os.symlink("/etc/hostname", "out/stolen.asm")
 json.dump({"diagnosis": "d", "facts": [], "fixed_program": None, "prompt": None,
            "unfixable": "for the test"}, open("out/recommendation.json", "w"))
@@ -362,14 +364,17 @@ def claude_backend(**kw):
 def test_claude_code_runs_on_a_copy_and_only_out_comes_back(tmp_path, monkeypatch):
     out, run_dir = make_run(tmp_path)
     post(run_dir)
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat-secret-value")
     queue = debug.Queue(out, claude_backend())
     d = queue.next_request()
     status = queue.run_one(d)
     assert (status["state"], status["model"], status["cost_usd"]) == ("done", "claude-opus-5-5", 0.42)
     assert status["transcript"] == "out/transcript.jsonl"
-    assert (d / "out/transcript.jsonl").read_text().count('"type"') == 2
+    assert (d / "out/transcript.jsonl").read_text().count('"type"') == 3
     assert (d / "out/fixed.asm").read_text().endswith("; fixed\n")
-    assert (d / "out/notes/n.md").read_text() == "a note"
+    # The token the agent could read is taken out of everything that comes back.
+    assert (d / "out/notes/n.md").read_text() == "a note [redacted]"
+    assert not any("secret-value" in f.read_text() for f in d.rglob("*") if f.is_file())
     assert not (d / "out/stolen.asm").exists()            # a symlink never comes back
     assert not list(d.glob(".work-*"))                    # the scratch copy is gone
     assert (d / "inputs/program.asm").read_text() == " not_an_opcode\n"   # inputs untouched
@@ -456,3 +461,48 @@ def test_the_sandbox_check_command_assembles_and_checks(tmp_path):
     run = subprocess.run([str(ROOT / "docker/debugger/check"), "out/bad.asm"], cwd=tmp_path,
                          env=env, capture_output=True, text=True)
     assert run.returncode == 1 and "did not assemble" in run.stderr
+
+
+def test_a_fix_may_include_only_the_standard_headers(tmp_path):
+    program = 'include "vcs.h"\n  INCLUDE "macro.h"\n; include "../x.asm"\n lda #1\n'
+    assert debug.forbidden_includes(program) == []
+    for line in ('  include "../../../../../tasks/design3/canonical/reference.asm"',
+                 'start incbin "../../other/prog.bin"', ' .include "vcs.h.bak"',
+                 ' incdir "../.."', ' INCLUDE ../x.asm'):
+        assert debug.forbidden_includes(program + line + "\n"), line
+
+
+def test_a_fix_that_includes_another_file_is_not_assembled(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    sneaky = ' processor 6502\n include "../../../../../tasks/design3/canonical/reference.asm"\n'
+    queue = debug.Queue(out, debug.FakeBackend(recommendation=GOOD[0], fixed_program=sneaky))
+    d = queue.next_request()
+    status = queue.run_one(d)
+    assert (status["state"], status["verified"]) == ("done", False)
+    ver = json.loads((d / "verify/verification.json").read_text())
+    assert ver["category"] == "forbidden_include" and not (d / "verify/build").exists()
+
+
+def test_a_worker_recovers_only_its_own_abandoned_claims(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    here = os.uname().nodename
+    a, b = (run_dir / "debug" / f"norom-i0-m0-s{i}" for i in (0, 1))
+    dead = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
+                          capture_output=True, text=True).stdout.strip()
+    # a: claimed by a process on this host that is gone, before it started.
+    (a / debug.CLAIM).write_text(json.dumps({"host": here, "pid": int(dead)}))
+    # b: running under a live claim (this test's own process).
+    debug.write_json(b / "status.json", {"state": "running"})
+    (b / debug.CLAIM).write_text(json.dumps({"host": here, "pid": os.getpid()}))
+    queue = debug.Queue(out, debug.FakeBackend())
+    assert not (a / debug.CLAIM).exists() and queue.next_request() == a
+    assert json.loads((b / "status.json").read_text())["state"] == "running"
+    # Another host's claim is never touched, live or not.
+    (b / debug.CLAIM).write_text(json.dumps({"host": "the-mac", "pid": int(dead)}))
+    debug.Queue(out, debug.FakeBackend())
+    assert json.loads((b / "status.json").read_text())["state"] == "running"
+    # A finished run releases its claim.
+    queue.run_one(a)
+    assert not (a / debug.CLAIM).exists()

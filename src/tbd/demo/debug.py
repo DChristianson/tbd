@@ -48,6 +48,7 @@ from __future__ import annotations
 import difflib
 import json
 import os
+import re
 import shutil
 import threading
 import time
@@ -73,6 +74,13 @@ POLL_S = 2.0
 # replacing it: its facts may come from a program the model never wrote.
 REPLACED_BELOW = 0.5
 CLAIM = ".claim"
+# The only files a fix may include. verify() assembles the fix on this machine,
+# outside the agent's container, so any other include, incbin or incdir could
+# reach a file the agent never saw (the task's reference game, another model's
+# program) and pass the check with it.
+ALLOWED_INCLUDES = ("vcs.h", "macro.h")
+_INCLUDE = re.compile(r'^[ \t]*(?:[^\s;]+[ \t]+)?\.?(include|incbin|incdir)\b[ \t]*"?([^"\s;]*)',
+                      re.IGNORECASE | re.MULTILINE)
 
 
 class RequestError(ValueError):
@@ -357,6 +365,13 @@ def change(original: Path, fixed: Path) -> dict:
             "replaced": similarity < REPLACED_BELOW}
 
 
+def forbidden_includes(program: str) -> list[str]:
+    """The include, incbin and incdir lines of a program that name anything
+    but the standard headers (ALLOWED_INCLUDES)."""
+    return [m.group(0).strip() for m in _INCLUDE.finditer(program)
+            if m.group(1).lower() == "incdir" or m.group(2) not in ALLOWED_INCLUDES]
+
+
 def verify(request_dir: Path, run_dir: Path) -> dict | None:
     """Assemble out/fixed.asm and run the game's check on it, in verify/, as
     the eval grades a program (checks.grade_program), and measure how much of
@@ -371,7 +386,18 @@ def verify(request_dir: Path, run_dir: Path) -> dict | None:
     workdir = request_dir / "verify"
     if workdir.exists():
         shutil.rmtree(workdir)
-    asm, grade = checks.grade_program(spec, fixed.read_text(), workdir)
+    program = fixed.read_text()
+    bad = forbidden_includes(program)
+    if bad:   # not assembled at all
+        workdir.mkdir()
+        result = {"assembled": False, "passed": False, "category": "forbidden_include",
+                  "detail": "the fix includes a file other than the standard headers: "
+                            + "; ".join(bad[:3]),
+                  "rom": None, "change": change(request_dir / "inputs" / "program.asm", fixed),
+                  "checked": _now()}
+        write_json(workdir / "verification.json", result)
+        return result
+    asm, grade = checks.grade_program(spec, program, workdir)
     result = {"assembled": bool(asm.get("ok")), "passed": bool(grade.ok),
               "category": "pass" if grade.ok else grade.category, "detail": grade.detail,
               "rom": f"verify/{grading.PROG_ROM}" if (workdir / grading.PROG_ROM).is_file() else None,
@@ -476,15 +502,36 @@ def list_requests(out: Path) -> list[dict]:
     return sorted(found, key=lambda r: (r["created"], r["run"], r["id"]), reverse=True)
 
 
+def _abandoned(request_dir: Path) -> bool:
+    """The request's claim was made on this host by a process that is gone,
+    or a running request has no claim at all."""
+    claim = request_dir / CLAIM
+    if not claim.exists():
+        return (_read_json(request_dir / "status.json", {}) or {}).get("state") == RUNNING
+    info = _read_json(claim, {}) or {}
+    if info.get("host") != os.uname().nodename:
+        return False
+    try:
+        os.kill(int(info.get("pid", 0)), 0)
+    except (ProcessLookupError, ValueError):
+        return True
+    except PermissionError:
+        return False
+    return int(info.get("pid", 0)) <= 0
+
+
 class Queue:
     """Runs queued requests one at a time with the configured backend, on its
     own thread, in the demo server or in a worker of its own (main's "work").
-    A request is claimed (a .claim file made with O_EXCL) before it runs, so
-    two queues never run the same one. A queue with a backend marks a
-    request it finds running at start as failed, not run again, so a
-    request's cost is never paid twice unasked; run one worker at a time.
-    With no backend, requests are listed and stay queued, and nothing is
-    marked."""
+    A request is claimed (a .claim file made with O_EXCL, naming the host
+    and process) before it runs and released when it ends, so two queues
+    never run the same one. When a queue with a backend starts, it recovers
+    the requests whose claim names this host and a process that is gone: one
+    left running is marked failed, not run again, so a request's cost is
+    never paid twice unasked; one left queued (claimed, then interrupted
+    before it started) is released. A live claim, or one from another host,
+    is left alone. With no backend, requests are listed and stay queued, and
+    nothing is touched."""
 
     def __init__(self, out: Path, backend: Backend | None = None,
                  time_limit_s: float = DEFAULT_TIME_LIMIT_S, poll_s: float = POLL_S):
@@ -493,9 +540,12 @@ class Queue:
         self.stopping = False
         for d in request_dirs(self.out) if backend is not None else []:
             status = _read_json(d / "status.json", {})
+            if status.get("state") not in (QUEUED, RUNNING) or not _abandoned(d):
+                continue
             if status.get("state") == RUNNING:
                 write_json(d / "status.json", {**status, "state": FAILED, "ended": _now(),
                                                 "error": "the debugger stopped while it ran"})
+            (d / CLAIM).unlink(missing_ok=True)
         self.thread = threading.Thread(target=self._work, daemon=True, name="debug-queue")
 
     def start(self) -> None:
@@ -552,6 +602,7 @@ class Queue:
             status.update(state=FAILED, error=f"{type(e).__name__}: {e}")
         status.update(ended=_now(), seconds=round(time.monotonic() - t0, 1))
         write_json(request_dir / "status.json", status)
+        (request_dir / CLAIM).unlink(missing_ok=True)
         return status
 
     def notify(self) -> None:
@@ -583,6 +634,9 @@ def main(argv: list[str] | None = None) -> int:
     work = sub.add_parser("work", help="run queued requests until stopped")
     work.add_argument("--debugger", type=Path, required=True, help="the debugger config")
     work.add_argument("--out", type=Path, default=ROOT / "experiments")
+    work.add_argument("--once", action="store_true",
+                      help="run the oldest queued request, then stop (to read its transcript "
+                           "before leaving the worker running)")
     args = p.parse_args(argv)
     if args.command == "work":
         try:
@@ -603,6 +657,8 @@ def main(argv: list[str] | None = None) -> int:
                 if status:
                     print(f"[debug] {d.parent.parent.name}/{d.name}: {status['state']}"
                           + (f" ({status['error']})" if status.get("error") else ""), flush=True)
+                if args.once:
+                    return 0
         except KeyboardInterrupt:
             return 0
     for run_dir in args.runs:
