@@ -52,6 +52,9 @@ Public API, for the scoring steps (fidelity, authorship):
         (run-code folder or None), job, sample, attempt, path (the attempt
         folder), rows (as written), name, note (both model-written and
         untrusted), key and id.
+    load_game_characters(paths) -> list[Design]
+        The player character each full-game sample declares (tasks/design3/),
+        under demo run or experiment folders, as Designs; see its docstring.
     group_designs(designs) -> dict[str, list[Design]]
         Designs by key, most-drawn first. Fidelity describes each key once
         and weights by len(group); authorship uses Design.key as the group of
@@ -105,7 +108,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
-from tbd.eval.designs import sprite_png
+from tbd.eval import games
+from tbd.eval.designs import Sprite, grade_sprite, sprite_png
 from tbd.eval.report import job_dirs, load_job
 from tbd.paths import ROOT
 
@@ -272,6 +276,68 @@ def load_designs(path: Sources, skipped: Counter | None = None) -> list[Design]:
     Pass a Counter as `skipped` to learn how many samples were left out
     ("failed": no passing attempt; "no_design": design.json missing or blank)."""
     return [d for j in _job_dirs(path) for d in load_job_designs(j.path, j.run, skipped)]
+
+
+def _game_job_dirs(source: Path) -> list[Path]:
+    """Job folders below source (a demo run or experiment folder): any folder
+    holding a config.json and sample-NN/ folders. A demo run has each job
+    twice, under live/ and in the agent's archive under agents/; the two
+    share a run code and a name, and the archive's copy is taken."""
+    found: dict[tuple, Path] = {}
+    for cfg in sorted(Path(source).rglob("config.json")):
+        job = cfg.parent
+        if not any(job.glob("sample-*")):
+            continue
+        try:
+            run = json.loads(cfg.read_text()).get("run_code")
+        except (OSError, ValueError):
+            continue
+        key = (run or str(job.parent), job.name)
+        if key not in found or ("agents" in job.parts and "agents" not in found[key].parts):
+            found[key] = job
+    return sorted(found.values())
+
+
+def load_game_characters(sources: Iterable[Path],
+                         skipped: Counter | None = None) -> list[Design]:
+    """The player character of every full-game sample under the sources, as
+    Designs (the model as the job's config names it). A sample's character is
+    the one the demo shows: from the latest attempt that gave one
+    (games.latest_fields), whether or not the game passed. Pass a Counter as
+    `skipped` to learn how many samples gave none ("no_character") or one the
+    design grade refuses ("refused": not 8 wide, 8 to 16 rows, with a pixel
+    set). Design.attempt is 0, because the fields can come from different
+    attempts; Design.path is the folder of the character's attempt."""
+    skipped = skipped if skipped is not None else Counter()
+    out = []
+    for source in sources:
+        for job in _game_job_dirs(source):
+            try:
+                cfg = json.loads((job / "config.json").read_text())
+            except (OSError, ValueError):
+                continue
+            for sample_dir in sorted(job.glob("sample-*")):
+                attempts = sorted((d for d in sample_dir.glob("attempt-*") if d.is_dir()),
+                                  key=lambda d: int(d.name.split("-")[1]))
+                fields = games.latest_fields(attempts)
+                rows = fields["character"]
+                if not rows:
+                    if attempts:
+                        skipped["no_character"] += 1
+                    continue
+                if not grade_sprite(Sprite(None, None, list(rows)), None, width=8,
+                                    min_rows=8, max_rows=16).ok:
+                    skipped["refused"] += 1
+                    continue
+                png = fields["character_png"]
+                out.append(Design(
+                    model=str(cfg.get("model") or job.name), task=str(cfg.get("task") or "?"),
+                    variant=str(cfg.get("variant") or "?"),
+                    run=cfg.get("run_code") or Path(source).name, job=job.name,
+                    sample=int(sample_dir.name.split("-")[1]), attempt=0,
+                    path=png.parent if png else sample_dir, rows=tuple(rows),
+                    name=fields["name"], note=None, key=design_key(rows)))
+    return out
 
 
 # ---------------------------------------------------------------- metrics

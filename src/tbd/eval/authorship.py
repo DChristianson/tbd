@@ -4,6 +4,8 @@ bitmap alone? (docs/design/character-study.md, "Authorship score").
     python -m tbd.eval.authorship experiments/<exp> [--out DIR] [--folds 5]
         [--seed 42] [--normalized] [--per-subject] [--min-per-author N]
     python -m tbd.eval.authorship experiments/<exp1> experiments/<exp2> ... --out DIR
+    python -m tbd.eval.authorship experiments/<design exp> ... --test experiments/<demo run> ...
+        [--out DIR] [--normalized] [--min-per-author N]
 
 Reads the same designs as the catalog (tbd.eval.catalog.load_designs), from
 one folder or several read together (as the catalog does; --out is then
@@ -78,6 +80,36 @@ authorship.json
     Per subject, chance and majority count only the authors that drew that
     subject. Old t6 and new design1 subjects stay separate, as in the catalog.
 
+Transfer (--test)
+    Can a classifier trained on one set of sprites name the authors of
+    another? The demo wants to guess which model wrote a game from the player
+    character the model declares (tasks/design3/), using a classifier trained
+    on design sprites. With --test, the folders given are the training set:
+    every sprite, no folds. The test set is the game characters under the
+    --test folders (demo run or experiment folders; catalog.load_game_characters).
+    Two harness runs can name one model differently (claude-haiku-5-5 from
+    the Anthropic API, anthropic/claude-haiku-5.5 through OpenRouter), so
+    authors are matched by canonical_name. An author is kept only with at
+    least --min-per-author test sprites and some training sprites; the
+    classifier is trained on the kept authors only, so it never guesses a
+    model that isn't in the test. Each run reports accuracy with a 95% Wilson
+    interval and the one-sided binomial p-value against chance, the majority
+    guess (which the classifier can't know: the training set is balanced, the
+    test need not be) and the confusion matrix. Output, in DIR (default
+    <folder>/authorship-transfer): transfer.json and transfer.md.
+
+    transfer.json
+        {"authorship_version": 1, "mode": "transfer", "sources": [...],
+         "test_sources": [...], "min_per_author": n,
+         "test_skipped": {"no_character": n, "refused": n},
+         "train": {"samples": n, "by_author": {author: n}},
+         "excluded": {author: test sprites},
+         "reason": str,                           # only when there are no runs
+         "runs": [{"features": "as_written" | "normalized", "authors": [...],
+                   "samples": n, "accuracy": x, "interval95": [lo, hi],
+                   "chance": x, "p_value": x, "majority": {"author", "accuracy"},
+                   "confusion": {"labels", "matrix"}, "per_author": {...}}]}
+
 numpy and scikit-learn are the optional extra "study"
 (pip install -e '.[study]'). They are imported only when a run has enough
 data to train on.
@@ -87,6 +119,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import shutil
 import sys
 import warnings
@@ -94,7 +127,8 @@ from collections import Counter
 from pathlib import Path
 
 from tbd.eval.catalog import (Design, add_sources_argument, check_sources, design_key,
-                              load_designs, normalize, source_names, source_root)
+                              load_designs, load_game_characters, normalize, source_names,
+                              source_root)
 from tbd.eval.designs import grade_sprite, parse_sprite
 from tbd.eval.tasks import task_dir
 from tbd.paths import TASKS
@@ -122,6 +156,14 @@ def features(rows, normalized: bool = False) -> list[int]:
     normalisation) and placed top-left."""
     bitmap = pad(normalize(rows) if normalized else rows)
     return [1 if c == "1" else 0 for r in bitmap for c in r]
+
+
+def canonical_name(model: str) -> str:
+    """A model's name as two harness runs can agree on it, whatever provider
+    served it: the part after the last "/", lower case, "." as "-". So
+    "anthropic/claude-haiku-5.5" (OpenRouter) and "claude-haiku-5-5" (the
+    Anthropic API) are both "claude-haiku-5-5"."""
+    return str(model).rsplit("/", 1)[-1].lower().replace(".", "-")
 
 
 # ---------------------------------------------------------------- human sprites
@@ -182,9 +224,23 @@ def fold_assignments(designs: list[Design], folds: int, seed: int) -> list[int]:
     return out
 
 
-def _predict_out_of_fold(designs, folds, seed, normalized) -> list[str]:
+def fit(designs: list[Design], labels: list[str], normalized: bool = False):
+    """The classifier, trained on the designs' features with these labels."""
     np, LogisticRegression, _ = _study()
+    clf = LogisticRegression(max_iter=2000)
+    clf.fit(np.array([features(d.rows, normalized) for d in designs], dtype=float),
+            np.array(labels))
+    return clf
+
+
+def predict(clf, designs: list[Design], normalized: bool = False) -> list[str]:
+    np, _, _ = _study()
     X = np.array([features(d.rows, normalized) for d in designs], dtype=float)
+    return [str(p) for p in clf.predict(X)]
+
+
+def _predict_out_of_fold(designs, folds, seed, normalized) -> list[str]:
+    np, _, _ = _study()
     y = np.array([d.model for d in designs])
     fold = np.array(fold_assignments(designs, folds, seed))
     pred = np.empty(len(designs), dtype=object)
@@ -196,15 +252,32 @@ def _predict_out_of_fold(designs, folds, seed, normalized) -> list[str]:
             # Only one author left to learn from: it is the only possible guess.
             pred[test] = y[train][0]
             continue
-        clf = LogisticRegression(max_iter=2000)
-        clf.fit(X[train], y[train])
-        pred[test] = clf.predict(X[test])
+        clf = fit([designs[i] for i in np.flatnonzero(train)], list(y[train]), normalized)
+        pred[test] = predict(clf, [designs[i] for i in np.flatnonzero(test)], normalized)
     return [str(p) for p in pred]
 
 
 def _majority(labels: list[str]) -> dict:
     author, n = sorted(Counter(labels).items(), key=lambda kv: (-kv[1], kv[0]))[0]
     return {"author": author, "accuracy": round(n / len(labels), 4)}
+
+
+def tally(truth: list[str], pred: list[str], authors: list[str]) -> dict:
+    """Accuracy, chance, majority, confusion and per_author for predictions
+    against the true authors (each in `authors`)."""
+    index = {a: i for i, a in enumerate(authors)}
+    matrix = [[0] * len(authors) for _ in authors]
+    for t, p in zip(truth, pred):
+        matrix[index[t]][index[p]] += 1
+    per_author = {}
+    for a in authors:
+        n = sum(t == a for t in truth)
+        c = matrix[index[a]][index[a]]
+        per_author[a] = {"samples": n, "correct": c, "accuracy": round(c / n, 4) if n else None}
+    correct = sum(t == p for t, p in zip(truth, pred))
+    return {"accuracy": round(correct / len(truth), 4), "chance": round(1 / len(authors), 4),
+            "majority": _majority(truth), "confusion": {"labels": authors, "matrix": matrix},
+            "per_author": per_author}
 
 
 def score(designs: list[Design], *, folds: int = 5, seed: int = 42,
@@ -240,15 +313,6 @@ def score(designs: list[Design], *, folds: int = 5, seed: int = 42,
     pred = _predict_out_of_fold(ds, k, seed, normalized)
     truth = [d.model for d in ds]
     correct = [p == t for p, t in zip(pred, truth)]
-    index = {a: i for i, a in enumerate(kept)}
-    matrix = [[0] * len(kept) for _ in kept]
-    for t, p in zip(truth, pred):
-        matrix[index[t]][index[p]] += 1
-    per_author = {}
-    for a in kept:
-        n = sum(t == a for t in truth)
-        c = sum(ok for ok, t in zip(correct, truth) if t == a)
-        per_author[a] = {"samples": n, "correct": c, "accuracy": round(c / n, 4)}
     per_subject = []
     for subject in sorted({d.subject for d in ds}):
         idx = [i for i, d in enumerate(ds) if d.subject == subject]
@@ -259,10 +323,7 @@ def score(designs: list[Design], *, folds: int = 5, seed: int = 42,
             "authors": authors,
             "accuracy": round(sum(correct[i] for i in idx) / len(idx), 4),
             "chance": round(1 / len(authors), 4), "majority": _majority(labels)})
-    run.update(accuracy=round(sum(correct) / len(ds), 4),
-               chance=round(1 / len(kept), 4), majority=_majority(truth),
-               confusion={"labels": kept, "matrix": matrix},
-               per_author=per_author, per_subject=per_subject)
+    run.update(**tally(truth, pred, kept), per_subject=per_subject)
     return run
 
 
@@ -289,6 +350,55 @@ def build(designs: list[Design], human: list[Design] | None = None, *,
                                       name=f"{name}/{subj[0]}/{subj[1]}", subject=subj,
                                       **common))
     return runs
+
+
+# ---------------------------------------------------------------- transfer
+
+def wilson(correct: int, n: int, z: float = 1.96) -> list[float]:
+    """The 95% Wilson score interval for a proportion."""
+    if n == 0:
+        return [0.0, 1.0]
+    p = correct / n
+    centre = (p + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
+
+
+def binomial_p(correct: int, n: int, chance: float) -> float:
+    """P(at least `correct` right out of n by guessing at `chance`)."""
+    return round(min(1.0, sum(math.comb(n, k) * chance ** k * (1 - chance) ** (n - k)
+                              for k in range(correct, n + 1))), 6)
+
+
+def transfer(train: list[Design], test: list[Design], *, normalized: bool = False,
+             min_per_author: int = DEFAULT_MIN_PER_AUTHOR) -> dict:
+    """Train on every design in `train` (no folds) and score on `test`, by
+    canonical name: the "train", "excluded" and "runs" of transfer.json."""
+    test_counts = Counter(canonical_name(d.model) for d in test)
+    train_counts = Counter(canonical_name(d.model) for d in train)
+    authors = sorted(a for a, n in test_counts.items()
+                     if n >= min_per_author and train_counts[a])
+    result = {"train": {"samples": sum(train_counts[a] for a in authors),
+                        "by_author": {a: train_counts[a] for a in authors}},
+              "excluded": {a: n for a, n in sorted(test_counts.items()) if a not in authors},
+              "runs": []}
+    if len(authors) < 2:
+        result["reason"] = (f"{len(authors)} author(s) have at least {min_per_author} test "
+                            "sprites and some training sprites; at least 2 are needed")
+        return result
+    tr = [d for d in train if canonical_name(d.model) in authors]
+    te = [d for d in test if canonical_name(d.model) in authors]
+    truth = [canonical_name(d.model) for d in te]
+    for n in ([False, True] if normalized else [False]):
+        clf = fit(tr, [canonical_name(d.model) for d in tr], n)
+        pred = predict(clf, te, n)
+        correct = sum(t == p for t, p in zip(truth, pred))
+        result["runs"].append({"features": "normalized" if n else "as_written",
+                               "authors": authors, "samples": len(te),
+                               "interval95": wilson(correct, len(te)),
+                               "p_value": binomial_p(correct, len(te), 1 / len(authors)),
+                               **tally(truth, pred, authors)})
+    return result
 
 
 def comparison(runs: list[dict]) -> list[dict]:
@@ -357,19 +467,96 @@ def render_report(result: dict) -> str:
                        + ", ".join(f"{a} ({n})" for a, n in run["excluded"].items()) + ".")
         if run["status"] != "ok":
             continue
-        labels = run["confusion"]["labels"]
-        out += ["", "Confusion (rows: true author, columns: predicted):", "",
-                "| true \\ predicted | " + " | ".join(labels) + " | accuracy |",
-                "|---" * (len(labels) + 2) + "|"]
-        for a, row in zip(labels, run["confusion"]["matrix"]):
-            out.append(f"| {a} | " + " | ".join(map(str, row))
-                       + f" | {_pct(run['per_author'][a]['accuracy'])} |")
+        out += [""] + _confusion_table(run)
         out += ["", "| subject | samples | accuracy | chance | majority |", "|---|---|---|---|---|"]
         for s in run["per_subject"]:
             out.append(f"| {s['task']}/{s['variant']} | {s['samples']} | {_pct(s['accuracy'])} "
                        f"| {_pct(s['chance'])} | {s['majority']['author']} "
                        f"{_pct(s['majority']['accuracy'])} |")
     return "\n".join(out) + "\n"
+
+
+def _confusion_table(run: dict) -> list[str]:
+    labels = run["confusion"]["labels"]
+    out = ["Confusion (rows: true author, columns: predicted):", "",
+           "| true \\ predicted | " + " | ".join(labels) + " | accuracy |",
+           "|---" * (len(labels) + 2) + "|"]
+    for a, row in zip(labels, run["confusion"]["matrix"]):
+        out.append(f"| {a} | " + " | ".join(map(str, row))
+                   + f" | {_pct(run['per_author'][a]['accuracy'])} |")
+    return out
+
+
+def transfer_line(run: dict) -> str:
+    lo, hi = run["interval95"]
+    return (f"{run['features']}: accuracy {_pct(run['accuracy'])} over {run['samples']} "
+            f"sprites (95% {_pct(lo)} to {_pct(hi)}); chance {_pct(run['chance'])}, "
+            f"p = {run['p_value']:.3g}; always {run['majority']['author']} "
+            f"{_pct(run['majority']['accuracy'])}")
+
+
+def render_transfer(result: dict) -> str:
+    t = result["train"]
+    out = ["# Authorship transfer", "",
+           "Trained on " + ", ".join(f"`{s}`" for s in result["sources"]) + " (every sprite, "
+           "no folds); tested on the game characters under "
+           + ", ".join(f"`{s}`" for s in result["test_sources"]) + ". Authors are matched by "
+           "canonical name.", "",
+           f"Training sprites: {t['samples']} ("
+           + ", ".join(f"{a} {n}" for a, n in t["by_author"].items()) + ").",
+           f"Test sprites skipped: {result['test_skipped']['no_character']} without a "
+           f"character, {result['test_skipped']['refused']} refused by the design grade."]
+    if result["excluded"]:
+        out.append(f"Excluded (fewer than {result['min_per_author']} test sprites, or no "
+                   "training sprites): "
+                   + ", ".join(f"{a} ({n})" for a, n in result["excluded"].items()) + ".")
+    if not result["runs"]:
+        out += ["", f"No score: {result['reason']}."]
+    for run in result["runs"]:
+        out += ["", f"## {run['features']}", "", transfer_line(run) + ".", ""]
+        out += _confusion_table(run)
+    return "\n".join(out) + "\n"
+
+
+def _transfer_main(p, args) -> int:
+    """--test: train on the positional folders, score on the game characters
+    under --test, write transfer.json and transfer.md."""
+    if args.per_subject:
+        p.error("--per-subject does not apply with --test")
+    out, job_dirs = check_sources(p, args.experiment, args.out, "authorship-transfer")
+    for t in args.test:
+        if not t.is_dir():
+            p.error(f"{t} is not a folder")
+    problem = _safe_out(out, job_dirs + list(args.test))
+    if problem:
+        p.error(problem)
+    skipped: Counter = Counter()
+    test = load_game_characters(args.test, skipped)
+    try:
+        part = transfer(load_designs(args.experiment), test, normalized=args.normalized,
+                        min_per_author=args.min_per_author)
+    except ImportError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    result = {"authorship_version": AUTHORSHIP_VERSION, "mode": "transfer",
+              "sources": source_names(args.experiment),
+              "test_sources": source_names(args.test),
+              "min_per_author": args.min_per_author,
+              "test_skipped": {"no_character": skipped["no_character"],
+                               "refused": skipped["refused"]}, **part}
+    if out.exists():
+        shutil.rmtree(out)   # derived: rebuilt from scratch
+    out.mkdir(parents=True)
+    (out / "transfer.json").write_text(json.dumps(result, indent=2) + "\n")
+    (out / "transfer.md").write_text(render_transfer(result))
+    if part["excluded"]:
+        print("excluded: " + ", ".join(f"{a} {n}" for a, n in part["excluded"].items()))
+    for run in part["runs"]:
+        print(transfer_line(run))
+    if not part["runs"]:
+        print(f"no score: {part['reason']}")
+    print(f"wrote {out}/transfer.json and transfer.md ({len(test)} test sprites)")
+    return 0
 
 
 # ---------------------------------------------------------------- CLI
@@ -384,7 +571,8 @@ def _safe_out(out: Path, job_dirs: list[Path]) -> str | None:
         if o == j or o in j.parents or j in o.parents:
             return f"{out} overlaps the job folder {j}"
     if out.exists() and (not out.is_dir() or (any(out.iterdir())
-                                               and not (out / "authorship.json").exists())):
+                                               and not (out / "authorship.json").exists()
+                                               and not (out / "transfer.json").exists())):
         return f"{out} exists and is not an earlier authorship output"
     return None
 
@@ -403,7 +591,13 @@ def main(argv: list[str] | None = None) -> int:
                    help="also train and score one classifier per subject")
     p.add_argument("--min-per-author", type=int, default=DEFAULT_MIN_PER_AUTHOR,
                    help=f"leave out authors with fewer samples (default {DEFAULT_MIN_PER_AUTHOR})")
+    p.add_argument("--test", type=Path, nargs="+", default=None, metavar="FOLDER",
+                   help="train on the folders given (every sprite, no folds) and score on the "
+                        "game characters under these demo run or experiment folders; writes "
+                        "transfer.json (default output: <folder>/authorship-transfer)")
     args = p.parse_args(argv)
+    if args.test:
+        return _transfer_main(p, args)
     if args.folds < 2:
         p.error("--folds must be at least 2")
     out, job_dirs = check_sources(p, args.experiment, args.out, "authorship")

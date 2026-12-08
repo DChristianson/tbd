@@ -278,3 +278,53 @@ def test_cli_reads_several_folders_and_needs_out(experiment, topup, tmp_path, ca
     assert str(topup) in (out / "index.html").read_text()
     with pytest.raises(SystemExit):   # inside the second folder's job
         catalog.main([str(experiment), str(topup), "--out", str(topup / "jobs" / "a-crab" / "c")])
+
+
+# ---------------------------------------------------------------- game characters
+
+def write_game_job(root, run, job, model, character, variant="idea0-s0", attempts=1):
+    """A full-game job folder (as case0 and the demo write it) whose first
+    attempt declares `character`; later attempts give no character, as a
+    retry's reply usually doesn't."""
+    d = root / job
+    d.mkdir(parents=True)
+    (d / "config.json").write_text(json.dumps(
+        {"model": model, "task": "design3", "variant": variant, "run_code": run}))
+    for n in range(1, attempts + 1):
+        a = d / "sample-00" / f"attempt-{n}"
+        a.mkdir(parents=True)
+        game = {"name": "G", "manual": "M", "character": character if n == 1 else None}
+        (a / "game.json").write_text(json.dumps(game))
+    return d
+
+
+def test_a_demo_run_is_read_once_from_the_archive(tmp_path):
+    run = tmp_path / "demo-1"
+    write_game_job(run / "live" / "pod", "demo-1", "j1", "anthropic/claude-haiku-5.5", DUDE)
+    archived = write_game_job(run / "agents" / "pod" / "jobs", "demo-1", "j1",
+                              "anthropic/claude-haiku-5.5", DUDE, attempts=2)
+    write_game_job(run / "live" / "pod", "demo-1", "j2", "openai/gpt-6.2-sol", DUDE)
+    ds = catalog.load_game_characters([run])
+    assert sorted(d.job for d in ds) == ["j1", "j2"]
+    j1 = next(d for d in ds if d.job == "j1")
+    assert archived in j1.path.parents and j1.rows == tuple(DUDE)
+    assert (j1.model, j1.task, j1.variant, j1.run) == (
+        "anthropic/claude-haiku-5.5", "design3", "idea0-s0", "demo-1")
+
+
+def test_jobs_of_the_same_name_in_two_runs_are_both_read(tmp_path):
+    for run in ("demo-1", "demo-2"):
+        write_game_job(tmp_path / run / "live" / "pod", run, "j1", "m", DUDE)
+    assert len(catalog.load_game_characters([tmp_path / "demo-1", tmp_path / "demo-2"])) == 2
+
+
+def test_missing_and_refused_characters_are_counted(tmp_path):
+    from collections import Counter
+    write_game_job(tmp_path, "r", "none", "m", None)
+    write_game_job(tmp_path, "r", "narrow", "m", ["0110"] * 8)
+    write_game_job(tmp_path, "r", "short", "m", DUDE[:4])
+    write_game_job(tmp_path, "r", "ok", "m", DUDE)
+    skipped = Counter()
+    ds = catalog.load_game_characters([tmp_path], skipped)
+    assert [d.job for d in ds] == ["ok"]
+    assert skipped == Counter(no_character=1, refused=2)
