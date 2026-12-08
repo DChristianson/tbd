@@ -2,7 +2,7 @@
 bitmap alone? (docs/design/character-study.md, "Authorship score").
 
     python -m tbd.eval.authorship experiments/<exp> [--out DIR] [--folds 5]
-        [--seed 42] [--normalized] [--min-per-author N]
+        [--seed 42] [--normalized] [--per-subject] [--min-per-author N]
     python -m tbd.eval.authorship experiments/<exp1> experiments/<exp2> ... --out DIR
 
 Reads the same designs as the catalog (tbd.eval.catalog.load_designs), from
@@ -29,6 +29,16 @@ Classifier and split
     --seed). Each sample is predicted once, by the model trained on the other
     folds, and the scores are computed over those out-of-fold predictions.
 
+Pooled and per subject
+    By default one classifier is trained over every subject together. It
+    never sees which subject a sprite is, so it has to find a style that
+    holds across subjects; its per-subject accuracies ("per_subject") are its
+    own predictions grouped by subject. --per-subject adds, for every pooled
+    run, one run per subject trained and tested on that subject's sprites
+    alone, so the two can be compared. A per-subject run has fewer sprites to
+    learn from but no other subjects to generalise over. Authors are filtered
+    by --min-per-author within the subject.
+
 Too little data
     An author with fewer than --min-per-author samples (default 10) is left
     out of a run and listed under "excluded". A run needs at least two
@@ -47,11 +57,13 @@ Authors
 authorship.json
     {"authorship_version": 1, "source": <path given, or the common parent of several>,
      "sources": [<each path given, as tbd.eval.catalog.source_names records it>],
-     "folds": k, "seed": s,
+     "folds": k, "seed": s, "per_subject": bool,
      "min_per_author": n, "skipped": {"failed": n, "no_design": n},
      "human": {"sprites": n, "rejected": n, "by_subject": {"task/variant": n}},
      "runs": [{"name": "models/as_written", "authors_set": "models" | "models+human",
                "features": "as_written" | "normalized",
+               "subject": null | {"task", "variant"},   # set on --per-subject runs,
+                                                        # named e.g. models/as_written/design1/crab
                "status": "ok" | "too_little_data", "reason": str | null,
                "samples": n, "distinct_designs": n, "folds_used": k | null,
                "authors": [author, ...], "excluded": {author: samples},
@@ -197,7 +209,8 @@ def _majority(labels: list[str]) -> dict:
 
 def score(designs: list[Design], *, folds: int = 5, seed: int = 42,
           normalized: bool = False, min_per_author: int = DEFAULT_MIN_PER_AUTHOR,
-          name: str = "", authors_set: str = "models") -> dict:
+          name: str = "", authors_set: str = "models",
+          subject: tuple[str, str] | None = None) -> dict:
     """One run: filter authors, cross-validate, and score (one entry of
     authorship.json's "runs")."""
     counts = Counter(d.model for d in designs)
@@ -207,6 +220,7 @@ def score(designs: list[Design], *, folds: int = 5, seed: int = 42,
     keys = {d.key for d in ds}
     run = {"name": name, "authors_set": authors_set,
            "features": "normalized" if normalized else "as_written",
+           "subject": {"task": subject[0], "variant": subject[1]} if subject else None,
            "status": "ok", "reason": None, "samples": len(ds),
            "distinct_designs": len(keys), "folds_used": None,
            "authors": kept, "excluded": excluded}
@@ -254,16 +268,51 @@ def score(designs: list[Design], *, folds: int = 5, seed: int = 42,
 
 def build(designs: list[Design], human: list[Design] | None = None, *,
           folds: int = 5, seed: int = 42, normalized: bool = False,
-          min_per_author: int = DEFAULT_MIN_PER_AUTHOR) -> list[dict]:
+          min_per_author: int = DEFAULT_MIN_PER_AUTHOR, per_subject: bool = False) -> list[dict]:
     """Every run: models only, then with the human author when there are human
-    sprites; as written, then normalized when asked."""
+    sprites; as written, then normalized when asked. With per_subject, each
+    pooled run is followed by one run per subject."""
     sets = [("models", designs)]
     if human:
         sets.append(("models+human", designs + human))
     passes = [False, True] if normalized else [False]
-    return [score(ds, folds=folds, seed=seed, normalized=n, min_per_author=min_per_author,
-                  name=f"{label}/{'normalized' if n else 'as_written'}", authors_set=label)
-            for label, ds in sets for n in passes]
+    runs = []
+    for label, ds in sets:
+        for n in passes:
+            name = f"{label}/{'normalized' if n else 'as_written'}"
+            common = dict(folds=folds, seed=seed, normalized=n, min_per_author=min_per_author,
+                          authors_set=label)
+            runs.append(score(ds, name=name, **common))
+            if per_subject:
+                for subj in sorted({d.subject for d in ds}):
+                    runs.append(score([d for d in ds if d.subject == subj],
+                                      name=f"{name}/{subj[0]}/{subj[1]}", subject=subj,
+                                      **common))
+    return runs
+
+
+def comparison(runs: list[dict]) -> list[dict]:
+    """For each pooled run that has per-subject runs: per subject, the pooled
+    classifier's accuracy next to the accuracy of the one trained on that
+    subject alone."""
+    out = []
+    for pooled in runs:
+        if pooled["subject"] is not None:
+            continue
+        own = {(r["subject"]["task"], r["subject"]["variant"]): r for r in runs
+               if r["subject"] is not None and r["name"].startswith(pooled["name"] + "/")}
+        if not own:
+            continue
+        rows = []
+        for (task, variant), r in sorted(own.items()):
+            p = next((s for s in pooled.get("per_subject") or []
+                      if (s["task"], s["variant"]) == (task, variant)), None)
+            rows.append({"task": task, "variant": variant,
+                         "pooled": p["accuracy"] if p else None,
+                         "own": r.get("accuracy"), "chance": r.get("chance"),
+                         "samples": r["samples"]})
+        out.append({"name": pooled["name"], "subjects": rows})
+    return out
 
 
 # ---------------------------------------------------------------- report
@@ -292,6 +341,15 @@ def render_report(result: dict) -> str:
     h = result["human"]
     out.append(f"Human sprites: {h['sprites']} ({h['rejected']} rejected)." if h["sprites"]
                or h["rejected"] else "Human sprites: none, so the models are the only authors.")
+    for c in comparison(result["runs"]):
+        out += ["", f"## {c['name']}: pooled against per subject", "",
+                "Accuracy on each subject of the classifier trained on every subject "
+                "(pooled) and of the one trained on that subject alone (own).", "",
+                "| subject | samples | pooled | own | chance |", "|---|---|---|---|---|"]
+        for r in c["subjects"]:
+            cell = lambda x: _pct(x) if x is not None else "n/a"
+            out.append(f"| {r['task']}/{r['variant']} | {r['samples']} | {cell(r['pooled'])} "
+                       f"| {cell(r['own'])} | {cell(r['chance'])} |")
     for run in result["runs"]:
         out += ["", f"## {run['name']}", "", summary_line(run, named=False) + "."]
         if run["excluded"]:
@@ -341,6 +399,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--seed", type=int, default=42, help="fold shuffle seed (default 42)")
     p.add_argument("--normalized", action="store_true",
                    help="also score the position-normalised bitmaps")
+    p.add_argument("--per-subject", action="store_true",
+                   help="also train and score one classifier per subject")
     p.add_argument("--min-per-author", type=int, default=DEFAULT_MIN_PER_AUTHOR,
                    help=f"leave out authors with fewer samples (default {DEFAULT_MIN_PER_AUTHOR})")
     args = p.parse_args(argv)
@@ -355,14 +415,16 @@ def main(argv: list[str] | None = None) -> int:
     human, rejected = load_human({d.subject for d in designs})
     try:
         runs = build(designs, human, folds=args.folds, seed=args.seed,
-                     normalized=args.normalized, min_per_author=args.min_per_author)
+                     normalized=args.normalized, min_per_author=args.min_per_author,
+                     per_subject=args.per_subject)
     except ImportError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
     by_subject = Counter(f"{d.task}/{d.variant}" for d in human)
     result = {"authorship_version": AUTHORSHIP_VERSION, "source": str(source_root(args.experiment)),
               "sources": source_names(args.experiment),
-              "folds": args.folds, "seed": args.seed, "min_per_author": args.min_per_author,
+              "folds": args.folds, "seed": args.seed, "per_subject": args.per_subject,
+              "min_per_author": args.min_per_author,
               "skipped": {"failed": skipped["failed"], "no_design": skipped["no_design"]},
               "human": {"sprites": len(human), "rejected": sum(rejected.values()),
                         "by_subject": dict(sorted(by_subject.items()))},

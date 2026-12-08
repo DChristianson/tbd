@@ -163,6 +163,33 @@ def test_placement_alone_is_lost_when_normalized():
 
 
 @needs_study
+def test_per_subject_runs_learn_a_style_that_flips_between_subjects():
+    # a draws crabs top-heavy and frogs bottom-heavy; b does the opposite. No
+    # style holds across subjects, so the pooled classifier is near chance,
+    # but a classifier for one subject at a time tells them apart.
+    ds = (authors_with({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, n=30, variants=("crab",))
+          + authors_with({"a": BOTTOM_HEAVY, "b": TOP_HEAVY}, n=30, seed=2, variants=("frog",)))
+    runs = build(ds, per_subject=True)
+    assert [r["name"] for r in runs] == ["models/as_written", "models/as_written/design1/crab",
+                                         "models/as_written/design1/frog"]
+    assert runs[0]["subject"] is None and runs[0]["accuracy"] < 0.7
+    assert runs[1]["subject"] == {"task": "design1", "variant": "crab"}
+    assert runs[1]["samples"] == 60 and runs[1]["accuracy"] > 0.9
+    assert runs[2]["accuracy"] > 0.9
+    [c] = authorship.comparison(runs)
+    assert [(r["variant"], r["own"] > 0.9, r["pooled"] < 0.8) for r in c["subjects"]] == \
+        [("crab", True, True), ("frog", True, True)]
+    assert "pooled against per subject" in authorship.render_report(
+        {"source": "x", "folds": 5, "seed": 42, "min_per_author": 10, "runs": runs,
+         "human": {"sprites": 0, "rejected": 0}})
+
+
+def test_without_per_subject_there_are_only_pooled_runs():
+    ds = authors_with({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, n=3)
+    assert [r["subject"] for r in build(ds)] == [None]
+
+
+@needs_study
 def test_old_and_new_subjects_stay_separate():
     ds = authors_with({"a": TOP_HEAVY, "b": BOTTOM_HEAVY}, n=12)
     ds += [Design(**{**d.__dict__, "task": "t6"}) for d in ds]
