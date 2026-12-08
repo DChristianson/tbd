@@ -49,7 +49,8 @@ let pool = null;
 function buildIdeas() {
   $("ideas").innerHTML = STARTERS.map((_, i) => `
     <div class="idea" data-idea="${i}">
-      <h2>Game idea ${"ABC"[i]}</h2>
+      <h2><label class="use"><input type="checkbox" checked aria-label="Use idea ${"ABC"[i]} in this run">
+        Game idea ${"ABC"[i]}</label></h2>
       ${PARTS.map((p) => `<label>${LABELS[p]}<select data-part="${p}">${
         WORDS[p].map((w) => `<option>${esc(w)}</option>`).join("")}</select></label>`).join("")}
       <textarea spellcheck="false" aria-label="The prompt sentence for idea ${"ABC"[i]}"></textarea>
@@ -59,6 +60,11 @@ function buildIdeas() {
     setIdea(card, STARTERS[i]);
     card.querySelectorAll("select").forEach((s) => s.addEventListener("change", () => compose(card)));
     card.querySelector("button").addEventListener("click", () => shuffle(card));
+    // An idea left out of the run stays on the page, dimmed, to be put back.
+    card.querySelector(".use input").addEventListener("change", (e) => {
+      card.classList.toggle("off", !e.target.checked);
+      updateCount();
+    });
   });
 }
 
@@ -76,9 +82,11 @@ function shuffle(card) { setIdea(card, PARTS.map((p) => pick(WORDS[p]))); }
 
 function buildModels() {
   const names = pool.models.map((m) => m.name);
-  $("models").innerHTML = [0, 1, 2].map((i) => `<select data-model="${i}" aria-label="Model ${i + 1}">${
+  // "(no model)" comes first in each list, so leaving a model out is easy to find.
+  $("models").innerHTML = [0, 1, 2].map((i) => `<select data-model="${i}" aria-label="Model ${i + 1}">
+    <option value="">(no model)</option>${
     pool.models.map((m) => `<option value="${esc(m.name)}">${esc(m.name)}${m.maker ? " · " + esc(m.maker) : ""}</option>`).join("")
-  }<option value="">(none)</option></select>`).join("");
+  }</select>`).join("");
   document.querySelectorAll("#models select").forEach((s, i) => {
     s.value = names[i] || "";
     s.addEventListener("change", updateCount);
@@ -93,11 +101,14 @@ function chosenModels() {
   return [...new Set([...document.querySelectorAll("#models select")].map((s) => s.value).filter(Boolean))];
 }
 function chosenIdeas() {
-  return [...document.querySelectorAll(".idea textarea")].map((t) => t.value.trim()).filter(Boolean);
+  return [...document.querySelectorAll(".idea")].filter((card) => card.querySelector(".use input").checked)
+    .map((card) => card.querySelector("textarea").value.trim()).filter(Boolean);
 }
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 function updateCount() {
-  const n = chosenIdeas().length * chosenModels().length * Number($("samples").value || 0);
-  $("count").textContent = `${chosenIdeas().length} ideas × ${chosenModels().length} models × ${$("samples").value} samples = ${n} games`;
+  const ideas = chosenIdeas().length, models = chosenModels().length, samples = Number($("samples").value || 0);
+  const n = ideas * models * samples;
+  $("count").textContent = `${plural(ideas, "idea")} × ${plural(models, "model")} × ${plural(samples, "sample")} = ${plural(n, "game")}`;
   $("run").disabled = n === 0;
 }
 

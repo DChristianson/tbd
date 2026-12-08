@@ -140,6 +140,14 @@ def test_a_run_becomes_variants_and_one_definition_for_each_agent(tmp_path, mode
         demo_runs.create_run({"ideas": IDEAS, "models": ["Good"]}, pool, tmp_path, "run1")
 
 
+def test_a_one_by_one_run_is_one_game(tmp_path, model_api):
+    pool = make_pool(model_api, {"a": "http://127.0.0.1:1"})
+    demo_runs.create_run({"ideas": IDEAS[:1], "models": ["Broken"], "samples": 1}, pool, tmp_path, "one")
+    state = demo_runs.run_state(tmp_path / "one")
+    assert (state["total"], state["ideas"], [m["name"] for m in state["models"]]) == \
+        (1, IDEAS[:1], ["Broken"])
+
+
 @needs_racer
 def test_a_run_end_to_end_and_reloaded_from_disk(tmp_path, model_api, agents, monkeypatch):
     monkeypatch.setenv("TEST_AGENT_TOKEN", "secret")
