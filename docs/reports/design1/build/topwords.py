@@ -26,7 +26,7 @@ out = {}
 for d in data["fidelity"]["describers"]:
     n = collections.Counter(); df = collections.defaultdict(collections.Counter)
     na = collections.Counter(); dfa = collections.defaultdict(collections.Counter)  # per (subject, artist), weighted by times drawn
-    for f in glob.glob(f"{base}/describe/{d['id']}/records/*.json"):
+    for f in sorted(glob.glob(f"{base}/describe/{d['id']}/records/*.json")):
         r = json.load(open(f))
         words = set(re.findall(r"[a-z][a-z'-]+", r["description"].lower().replace("space invader", "space-invader")))
         ws = {NORM.get(w, w) for w in words} - STOP

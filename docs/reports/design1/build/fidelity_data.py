@@ -37,7 +37,7 @@ for did, name, maker in DESCR:
     entry["confusion"] = {sid: dict(c) for sid, c in conf.items()}
     fid["describers"].append(entry)
     recs = defaultdict(list)
-    for f in glob.glob(str(D / did / "records" / "*.json")):
+    for f in sorted(glob.glob(str(D / did / "records" / "*.json"))):
         r = json.loads(Path(f).read_text())
         recs[r["design_id"]].append(r)
     records[did] = recs
