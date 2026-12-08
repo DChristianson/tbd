@@ -69,6 +69,9 @@ QUEUED, RUNNING, DONE, FAILED = "queued", "running", "done", "failed"
 # run's time ran out, or the model declined, and there is no program to read.
 DEBUGGABLE = ("assemble_error", "no_code", "truncated")
 DEFAULT_TIME_LIMIT_S = 900
+# How many requests a worker runs at once: one by default, and never more
+# than MAX_PARALLEL, because each is a container and a Claude Code session.
+MAX_PARALLEL = 4
 POLL_S = 2.0
 # A fix that keeps less than this share of the model's program is flagged as
 # replacing it: its facts may come from a program the model never wrote.
@@ -465,6 +468,19 @@ def load_backend(path: Path) -> tuple[Backend, float]:
                            f"backend is one of {', '.join(BACKENDS)}") from None
 
 
+def load_parallel(path: Path) -> int:
+    """The config's "parallel": how many requests a worker runs at once (1 if
+    unset), checked against MAX_PARALLEL."""
+    conf = yaml.safe_load(Path(path).read_text()) or {}
+    return check_parallel(conf.get("parallel", 1))
+
+
+def check_parallel(n) -> int:
+    if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= MAX_PARALLEL:
+        raise RequestError(f"parallel: a whole number from 1 to {MAX_PARALLEL}")
+    return n
+
+
 # ---------------------------------------------------------------- the queue
 
 def request_dirs(out: Path) -> list[Path]:
@@ -556,8 +572,9 @@ class Queue:
         self.stopping = True
         self.wake.set()
 
-    def next_request(self) -> Path | None:
-        queued = [d for d in request_dirs(self.out) if not (d / CLAIM).exists()
+    def next_request(self, exclude: set[Path] = frozenset()) -> Path | None:
+        """The oldest queued request that isn't claimed or in `exclude`."""
+        queued = [d for d in request_dirs(self.out) if d not in exclude and not (d / CLAIM).exists()
                   and (_read_json(d / "status.json", {}) or {}).get("state") == QUEUED]
         return min(queued, key=lambda d: (_read_json(d / "request.json", {}).get("created", ""),
                                           str(d)), default=None)
@@ -610,14 +627,51 @@ class Queue:
         self.wake.set()
 
 
+def _run_and_log(queue: Queue, d: Path, log) -> None:
+    log(f"[debug] {d.parent.parent.name}/{d.name}: running")
+    status = queue.run_one(d)
+    if status:
+        log(f"[debug] {d.parent.parent.name}/{d.name}: {status['state']}"
+            + (f" ({status['error']})" if status.get("error") else ""))
+
+
+def work(queue: Queue, parallel: int = 1, once: bool = False, log=print,
+         running: dict | None = None, stop: threading.Event | None = None) -> None:
+    """Run queued requests, up to `parallel` at a time, each on its own
+    thread, until `stop` is set; with `once`, run one and return when it
+    ends. `running` (request folder: thread) is the caller's, so it can stop
+    them."""
+    running = {} if running is None else running
+    started = 0
+    while stop is None or not stop.is_set():
+        for d, t in list(running.items()):
+            if not t.is_alive():
+                del running[d]
+        if once and started:
+            if not running:
+                return
+        elif len(running) < parallel:
+            d = queue.next_request(exclude=set(running))
+            if d is not None:
+                t = threading.Thread(target=_run_and_log, args=(queue, d, log), daemon=True,
+                                     name=f"debug-{d.name}")
+                running[d] = t
+                t.start()
+                started += 1
+                continue
+        time.sleep(min(queue.poll_s, 0.2) if running else queue.poll_s)
+
+
 def main(argv: list[str] | None = None) -> int:
     """The debugging queue from the command line.
 
     python -m tbd.demo.debug post <run folder>...
         Queue the no-ROM games of saved runs.
     python -m tbd.demo.debug work --debugger demo/debugger.yaml [--out experiments]
-        Run queued requests until stopped (Ctrl-C), one at a time, with the
-        config's backend. This is the worker that runs on the Mac, where
+            [--parallel N] [--once]
+        Run queued requests until stopped (Ctrl-C) with the config's backend,
+        one at a time unless the config's "parallel" or --parallel says more
+        (at most MAX_PARALLEL). This is the worker that runs on the Mac, where
         Docker is, beside a demo server that only posts and lists requests.
     """
     import argparse
@@ -631,36 +685,37 @@ def main(argv: list[str] | None = None) -> int:
     sub = p.add_subparsers(dest="command", required=True)
     post = sub.add_parser("post", help="queue the no-ROM games of saved runs")
     post.add_argument("runs", nargs="+", type=Path)
-    work = sub.add_parser("work", help="run queued requests until stopped")
-    work.add_argument("--debugger", type=Path, required=True, help="the debugger config")
-    work.add_argument("--out", type=Path, default=ROOT / "experiments")
-    work.add_argument("--once", action="store_true",
+    work_p = sub.add_parser("work", help="run queued requests until stopped")
+    work_p.add_argument("--debugger", type=Path, required=True, help="the debugger config")
+    work_p.add_argument("--out", type=Path, default=ROOT / "experiments")
+    work_p.add_argument("--once", action="store_true",
                       help="run the oldest queued request, then stop (to read its transcript "
                            "before leaving the worker running)")
+    work_p.add_argument("--parallel", type=int, default=None,
+                      help=f"requests to run at once, 1 to {MAX_PARALLEL}; overrides the "
+                           "config's \"parallel\" (default 1)")
     args = p.parse_args(argv)
     if args.command == "work":
         try:
             backend, limit = load_backend(args.debugger)
+            parallel = (check_parallel(args.parallel) if args.parallel is not None
+                        else load_parallel(args.debugger))
         except RequestError as e:
             p.error(str(e))
         queue = Queue(args.out, backend, limit)
         print(f"[debug] {backend.name}: working on requests under {args.out}; "
-              f"{limit:.0f} s each; Ctrl-C stops", flush=True)
+              f"{parallel} at a time, {limit:.0f} s each; Ctrl-C stops", flush=True)
+        running: dict = {}
         try:
-            while True:
-                d = queue.next_request()
-                if d is None:
-                    time.sleep(queue.poll_s)
-                    continue
-                print(f"[debug] {d.parent.parent.name}/{d.name}: running", flush=True)
-                status = queue.run_one(d)
-                if status:
-                    print(f"[debug] {d.parent.parent.name}/{d.name}: {status['state']}"
-                          + (f" ({status['error']})" if status.get("error") else ""), flush=True)
-                if args.once:
-                    return 0
+            work(queue, parallel, args.once, lambda m: print(m, flush=True), running)
         except KeyboardInterrupt:
-            return 0
+            # Every container still running is stopped; their requests fail
+            # and release their claims.
+            if hasattr(backend, "stop_all"):
+                backend.stop_all()
+            for t in list(running.values()):
+                t.join(timeout=60)
+        return 0
     for run_dir in args.runs:
         posted = post_no_rom(run_dir, demo_runs.run_state(run_dir))
         print(f"{run_dir.name}: {len(posted)} new request(s)" + (f": {', '.join(posted)}" if posted else ""))

@@ -43,6 +43,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import threading
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -146,6 +147,10 @@ class ClaudeCodeBackend:
     memory: str = "4g"
     command: list[str] | None = None       # replaces `claude`, for tests
     name: str = field(default="claude-code", init=False)
+    # The containers running now (name: process), so a worker running several
+    # at once can stop them all.
+    _active: dict = field(default_factory=dict, init=False, repr=False)
+    _lock: threading.Lock = field(default_factory=threading.Lock, init=False, repr=False)
 
     def __post_init__(self):
         if self.runner not in ("docker", "local"):
@@ -182,6 +187,8 @@ class ClaudeCodeBackend:
             with open(transcript, "w") as stdout, open(out_dir / "stderr.txt", "w") as stderr:
                 proc = subprocess.Popen(self.argv(work, container), cwd=work, stdout=stdout,
                                         stderr=stderr, stdin=subprocess.DEVNULL)
+                with self._lock:
+                    self._active[container] = proc
                 try:
                     proc.wait(timeout=time_limit_s)
                 except subprocess.TimeoutExpired:
@@ -190,6 +197,9 @@ class ClaudeCodeBackend:
                 except BaseException:   # Ctrl-C in the worker: don't leave the container running
                     self._stop(proc, container)
                     raise
+                finally:
+                    with self._lock:
+                        self._active.pop(container, None)
             copy_regular_files(work / "out", out_dir, skip=(TRANSCRIPT, "stderr.txt"))
             # The token is in the agent's environment, which it can read (through
             # /proc), and anything it read is in the transcript. Its value is
@@ -201,6 +211,13 @@ class ClaudeCodeBackend:
             raise RuntimeError(f"claude exited with {proc.returncode}: {why}")
         return {"model": about["model"], "cost_usd": about["cost_usd"],
                 "transcript": f"out/{TRANSCRIPT}"}
+
+    def stop_all(self) -> None:
+        """Stop every container this backend is running."""
+        with self._lock:
+            active = list(self._active.items())
+        for container, proc in active:
+            self._stop(proc, container)
 
     def _stop(self, proc: subprocess.Popen, container: str) -> None:
         if self.runner == "docker":   # killing the docker client leaves the container running

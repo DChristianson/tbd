@@ -11,6 +11,9 @@
 # requests; it is started without --debugger.
 backend: claude-code
 time_limit_s: 900
+# Requests run at once, each in its own container: 1 to 4. --parallel on the
+# worker's command line overrides it.
+parallel: 1
 options:
   image: tbd-debugger
   model: opus

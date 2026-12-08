@@ -506,3 +506,94 @@ def test_a_worker_recovers_only_its_own_abandoned_claims(tmp_path):
     # A finished run releases its claim.
     queue.run_one(a)
     assert not (a / debug.CLAIM).exists()
+
+
+# ---------------------------------------------------------------- running several at once
+
+class Counting:
+    """A backend that takes a moment and notes how many run at once."""
+    name = "counting"
+
+    def __init__(self):
+        self.lock, self.now, self.most, self.calls = threading.Lock(), 0, 0, []
+
+    def run(self, request_dir, out_dir, time_limit_s):
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+            self.calls.append(request_dir.name)
+        threading.Event().wait(0.4)
+        with self.lock:
+            self.now -= 1
+        return debug.FakeBackend().run(request_dir, out_dir, time_limit_s)
+
+
+@pytest.mark.parametrize("parallel, most", [(1, 1), (2, 2)])
+def test_a_worker_runs_up_to_its_parallel_limit(tmp_path, parallel, most):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    backend = Counting()
+    queue = debug.Queue(out, backend, poll_s=0.05)
+    stop = threading.Event()
+    t = threading.Thread(target=debug.work, args=(queue, parallel),
+                         kwargs={"log": lambda m: None, "stop": stop}, daemon=True)
+    t.start()
+    try:
+        for _ in range(100):
+            if all(json.loads((d / "status.json").read_text())["state"] == "done"
+                   for d in (run_dir / "debug").iterdir()):
+                break
+            threading.Event().wait(0.05)
+    finally:
+        stop.set()
+        t.join(5)
+    assert sorted(backend.calls) == ["norom-i0-m0-s0", "norom-i0-m0-s1"]   # each once
+    assert backend.most == most
+
+
+def test_once_runs_one_request_and_returns(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    backend = Counting()
+    debug.work(debug.Queue(out, backend, poll_s=0.05), parallel=2, once=True, log=lambda m: None)
+    assert backend.calls == ["norom-i0-m0-s0"]
+
+
+def test_parallel_is_capped(tmp_path):
+    for bad in (0, debug.MAX_PARALLEL + 1, "2", True, 1.5):
+        with pytest.raises(debug.RequestError):
+            debug.check_parallel(bad)
+    conf = tmp_path / "d.yaml"
+    conf.write_text("backend: fake\n")
+    assert debug.load_parallel(conf) == 1
+    conf.write_text("backend: fake\nparallel: 3\n")
+    assert debug.load_parallel(conf) == 3
+    assert debug.load_parallel(ROOT / "demo" / "debugger.yaml") == 1
+
+
+def test_stop_all_stops_every_running_agent(tmp_path, monkeypatch):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    monkeypatch.setenv("FAKE_MODE", "slow")
+    backend = claude_backend()
+    queue = debug.Queue(out, backend, time_limit_s=60, poll_s=0.05)
+    stop = threading.Event()
+    t = threading.Thread(target=debug.work, args=(queue, 2),
+                         kwargs={"log": lambda m: None, "stop": stop}, daemon=True)
+    t.start()
+    for _ in range(100):
+        if len(backend._active) == 2:
+            break
+        threading.Event().wait(0.05)
+    assert len(backend._active) == 2
+    stop.set()
+    backend.stop_all()
+    t.join(10)
+    for _ in range(100):
+        states = [json.loads((d / "status.json").read_text())["state"]
+                  for d in (run_dir / "debug").iterdir()]
+        if states == ["failed", "failed"]:
+            break
+        threading.Event().wait(0.05)
+    assert states == ["failed", "failed"]
+    assert not any((d / debug.CLAIM).exists() for d in (run_dir / "debug").iterdir())
