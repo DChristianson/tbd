@@ -440,3 +440,98 @@ def test_num_thread_goes_to_ollama_requests_only():
     assert "num_thread" not in json.dumps(claude)
     default = Clients().body(ModelSpec.parse("ollama:phi4"), msgs, None, **opts)
     assert "num_thread" not in default["options"]
+
+
+# ---------------------------------------------------------------- --parallel
+
+class SlowClients(FakeClients):
+    """FakeClients whose describe requests take a moment, counting how many
+    are in flight at once."""
+
+    def __init__(self, **kw):
+        super().__init__(**kw)
+        import threading
+        self.lock = threading.Lock()
+        self.now = self.most = 0
+
+    def chat(self, spec, messages, images, **kw):
+        import time
+        if str(spec) != "ollama:gemma3:12b":
+            return super().chat(spec, messages, images, **kw)
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+        try:
+            time.sleep(0.02)
+            return super().chat(spec, messages, images, **kw)
+        finally:
+            with self.lock:
+                self.now -= 1
+
+
+def records(folder):
+    """Each record without the fields that say when and how it was sent."""
+    out = {}
+    for p in sorted(folder.glob("*.json")):
+        r = json.loads(p.read_text())
+        out[p.name] = {k: v for k, v in r.items() if k not in ("time", "parallel")}
+    return out
+
+
+def test_parallel_requests_give_the_same_records(experiment, tmp_path):
+    other = tmp_path / "copy"
+    shutil.copytree(experiment, other)
+    one = SlowClients()
+    assert run(experiment, "--repeats", "2", clients=one)[0] == 0
+    four = SlowClients()
+    code, _, logs = run(other, "--repeats", "2", "--parallel", "4", clients=four)
+    assert code == 0 and one.most == 1 and four.most > 1
+    assert any("4 at a time" in line for line in logs)
+    a = experiment / "describe" / "ollama-gemma3-12b" / "records"
+    b = other / "describe" / "ollama-gemma3-12b" / "records"
+    assert records(a) == records(b) and records(a)
+    assert {json.loads(p.read_text())["parallel"] for p in b.glob("*.json")} == {4}
+
+
+def test_parallel_stops_after_failures_in_a_row_and_sends_little_more(experiment):
+    clients = FakeClients(fail_on=lambda seed: True)
+    code, _, logs = run(experiment, "--repeats", "3", "--parallel", "2", clients=clients)
+    assert code == 1 and any("stopped after 5 failures in a row" in line for line in logs)
+    describes = [c for c in clients.calls if c[0] == "chat" and c[1] == "ollama:gemma3:12b"]
+    # At most the one other request under way when the fifth failure came back.
+    assert describe.MAX_CONSECUTIVE_FAILURES <= len(describes) <= describe.MAX_CONSECUTIVE_FAILURES + 1
+
+
+def test_an_unexpected_error_sends_nothing_more(experiment):
+    class Broken(FakeClients):
+        def chat(self, spec, messages, images, **kw):
+            self.calls.append(("chat", str(spec), kw["seed"]))
+            raise RuntimeError("bug")
+    clients = Broken()
+    with pytest.raises(RuntimeError):
+        run(experiment, "--repeats", "3", "--parallel", "2", clients=clients)
+    # Only the requests already in flight were sent; nothing was queued.
+    assert len([c for c in clients.calls if c[0] == "chat"]) <= 2
+
+
+def test_after_an_unexpected_error_records_under_way_are_saved(experiment):
+    import threading
+    gate = threading.Event()
+
+    class OneBreaks(FakeClients):
+        def chat(self, spec, messages, images, **kw):
+            if str(spec) == "ollama:gemma3:12b" and kw["seed"] == 42 and not gate.is_set():
+                gate.set()
+                raise RuntimeError("bug")
+            if str(spec) == "ollama:gemma3:12b":
+                gate.wait(1)   # the other record is under way when the bug surfaces
+            return super().chat(spec, messages, images, **kw)
+    with pytest.raises(RuntimeError):
+        run(experiment, "--repeats", "2", "--parallel", "2", clients=OneBreaks())
+    folder = experiment / "describe" / "ollama-gemma3-12b" / "records"
+    assert len(list(folder.glob("*.json"))) == 1
+
+
+def test_parallel_must_be_at_least_one(experiment):
+    with pytest.raises(SystemExit):
+        run(experiment, "--parallel", "0")

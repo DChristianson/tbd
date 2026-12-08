@@ -4,7 +4,7 @@
     python -m tbd.eval.describe experiments/<exp> \\
         --describer anthropic:claude-haiku-5-5 --describer ollama:mistral-small3.2 \\
         --judge ollama:phi4 [--embed nomic-embed-text] [--repeats 3] \\
-        [--as image|rows] [--limit N] [--num-thread N] [--out DIR] [--dry-run]
+        [--as image|rows] [--limit N] [--num-thread N] [--parallel N] [--out DIR] [--dry-run]
 
 Several experiment folders can be named; their designs are read together, as
 the catalog does (tbd.eval.catalog), and --out is then required.
@@ -72,6 +72,7 @@ import re
 import statistics
 import sys
 from collections import Counter, defaultdict
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
@@ -618,6 +619,7 @@ def describe_one(clients, describer: ModelSpec, judge: ModelSpec, settings: dict
         "judge": {**judge.as_dict(), "host": clients.host(judge), "request": jrequest,
                   "reply": jreply, "answer": answer,
                   "pick": parse_pick(answer, settings["options"][:-1])},
+        "parallel": args.parallel,
         "time": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 
 
@@ -649,28 +651,75 @@ def run_describer(clients, describer: ModelSpec, judge: ModelSpec, args, plan: P
     failed = 0
     todo = [(s, k) for s in plan.designs.values() for k in range(1, args.repeats + 1)
             if not (folder / "records" / f"{s.id}.r{k}.json").exists()]
-    log(f"{folder.name}: {len(todo)} of {len(plan.designs) * args.repeats} requests to send")
-    in_a_row = 0
-    for n, (sample, k) in enumerate(todo, 1):
+    log(f"{folder.name}: {len(todo)} of {len(plan.designs) * args.repeats} requests to send"
+        + (f", {args.parallel} at a time" if args.parallel > 1 else ""))
+    done = 0
+
+    def save(sample: Sample, k: int, rec: dict) -> None:
         path = folder / "records" / f"{sample.id}.r{k}.json"
-        try:
-            rec = describe_one(clients, describer, judge, settings, args, sample, k,
-                               subject_vectors)
-        except (RequestFailed, ValueError) as e:
-            failed += 1
-            in_a_row += 1
-            log(f"  {sample.id} r{k}: failed: {e}")
-            if in_a_row >= MAX_CONSECUTIVE_FAILURES:
-                log(f"{folder.name}: stopped after {in_a_row} failures in a row; "
-                    f"{len(todo) - n} requests not sent")
-                break
-            continue
-        in_a_row = 0
         tmp = path.with_suffix(".tmp")
         tmp.write_text(json.dumps(rec, indent=2) + "\n")
         tmp.rename(path)
-        log(f"  [{n}/{len(todo)}] {sample.id} r{k}: {rec['description'][:80]!r} "
+        log(f"  [{done}/{len(todo)}] {sample.id} r{k}: {rec['description'][:80]!r} "
             f"-> {rec['judge']['pick']}")
+
+    # At most --parallel records (each a describe, an embed and a judge request)
+    # are in flight; a new one starts only as one finishes and the run goes on,
+    # so a stop sends nothing beyond what is already under way. Records are
+    # saved in the order they finish. A record's seeds come from its repeat
+    # number, never from that order, so the order changes nothing in it.
+    queue = iter(todo)
+    sent = 0
+    running: dict = {}
+    in_a_row, stopped = 0, False
+    with ThreadPoolExecutor(max_workers=args.parallel) as pool:
+        def top_up() -> None:
+            nonlocal sent
+            while not stopped and len(running) < args.parallel:
+                item = next(queue, None)
+                if item is None:
+                    return
+                sent += 1
+                running[pool.submit(describe_one, clients, describer, judge, settings, args,
+                                    item[0], item[1], subject_vectors)] = item
+        top_up()
+        try:
+            while running:
+                finished, _ = wait(running, return_when=FIRST_COMPLETED)
+                for fut in finished:
+                    sample, k = running.pop(fut)
+                    done += 1
+                    try:
+                        rec = fut.result()
+                    except (RequestFailed, ValueError) as e:
+                        failed += 1
+                        log(f"  {sample.id} r{k}: failed: {e}")
+                        if not stopped:
+                            in_a_row += 1
+                            if in_a_row >= MAX_CONSECUTIVE_FAILURES:
+                                stopped = True
+                                log(f"{folder.name}: stopped after {in_a_row} failures in a "
+                                    f"row; {len(todo) - sent} requests not sent")
+                        continue
+                    if not stopped:
+                        in_a_row = 0
+                    # Records that finish after a stop are kept too: they may be paid for.
+                    save(sample, k, rec)
+                top_up()
+        except BaseException:
+            # An unexpected error or Ctrl-C: start nothing new, but let the records
+            # under way finish and keep the ones that succeed, since they may be
+            # paid for. Leaving the pool would wait for them anyway.
+            stopped = True
+            if running:
+                log(f"{folder.name}: finishing the {len(running)} record(s) under way")
+            for fut in list(running):
+                sample, k = running.pop(fut)
+                try:
+                    save(sample, k, fut.result())
+                except Exception:
+                    pass
+            raise
     summary = summarize(plan.samples, load_records(folder), plan.texts, plan.options, args.seed)
     summary["describer"] = describer_id(describer, args.as_, args.tag)
     summary["settings"] = settings
@@ -771,6 +820,10 @@ def build_parser() -> argparse.ArgumentParser:
                         "setting; each record's request shows it")
     p.add_argument("--timeout", type=float, default=REQUEST_TIMEOUT_S,
                    help="wall-clock seconds per request")
+    p.add_argument("--parallel", type=int, default=1,
+                   help="requests in flight at once (default 1). For an Ollama model, set "
+                        "OLLAMA_NUM_PARALLEL on the server to at least this. It changes speed, "
+                        "not settings; each record notes it")
     p.add_argument("--tag", default=None,
                    help="suffix for the describer folders, to keep runs with other settings apart")
     p.add_argument("--out", type=Path, default=None,
@@ -793,6 +846,8 @@ def main(argv: list[str] | None = None, clients=None, log=print) -> int:
         p.error("a describer is given twice")
     if args.repeats < 1:
         p.error("--repeats must be at least 1")
+    if args.parallel < 1:
+        p.error("--parallel must be at least 1")
     if args.tag and not re.fullmatch(r"[A-Za-z0-9._-]+", args.tag):
         p.error("--tag may hold only letters, digits, '.', '_' and '-'")
     out, job_dirs = check_sources(p, args.experiment, args.out, "describe")
