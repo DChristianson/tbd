@@ -124,7 +124,7 @@ def test_a_run_becomes_variants_and_one_definition_for_each_agent(tmp_path, mode
                                 "retries": 1}, pool, tmp_path, "run1")
     run_dir = tmp_path / "run1"
     prompt = (run_dir / "tasks/design3/idea1-s0/prompt.txt").read_text()
-    assert prompt.startswith(IDEAS[1] + "\n") and "NAME:" in prompt
+    assert prompt.startswith(IDEAS[1] + "\n") and "NAME:" in prompt and "FOE:" in prompt
     assert prompt == (run_dir / "tasks/design3/idea1-s1/prompt.txt").read_text()
     a = yaml.safe_load((run_dir / "a.yaml").read_text())
     assert [m["model"] for m in a["models"]] == ["good"]

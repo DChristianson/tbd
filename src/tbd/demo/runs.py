@@ -151,12 +151,13 @@ def check_config(config: dict, pool: dict) -> dict:
 
 def write_variants(run_dir: Path, ideas: list[str], samples: int) -> None:
     """tasks/design3/idea<i>-s<s>/ for every idea and sample: the template's
-    prompt with the idea in it, and the full-game task's check files."""
+    prompt with the idea in it (the template that asks for a foe picture as
+    well as the character), and the full-game task's check files."""
     for i, idea in enumerate(ideas):
         for s in range(samples):
             d = run_dir / "tasks" / TASK / variant_name(i, s)
             d.mkdir(parents=True)
-            (d / "prompt.txt").write_text(games.fill_template(idea))
+            (d / "prompt.txt").write_text(games.fill_template(idea, games.FOE_TEMPLATE))
             for name in ("check.toml", "check.py"):
                 shutil.copy(TEMPLATE_VARIANT / name, d / name)
 
@@ -417,7 +418,7 @@ def run_state(run_dir: Path) -> dict:
               passed the check), "fails_check" (a ROM, none passed), "no_rom".
       reason  for no_rom: the last attempt's failure, or why there was no attempt.
       name, manual; and paths under the run folder, when they exist:
-      screenshot, rom, character_png; folder (the sample's), attempts.
+      screenshot, rom, character_png, foe_png; folder (the sample's), attempts.
     counts: cells by state. state: "active" or "done"."""
     run_dir = Path(run_dir)
     run = json.loads((run_dir / "run.json").read_text())
@@ -442,7 +443,8 @@ def run_state(run_dir: Path) -> dict:
                                         config["facts"], mode_of(config))
                 cell = {"idea": i, "model": mi, "sample": s, "job": job, "state": "pending",
                         "reason": None, "name": None, "manual": None, "screenshot": None,
-                        "rom": None, "character_png": None, "folder": None, "attempts": []}
+                        "rom": None, "character_png": None, "foe_png": None, "folder": None,
+                        "attempts": []}
                 folders = [run_dir / "agents" / model["agent"] / "jobs" / job / "sample-00",
                            run_dir / "live" / model["agent"] / job / "sample-00"]
                 folder = next((f for f in folders if f.is_dir()), None)
@@ -451,7 +453,8 @@ def run_state(run_dir: Path) -> dict:
                     view = games.sample_view(folder)
                     shown = view["attempt"]
                     cell.update(state=view["state"], name=view["name"], manual=view["manual"],
-                                character_png=rel(view["character_png"]), folder=rel(folder),
+                                character_png=rel(view["character_png"]),
+                                foe_png=rel(view["foe_png"]), folder=rel(folder),
                                 attempts=_attempts(folder),
                                 screenshot=rel(shown / "screenshot.png") if shown else None,
                                 rom=rel(shown / PROG_ROM) if shown else None)

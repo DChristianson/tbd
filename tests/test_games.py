@@ -1,5 +1,5 @@
-"""Full-game tasks (tbd.eval.games, tasks/design3/): reading the name, manual
-and character out of a reply, the files saved beside an attempt, and the
+"""Full-game tasks (tbd.eval.games, tasks/design3/): reading the name, manual,
+character and foe out of a reply, the files saved beside an attempt, and the
 prompt template."""
 
 import json
@@ -45,7 +45,35 @@ def test_parse_markdown_and_fenced_rows():
 def test_parse_program_only():
     """A retry's reply: the program and nothing else."""
     game = games.parse_game("Fixed:\n```asm\n processor 6502\n```\n")
-    assert game.to_dict() == {"name": None, "manual": None, "character": None}
+    assert game.to_dict() == {"name": None, "manual": None, "character": None, "foe": None}
+
+
+FOE = ["00011000", "00111100", "01111110", "11011011", "11111111", "00100100", "01011010",
+       "10100101"]
+
+
+def test_parse_the_foe():
+    """The demo's template asks for a FOE: picture after the CHARACTER:."""
+    text = REPLY.replace("```asm", "FOE:\n" + "\n".join(FOE) + "\n```asm")
+    game = games.parse_game(text)
+    assert (game.character, game.foe) == (ROWS, FOE)
+    assert games.parse_game(REPLY).foe == []
+
+
+def test_a_foe_line_in_a_manual_is_prose():
+    """The fixed variants don't ask for a foe; a manual line that begins
+    "Foe:" stays in the manual."""
+    text = REPLY.replace("A car ends the game.", "A car ends the game.\nFoe: the cars.")
+    game = games.parse_game(text)
+    assert game.manual.endswith("A car ends the game.\nFoe: the cars.")
+    assert game.character == ROWS and game.foe == []
+
+
+def test_the_demo_template_asks_for_a_foe():
+    prompt = games.fill_template("Make a game where a frog dodges cars.", games.FOE_TEMPLATE)
+    assert prompt.startswith("Make a game where a frog dodges cars.\n")
+    assert "CHARACTER:" in prompt and "FOE:" in prompt
+    assert "FOE:" not in games.fill_template("x")   # the fixed variants' template doesn't
 
 
 def test_template_fills_every_variant():
@@ -64,8 +92,9 @@ def test_template_fills_every_variant():
 def test_hook_without_a_program(tmp_path):
     spec = tasks.load("design3")
     out = spec.after_attempt("NAME: Only A Name\n", tmp_path)
+    # A foe is not missing: only the demo's template asks for one.
     assert out == {"missing": ["manual", "character"], "character_png": False,
-                   "screenshot": False}
+                   "foe_png": False, "screenshot": False}
     assert json.loads((tmp_path / "game.json").read_text())["name"] == "Only A Name"
     assert not (tmp_path / "screenshot.png").exists()
 
@@ -76,7 +105,7 @@ def test_hook_saves_the_game_files(tmp_path):
     _, failed = assemble_program(spec.reference.read_text(), tmp_path)
     assert failed is None
     out = spec.after_attempt(REPLY, tmp_path)
-    assert out == {"missing": [], "character_png": True, "screenshot": True}
+    assert out == {"missing": [], "character_png": True, "foe_png": False, "screenshot": True}
     for name in ("character.png", "screenshot.png"):
         assert (tmp_path / name).read_bytes().startswith(b"\x89PNG")
     # 160 clocks at 2 pixels each, and all 262 lines of the frame.
@@ -94,6 +123,16 @@ def test_latest_fields(tmp_path):
     assert got["name"] == "Hop Lane II"
     assert got["manual"].startswith("Guide the frog")
     assert got["character"] == ROWS and got["character_png"] == a1 / "character.png"
+    assert got["foe"] is None and got["foe_png"] is None
+
+
+def test_latest_fields_keeps_the_foe(tmp_path):
+    a1, a2 = tmp_path / "attempt-1", tmp_path / "attempt-2"
+    games.save_game_files(REPLY.replace("```asm", "FOE:\n" + "\n".join(FOE) + "\n```asm"), a1, "")
+    games.save_game_files("```asm\n processor 6502\n```", a2, "")
+    got = games.latest_fields([a1, a2])
+    assert got["foe"] == FOE and got["foe_png"] == a1 / "foe.png"
+    assert (a1 / "foe.png").read_bytes().startswith(b"\x89PNG")
 
 
 # ---------------------------------------------------------------- sample_view, the sheet

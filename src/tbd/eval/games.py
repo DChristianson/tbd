@@ -1,13 +1,16 @@
 """Full-game tasks: the model replies with a whole game of its own design
 (design level 3, tasks/design3/).
 
-The reply format (tasks/design3/prompt.template.txt):
+The reply format (tasks/design3/prompt.template.txt; the demo's
+prompt-foe.template.txt adds the FOE: picture):
 
     NAME: <the game's name>
     MANUAL:
     <a few sentences>
     CHARACTER:
     <8 to 16 lines, top row first, each 8 characters of 0 and 1>
+    FOE:
+    <the same, for the main thing the player avoids or fights>
     ```asm
     <the complete program>
     ```
@@ -15,8 +18,12 @@ The reply format (tasks/design3/prompt.template.txt):
 The program is graded like any other (tbd.eval.checks), so retries, tool
 feedback, the syntax fixer and facts work as they do for the tiers. This
 module holds what the variants' check.py files share: reading the name, the
-manual and the character picture out of a reply, and saving them, with a
-screenshot of the program, beside the attempt. None of the three is graded.
+manual, the character picture and the foe picture out of a reply, and saving
+them, with a screenshot of the program, beside the attempt. None of them is
+graded. Only the demo's template (prompt-foe.template.txt, FOE_TEMPLATE) asks
+for the foe. The fixed variants (canonical, caveman, robot) are the shared
+template filled in and don't, so a reply without a foe is not missing
+anything they asked for.
 A retry's reply usually holds only the program, because the retry message
 asks only for that; a reader takes each field from the sample's latest
 attempt that gave it (latest_fields).
@@ -38,15 +45,20 @@ from tbd.eval.grading import PROG_ROM, extract_code
 from tbd.paths import TASKS
 
 TEMPLATE = TASKS / "design3" / "prompt.template.txt"
+# The template with FOE: added, for the demo's games (tbd.demo.runs).
+FOE_TEMPLATE = TASKS / "design3" / "prompt-foe.template.txt"
 PLACEHOLDER = "{idea}"
 # The frame drawn as the game's screenshot, counted from 1 as racer-check does.
 SCREENSHOT_FRAME = 30
-FIELDS = ("name", "manual", "character")
+FIELDS = ("name", "manual", "character", "foe")
+PICTURES = ("character", "foe")
+# The fields every full-game prompt asks for; FOE: came later (see above).
+REQUIRED = ("name", "manual", "character")
 
 _THINK = re.compile(r"<think>.*?</think>", re.DOTALL)
 # A field label at the start of a line, allowing Markdown around it:
 # "NAME: x", "**MANUAL:**", "## CHARACTER:".
-_FIELD = re.compile(r"^\s*[#>*\s]*(NAME|MANUAL|CHARACTER)\s*\**\s*:\s*(.*?)\s*$", re.IGNORECASE)
+_FIELD = re.compile(r"^\s*[#>*\s]*(NAME|MANUAL|CHARACTER|FOE)\s*\**\s*:\s*(.*?)\s*$", re.IGNORECASE)
 _ROW = re.compile(r"^[01]+$")
 
 
@@ -60,26 +72,45 @@ class Game:
     name: str | None = None
     manual: str | None = None
     character: list[str] = field(default_factory=list)   # rows of 0 and 1, top first
+    foe: list[str] = field(default_factory=list)          # the same, for the foe
 
     def to_dict(self) -> dict:
-        return {"name": self.name, "manual": self.manual, "character": self.character or None}
+        return {"name": self.name, "manual": self.manual, "character": self.character or None,
+                "foe": self.foe or None}
+
+
+def _picture_follows(rest: str, after: list[str]) -> bool:
+    """A FOE: label is the foe picture's only when a row of 0 and 1 comes
+    next (on its line, or the first line after it that isn't blank or a code
+    fence). The fixed variants don't ask for a foe, so a manual line that
+    begins "Foe:" must not end their manual."""
+    if rest.strip("* "):
+        return bool(_ROW.match(rest.strip("* ")))
+    for line in after:
+        s = line.strip()
+        if s and not s.startswith("```"):
+            return bool(_ROW.match(s))
+    return False
 
 
 def parse_game(text: str) -> Game:
-    """The NAME, MANUAL and CHARACTER in a reply; each is None (or no rows)
-    when the reply doesn't give it. The program's code block is set aside
+    """The NAME, MANUAL, CHARACTER and FOE in a reply; each is None (or no
+    rows) when the reply doesn't give it. The program's code block is set aside
     first, so a label inside a comment isn't read as a field. The manual is
-    the text after MANUAL: up to the next label. The character is the lines
-    of 0 and 1 after CHARACTER:, up to the first other line; a code fence
-    around them is skipped."""
+    the text after MANUAL: up to the next label. A picture (the character,
+    the foe) is the lines of 0 and 1 after its label, up to the first other
+    line; a code fence around them is skipped."""
     text = _THINK.sub("", text)
     code = extract_code(text)
     if code:
         text = text.replace(code, "")
     values: dict[str, list[str]] = {}
     current = None
-    for line in text.splitlines():
+    lines = text.splitlines()
+    for i, line in enumerate(lines):
         m = _FIELD.match(line)
+        if m and m.group(1).lower() == "foe" and not _picture_follows(m.group(2), lines[i + 1:]):
+            m = None   # "Foe: the cars" in a manual is prose, not the FOE: picture
         if m:
             current = m.group(1).lower()
             if current in values:      # a repeated label: keep the first
@@ -94,12 +125,14 @@ def parse_game(text: str) -> Game:
     if "manual" in values:
         lines = [l.rstrip() for l in values["manual"] if not l.strip().startswith("```")]
         game.manual = "\n".join(lines).strip() or None
-    for line in values.get("character", []):
-        s = line.strip()
-        if _ROW.match(s):
-            game.character.append(s)
-        elif game.character or (s and not s.startswith("```")):
-            break
+    for name in PICTURES:
+        rows = getattr(game, name)
+        for line in values.get(name, []):
+            s = line.strip()
+            if _ROW.match(s):
+                rows.append(s)
+            elif rows or (s and not s.startswith("```")):
+                break
     return game
 
 
@@ -119,18 +152,22 @@ def screenshot(rom: Path, check_toml: str, frame: int = SCREENSHOT_FRAME) -> byt
 
 def save_game_files(text: str, workdir: Path, check_toml: str) -> dict:
     """A full-game variant's after_attempt hook. Writes into the attempt
-    folder: game.json (the name, the manual and the character rows; null for
-    each the reply left out), character.png when there are rows with a pixel
-    set, and screenshot.png when the program assembled. Returns what it
-    found, which case0 keeps in the attempt record."""
+    folder: game.json (the name, the manual, and the character and foe rows;
+    null for each the reply left out), character.png and foe.png for each
+    picture with a pixel set, and screenshot.png when the program assembled.
+    Returns what it found, which case0 keeps in the attempt record;
+    "missing" lists only the fields every full-game prompt asks for."""
     workdir.mkdir(parents=True, exist_ok=True)
     game = parse_game(text)
     (workdir / "game.json").write_text(json.dumps(game.to_dict(), indent=2) + "\n")
-    out = {"missing": [k for k, v in game.to_dict().items() if not v],
-           "character_png": False, "screenshot": False}
-    if any("1" in row for row in game.character):
-        (workdir / "character.png").write_bytes(sprite_png(game.character))
-        out["character_png"] = True
+    found = game.to_dict()
+    out = {"missing": [k for k in REQUIRED if not found[k]],
+           "character_png": False, "foe_png": False, "screenshot": False}
+    for name in PICTURES:
+        rows = getattr(game, name)
+        if any("1" in row for row in rows):
+            (workdir / f"{name}.png").write_bytes(sprite_png(rows))
+            out[f"{name}_png"] = True
     rom = workdir / PROG_ROM
     if rom.exists():
         try:
@@ -160,7 +197,8 @@ def sample_view(sample_dir: Path) -> dict:
              the last one that was graded; else the last (None if there is none).
     category that attempt's grade category ("pass", "timing", "assemble_error", ...).
     detail   that attempt's grade detail, the check's or the assembler's message.
-    name, manual, character, character_png: latest_fields over all attempts."""
+    name, manual, character, foe, character_png, foe_png: latest_fields over
+    all attempts."""
     dirs = sorted((d for d in Path(sample_dir).glob("attempt-*") if d.is_dir()),
                   key=lambda d: int(d.name.split("-")[1]))
     grades = {}
@@ -182,10 +220,11 @@ def sample_view(sample_dir: Path) -> dict:
 
 
 def latest_fields(attempt_dirs: list[Path]) -> dict:
-    """The name, manual and character for a sample, given its attempt folders
-    in order: each from the latest attempt whose game.json has it, with
-    `character_png` the path of that attempt's picture, if it drew one."""
-    out: dict = {k: None for k in FIELDS} | {"character_png": None}
+    """The name, manual, character and foe for a sample, given its attempt
+    folders in order: each from the latest attempt whose game.json has it,
+    with `character_png` and `foe_png` the paths of that attempt's pictures,
+    if it drew them."""
+    out: dict = {k: None for k in FIELDS} | {f"{k}_png": None for k in PICTURES}
     for d in attempt_dirs:
         try:
             game = json.loads((d / "game.json").read_text())
@@ -194,7 +233,7 @@ def latest_fields(attempt_dirs: list[Path]) -> dict:
         for k in FIELDS:
             if game.get(k):
                 out[k] = game[k]
-                if k == "character":
-                    png = d / "character.png"
-                    out["character_png"] = png if png.exists() else None
+                if k in PICTURES:
+                    png = d / f"{k}.png"
+                    out[f"{k}_png"] = png if png.exists() else None
     return out

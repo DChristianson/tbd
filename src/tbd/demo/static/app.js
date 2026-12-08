@@ -442,9 +442,10 @@ function renderInspector(c) {
       <p class="who">${esc(model.name)}${model.maker ? " · " + esc(model.maker) : ""} · sample ${c.sample + 1}
         · <span class="badge ${c.state}">${STATE_TEXT[c.state]}</span></p>
       <p class="who">Idea ${"ABC"[c.idea]}: ${esc(run.ideas[c.idea])}</p>
-      ${c.character_png || c.manual ? `<div class="char">${c.character_png
-        ? `<img src="${fileUrl(c.character_png)}" alt="The character, as the model drew it">` : ""}
-        <span class="who">The character,<br>as the model drew it</span></div>` : ""}
+      ${c.character_png || c.foe_png ? `<div class="char">${c.character_png
+        ? `<figure><img src="${fileUrl(c.character_png)}" alt="The character, as the model drew it"><figcaption>character</figcaption></figure>` : ""}${
+        c.foe_png ? `<figure><img src="${fileUrl(c.foe_png)}" alt="The foe, as the model drew it"><figcaption>foe</figcaption></figure>` : ""}
+        <span class="who">as the model<br>drew ${c.character_png && c.foe_png ? "them" : "it"}</span></div>` : ""}
       ${c.manual ? `<p class="manual">${esc(c.manual)}</p>` : ""}
       ${c.reason ? `<p class="reason">${esc(c.reason)}</p>` : ""}
       ${attempts ? `<p class="who">Attempts</p>${attempts}` : ""}

@@ -92,6 +92,6 @@ Each tier is a folder in `tasks/`, and each challenge is a folder inside it. The
 | Tier 7, Text rendering | `tasks/tier7/` | canonical, counter, two-scores | written for tbd, from racer's game-6c score display |
 | Tier 8, Game loop | `tasks/tier8/` | canonical, two-paddles | racer's game-6b, game-7d |
 | Design level 1, Sprite art | `tasks/design1/` | canonical (a person), crab, frog, plumber, robot | `t6` |
-| Design level 3, Game concepts | `tasks/design3/` | canonical (a frog and traffic), caveman, robot | written for tbd; `prompt.template.txt` makes a prompt from any idea |
+| Design level 3, Game concepts | `tasks/design3/` | canonical (a frog and traffic), caveman, robot | written for tbd; `prompt.template.txt` makes a prompt from any idea; the demo's `prompt-foe.template.txt` also asks for a foe picture |
 
 The tasks written before the tiers are kept, unchanged, in `tasks/archive/2026-12/`, under their old ids `t1` to `t7`. Experiment definitions and saved runs that use those ids still work: an id with no folder in `tasks/` is looked up in the archive. Each copy in the tier folders has the same prompt and check files as its original. `t7`, a batari Basic game, has no copy yet.
