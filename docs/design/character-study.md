@@ -398,6 +398,17 @@ authors) and against always guessing the most common author, a per-author
 confusion matrix, and the accuracy per subject. The per-subject results show
 whether a model has a recognizable style or only a recognizable frog.
 
+By default one classifier is trained on every subject at once. It never sees
+which subject a sprite shows, so it has to find a style that holds across
+subjects, and its per-subject accuracy is that one classifier's result on each
+subject. `--per-subject` adds a classifier trained and tested on one subject
+at a time, and the report sets the two side by side. The comparison shows how
+much of a model's signature is a general style and how much is the way it
+draws one particular subject. On design1's seven models, the classifier
+trained on all subjects named the artist 70% of the time. The per-subject
+classifiers scored 79% to 89%, which is higher on every subject, even though
+each has a fifth of the data to learn from.
+
 The classifier sees only the bitmap. NAME and NOTE probably identify a model
 more easily than the drawing does, so a text-based classifier would answer a
 different question. It can be added later as a separate score.
