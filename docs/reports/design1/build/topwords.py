@@ -7,8 +7,10 @@ the boilerplate is any word in at least 25% of a describer's descriptions of eve
 import json, glob, re, collections, sys
 base, data_path = sys.argv[1], sys.argv[2]
 cat = json.load(open(f"{base}/catalog/catalog.json"))
-subj_of = {d["id"]: s["variant"] for s in cat["subjects"] for d in s["designs"]}
-by_model = {d["id"]: d["by_model"] for s in cat["subjects"] for d in s["designs"]}
+entries = collections.defaultdict(list)  # design id -> [(subject, {artist: times drawn})]; a bitmap drawn for two subjects is in both
+for s in cat["subjects"]:
+    for d in s["designs"]:
+        entries[d["id"]].append((s["variant"], d["by_model"]))
 data = json.load(open(data_path))
 STOP = set("""a an the and or of with in on to it its is this that be as at by for from into like
 looks look resembling resembles possibly perhaps likely appears appear seems which has have two one
@@ -25,15 +27,15 @@ for d in data["fidelity"]["describers"]:
     n = collections.Counter(); df = collections.defaultdict(collections.Counter)
     na = collections.Counter(); dfa = collections.defaultdict(collections.Counter)  # per (subject, artist), weighted by times drawn
     for f in glob.glob(f"{base}/describe/{d['id']}/records/*.json"):
-        r = json.load(open(f)); s = subj_of.get(r["design_id"])
-        if s is None: continue
-        n[s] += 1
+        r = json.load(open(f))
         words = set(re.findall(r"[a-z][a-z'-]+", r["description"].lower().replace("space invader", "space-invader")))
         ws = {NORM.get(w, w) for w in words} - STOP
-        for w in ws: df[s][w] += 1
-        for m, c in by_model[r["design_id"]].items():
-            na[(s, m)] += c
-            for w in ws: dfa[(s, m)][w] += c
+        for s, by_model in entries.get(r["design_id"], []):  # the random baselines are not in the catalog
+            n[s] += 1
+            for w in ws: df[s][w] += 1
+            for m, c in by_model.items():
+                na[(s, m)] += c
+                for w in ws: dfa[(s, m)][w] += c
     boiler = {w for w in df[next(iter(n))] if all(df[s][w] / n[s] >= 0.25 for s in n)}
     out[d["id"]] = {"boilerplate": sorted(boiler),
                     "subjects": {s: [[w, c / n[s]] for w, c in ranked(df[s]) if w not in boiler][:12] for s in n},
