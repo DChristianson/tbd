@@ -44,11 +44,9 @@ button.primary:disabled { opacity: .5; cursor: default; }
 .saved a { color: var(--a2); }
 .saved small { color: var(--dim); }
 
-/* The builder, with the debugging queue beside it */
-#builder { max-width: 1640px; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px;
-  align-items: start; }
-#builder[hidden], main[hidden] { display: none; }
-.debugq { position: sticky; top: 12px; max-height: calc(100vh - 24px); overflow: auto; font-size: 13px; }
+/* The run's debugging queue, beside the cube */
+.debugq { position: absolute; right: 24px; top: 64px; width: 340px; max-height: calc(68vh - 10px);
+  overflow: auto; font-size: 13px; background: rgba(21, 25, 39, .92); z-index: 2; }
 .debugq-list { list-style: none; padding: 0; margin: 0; }
 .debugq-list > li { border-top: 1px solid var(--line); padding: 8px 0; }
 .debugq-list .head { display: flex; gap: 8px; align-items: baseline; cursor: pointer; }
@@ -131,5 +129,5 @@ canvas.shot:focus { border-color: var(--a2); }
 .insp .actions a { color: var(--text); text-decoration: none; border: 1px solid var(--line); border-radius: 4px; padding: 8px 14px; }
 .insp .actions a:hover { border-color: var(--a2); }
 .insp .actions a.primary { background: var(--a1); border-color: var(--a1); font-weight: 700; }
-@media (max-width: 1100px) { #builder { grid-template-columns: 1fr; } .debugq { position: static; max-height: none; } }
+@media (max-width: 1100px) { .debugq { position: static; width: auto; max-height: none; margin-top: 12px; } }
 @media (max-width: 900px) { .ideas, .models, .insp { grid-template-columns: 1fr; } .legend { position: static; width: auto; } }

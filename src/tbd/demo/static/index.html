@@ -13,7 +13,6 @@
 </header>
 
 <main id="builder" hidden>
- <div class="build-main">
   <section class="ideas" id="ideas"></section>
   <p class="row"><button id="shuffle-all" type="button">Randomize all three ideas</button></p>
 
@@ -40,12 +39,6 @@
     <h2>Saved runs</h2>
     <ul id="saved" class="saved"></ul>
   </section>
- </div>
- <aside class="debugq panel" aria-labelledby="debugq-title">
-  <h2 id="debugq-title">Debugger</h2>
-  <p class="who" id="debugq-status"></p>
-  <ul id="debugq" class="debugq-list"></ul>
- </aside>
 </main>
 
 <main id="cubeview" hidden>
@@ -57,6 +50,11 @@
   <p class="error" id="run-error" hidden></p>
   <div class="stage" id="stage"><div class="cube" id="cube"></div></div>
   <aside class="legend" id="legend"></aside>
+  <aside class="debugq panel" aria-labelledby="debugq-title">
+    <h2 id="debugq-title">Debugger</h2>
+    <p class="who" id="debugq-status"></p>
+    <ul id="debugq" class="debugq-list"></ul>
+  </aside>
   <p class="hint">Drag to rotate. Scroll to zoom. Click a game to open it.</p>
 </main>
 

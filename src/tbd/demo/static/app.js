@@ -160,14 +160,14 @@ async function showBuilder() {
   }
   updateCount();
   showSaved();
-  showDebug();
 }
 
 // ---------------------------------------------------------------- the debugging queue
 
 // Games with no ROM, and playthroughs sent from the inspector, are requests to
-// the debugging agent (tbd.demo.debug). The sidebar lists every run's
-// requests, newest first; a request opens to show its recommendation.
+// the debugging agent (tbd.demo.debug). The run page's sidebar lists the
+// run's requests, newest first; a request opens to show its recommendation.
+// A request's game opens in the inspector.
 let debugTimer = null, debugOpen = new Set(), debugSig = "", debugDetails = new Map();
 const DEBUG_STATE = { queued: "queued", running: "running", done: "done", failed: "failed" };
 const reqKey = (r) => `${r.run}/${r.id}`;
@@ -189,7 +189,7 @@ async function debugDetail(r) {
   const file = (p) => `/files/${encodeURIComponent(r.run)}/debug/${encodeURIComponent(r.id)}/${p}`;
   const out = [`<p class="sub">${esc(r.game.idea_text)}</p>`,
     `<p class="sub">${esc(r.grade.category || "")}${r.grade.detail ? ": " + esc(String(r.grade.detail).slice(0, 300)) : ""}</p>`,
-    `<p class="sub"><a href="#/run/${esc(r.run)}">open the run</a> · <a href="${file("instructions.md")}">instructions</a></p>`];
+    `<p class="sub"><a href="#" data-game="${esc(r.game.idea)}-${run ? run.models.findIndex((m) => m.name === r.game.model) : -1}-${esc(r.game.sample)}">open the game</a> · <a href="${file("instructions.md")}">instructions</a></p>`];
   if (rec) {
     out.push(`<h4>Diagnosis</h4><p>${esc(rec.diagnosis)}</p>`);
     if (rec.facts && rec.facts.length) {
@@ -207,11 +207,12 @@ async function debugDetail(r) {
   return out.join("");
 }
 
-async function showDebug() {
+async function showDebug(runId) {
   clearTimeout(debugTimer);
-  if ($("builder").hidden) return;
+  if (location.hash !== `#/run/${runId}`) return;
   try {
     const data = await api("/api/debug");
+    data.requests = data.requests.filter((r) => r.run === runId);
     $("debugq-status").textContent = data.debugger
       ? `Agent: ${data.debugger}. Games with no ROM are sent here as they finish.`
       : "No debugging agent is configured, so requests wait in the queue.";
@@ -225,7 +226,7 @@ async function showDebug() {
           r.truncated ? " · reply cut off" : ""}</span></div>
         <p class="sub">${debugOutcome(r)}</p>
         <div class="detail" ${debugOpen.has(reqKey(r)) ? "" : "hidden"}></div></li>`).join("")
-        : "<li><small>No requests yet.</small></li>";
+        : "<li><small>No requests from this run yet.</small></li>";
       for (const li of document.querySelectorAll("#debugq > li[data-key]")) {
         const r = list.find((x) => reqKey(x) === li.dataset.key);
         const detail = li.querySelector(".detail");
@@ -240,6 +241,10 @@ async function showDebug() {
             detail.innerHTML = html;
           } catch (e) { detail.textContent = e.message; }
         };
+        detail.addEventListener("click", (e) => {
+          const a = e.target.closest("a[data-game]");
+          if (a) { e.preventDefault(); openInspector(a.dataset.game); }
+        });
         if (debugOpen.has(li.dataset.key)) load();
         li.querySelector(".head").addEventListener("click", () => {
           if (debugOpen.has(li.dataset.key)) { debugOpen.delete(li.dataset.key); detail.hidden = true; }
@@ -251,7 +256,7 @@ async function showDebug() {
   } catch (e) {
     $("debugq-status").textContent = `Could not read the queue: ${e.message}`;
   }
-  debugTimer = setTimeout(showDebug, 3000);
+  debugTimer = setTimeout(() => showDebug(runId), 3000);
 }
 
 // ---------------------------------------------------------------- the cube
@@ -360,8 +365,12 @@ function showCube(id) {
   $("builder").hidden = true;
   $("cubeview").hidden = false;
   $("crumbs").innerHTML = `<a href="#/" style="color:inherit">← new experiment</a> · ${esc(id)}`;
-  if (!run || run.id !== id) { run = null; $("cube").innerHTML = ""; $("legend").innerHTML = ""; }
+  if (!run || run.id !== id) {
+    run = null; $("cube").innerHTML = ""; $("legend").innerHTML = "";
+    $("debugq").innerHTML = ""; debugSig = "";
+  }
   refresh(id);
+  showDebug(id);
 }
 
 function setupStage() {
