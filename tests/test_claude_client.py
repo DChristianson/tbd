@@ -106,3 +106,25 @@ def test_images_go_as_content_blocks_before_the_text(monkeypatch):
         {"type": "image", "source": {"type": "base64", "media_type": "image/png",
                                      "data": "iVBORw0KGgp4eXo="}},
         {"type": "text", "text": "what?"}]}]
+
+
+def test_a_connection_dropped_mid_stream_is_a_failed_request(tmp_path, monkeypatch):
+    # The SDK lets this one through from the HTTP library, not as an Anthropic error.
+    httpx = pytest.importorskip("httpx2")
+
+    class Dropping(FakeStream):
+        def __iter__(self):
+            yield Ev(type="content_block_delta", delta=NS(type="text_delta", text="half"))
+            raise httpx.RemoteProtocolError("peer closed connection without sending "
+                                            "complete message body (incomplete chunked read)")
+
+    class Client(fake_client([], None, {})):
+        @property
+        def beta(self):
+            return NS(messages=NS(stream=lambda **body: Dropping([], None)))
+    monkeypatch.setattr(anthropic, "Anthropic", Client)
+    with pytest.raises(RequestTimeout) as e:
+        claude_client.claude_chat("claude-haiku-5-5", [{"role": "user", "content": "hi"}],
+                                  max_tokens=100, effort="low", timeout_s=60, save_to=tmp_path)
+    assert "RemoteProtocolError" in str(e.value)
+    assert e.value.partial["message"]["content"] == "half"
