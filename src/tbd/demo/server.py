@@ -186,7 +186,8 @@ def make_handler(runs: demo_runs.Runs, static: Path = STATIC):
                     self._json(201, {"id": rid})
                 case ("GET", ["api", "debug"]):
                     self._json(200, {"requests": debug.list_requests(runs.out),
-                                     "debugger": runs.debugger})
+                                     "debugger": runs.debugger,
+                                     "worker": debug.worker_status(runs.out)})
                 case ("GET", ["api", "debug", run_id, request_id]):
                     d = inside(runs.run_dir(run_id) / "debug", request_id)
                     if d is None or not (d / "request.json").is_file():

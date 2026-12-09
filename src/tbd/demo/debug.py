@@ -645,18 +645,76 @@ def _run_and_log(queue: Queue, d: Path, log) -> None:
             + (f" ({status['error']})" if status.get("error") else ""))
 
 
+# A worker running elsewhere (the Mac) says it is alive by rewriting this file
+# under the runs folder every few seconds; the demo server reports it to the
+# page (worker_status), so the page can say whether failures are being taken.
+HEARTBEAT = ".debug-worker.json"
+HEARTBEAT_EVERY_S = 5
+HEARTBEAT_FRESH_S = 30
+
+
+def write_heartbeat(out: Path, backend: str, parallel: int, running: int,
+                    stopped: bool = False) -> None:
+    write_json(Path(out) / HEARTBEAT,
+               {"backend": backend, "host": os.uname().nodename, "pid": os.getpid(),
+                "parallel": parallel, "running": running, "stopped": stopped,
+                "seen": time.time(), "seen_at": _now()})
+
+
+def worker_status(out: Path) -> dict | None:
+    """The last heartbeat of a debugging worker on these runs, with "age_s"
+    and "alive" (it wrote one in the last HEARTBEAT_FRESH_S seconds and
+    hasn't stopped); None if no worker ever ran here."""
+    beat = _read_json(Path(out) / HEARTBEAT)
+    if not isinstance(beat, dict) or not isinstance(beat.get("seen"), (int, float)):
+        return worker_from_requests(out)
+    age = max(0.0, time.time() - beat["seen"])
+    return {**beat, "age_s": round(age), "alive": age < HEARTBEAT_FRESH_S and not beat.get("stopped")}
+
+
+def worker_from_requests(out: Path) -> dict | None:
+    """With no heartbeat (a worker started before heartbeats existed, say),
+    what the requests show: the backend that last worked on one, how many
+    are running, and how long ago it last started or ended one. "inferred"
+    marks it; None if no request was ever worked on."""
+    latest, backend, running, running_backend = None, None, 0, None
+    for d in request_dirs(out):
+        status = _read_json(d / "status.json", {}) or {}
+        if not status.get("backend"):
+            continue
+        if status.get("state") == RUNNING:
+            running += 1
+            running_backend = status["backend"]   # who is working now, if anyone
+        for key in ("ended", "started"):
+            try:
+                t = datetime.fromisoformat(status[key]).timestamp()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if latest is None or t > latest:
+                latest, backend = t, status["backend"]
+    if latest is None:
+        return None
+    return {"inferred": True, "backend": running_backend or backend, "running": running,
+            "age_s": round(max(0.0, time.time() - latest)), "alive": running > 0}
+
+
 def work(queue: Queue, parallel: int = 1, once: bool = False, log=print,
-         running: dict | None = None, stop: threading.Event | None = None) -> None:
+         running: dict | None = None, stop: threading.Event | None = None,
+         heartbeat: bool = True) -> None:
     """Run queued requests, up to `parallel` at a time, each on its own
     thread, until `stop` is set; with `once`, run one and return when it
     ends. `running` (request folder: thread) is the caller's, so it can stop
     them."""
     running = {} if running is None else running
     started = 0
+    beat = 0.0
     while stop is None or not stop.is_set():
         for d, t in list(running.items()):
             if not t.is_alive():
                 del running[d]
+        if heartbeat and time.monotonic() - beat >= HEARTBEAT_EVERY_S:
+            write_heartbeat(queue.out, queue.backend.name, parallel, len(running))
+            beat = time.monotonic()
         if once and started:
             if not running:
                 return
@@ -725,6 +783,8 @@ def main(argv: list[str] | None = None) -> int:
                 backend.stop_all()
             for t in list(running.values()):
                 t.join(timeout=60)
+        finally:
+            write_heartbeat(args.out, backend.name, parallel, 0, stopped=True)
         return 0
     for run_dir in args.runs:
         posted = post_no_rom(run_dir, demo_runs.run_state(run_dir))
