@@ -31,15 +31,16 @@ repository's own licence (MIT) is then the natural answer.
 
 The confidence is DEFAULT_CONFIDENCE, 0.7, unless --confidence says
 otherwise. The fix shows that the fact held for one program, on the checks
-racer-check makes, and a person found the wording sound. That is less than
-a contributed fact, whose source can be read and which was reproduced
-(0.9 to 0.95 in the store). It is also below the 0.8 under which the store keeps
-its unverified facts, because no source a reader can check stands behind the
-general claim.
+racer-check makes, and the reviewer found the wording general. That is less
+than a contributed fact has: a source a reader can check, which the store
+rates 0.85 to 0.95. 0.7 is also in the range the store keeps for its
+unverified facts (below 0.8), because no checkable source stands behind the
+general claim. That is a choice; nothing in the store enforces it for
+agent_discovered facts.
 
 The new fact id is one more than the highest id the store has ever used:
 the ids in facts/ now and, when git can tell, every id in facts/'s history.
-So an id that was removed is never given to a different fact.
+So an id that was ever committed is never given to a different fact.
 
 The review's own record, which facts were accepted (as which id) or
 rejected, is kept in each request's folder as review.json, so `list` shows
