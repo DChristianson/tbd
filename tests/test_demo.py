@@ -33,13 +33,15 @@ def reply(name, program):
 @pytest.fixture
 def model_api():
     """A stand-in /v1 chat API. The model named "good" replies with a game that
-    passes; "broken" with one that doesn't assemble; "slow" takes `delay` first."""
-    state = {"delay": 0.0, "bodies": []}
+    passes; "broken" with one that doesn't assemble; "slow" takes `delay` first;
+    "learns" is broken until its messages hold one of the `lessons`."""
+    state = {"delay": 0.0, "bodies": [], "lessons": []}
     good = tasks.load("design3").reference.read_text()
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
-            body = json.dumps({"data": [{"id": m} for m in ("good", "broken", "slow")]}).encode()
+            body = json.dumps({"data": [{"id": m} for m in ("good", "broken", "slow", "learns")]
+                               }).encode()
             self.send_response(200)
             self.end_headers()
             self.wfile.write(body)
@@ -49,7 +51,9 @@ def model_api():
             state["bodies"].append(body)
             if body["model"] == "slow":
                 time.sleep(state["delay"])
-            text = reply("Newt Run", good if body["model"] != "broken" else " not_an_opcode\n")
+            broken = body["model"] == "broken" or (body["model"] == "learns" and not any(
+                lesson in json.dumps(body["messages"]) for lesson in state["lessons"]))
+            text = reply("Newt Run", good if not broken else " not_an_opcode\n")
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.end_headers()

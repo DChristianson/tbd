@@ -101,6 +101,30 @@ def _check(raw: dict, where: str) -> Fact:
     return Fact(**{**raw, "confidence": float(c)})
 
 
+def _toml_value(v) -> str:
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(_toml_value(x) for x in v) + "]"
+    if isinstance(v, float):
+        return repr(v)
+    # A JSON string, with non-ASCII kept, is a TOML basic string.
+    return json.dumps(v, ensure_ascii=False)
+
+
+def to_toml(fact: Fact) -> str:
+    """One [[fact]] table, in FIELDS order then the agent's fields when set,
+    checked by loading it back."""
+    lines = ["[[fact]]"]
+    for k, v in asdict(fact).items():
+        if k in AGENT_FIELDS and v is None:
+            continue
+        lines.append(f"{k} = {_toml_value(v)}")
+    text = "\n".join(lines) + "\n"
+    back = tomllib.loads(text)["fact"][0]
+    if _check(back, "to_toml") != fact:
+        raise FactError(f"{fact.fact_id}: did not survive writing as TOML")
+    return text
+
+
 def load(root: Path = FACTS) -> list[Fact]:
     """Every fact in root/*.toml, validated, sorted by fact_id."""
     facts: list[Fact] = []

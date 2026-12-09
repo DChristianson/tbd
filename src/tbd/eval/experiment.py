@@ -80,7 +80,7 @@ from pathlib import Path
 import yaml
 
 from tbd.eval import case0, facts, report, tasks
-from tbd.paths import ROOT, TASKS
+from tbd.paths import FACTS, ROOT, TASKS
 
 MODES = ("one-shot", "tool-feedback")
 PROVIDERS = ("ollama", "anthropic", "runpod", "openai-compat")
@@ -174,8 +174,9 @@ def all_variants(task: str, root: Path = TASKS) -> list[str]:
     return sorted(names, key=lambda n: n != "canonical")
 
 
-def expand(defn: dict, root: Path = TASKS) -> list[Job]:
-    """The definition's cartesian product, models outermost."""
+def expand(defn: dict, root: Path = TASKS, facts_root: Path = FACTS) -> list[Job]:
+    """The definition's cartesian product, models outermost. `facts_root` is
+    the fact store its conditions are checked against."""
     if not isinstance(defn, dict):
         raise DefinitionError("the definition must be a mapping")
     _check_keys("definition", defn, TOP_KEYS)
@@ -202,7 +203,7 @@ def expand(defn: dict, root: Path = TASKS) -> list[Job]:
     for c in conditions:
         if c not in facts.CONDITIONS:
             raise DefinitionError(f"facts: unknown condition {c!r}; one of {list(facts.CONDITIONS)}")
-        if c != "none" and not facts.select(facts.load(), c):
+        if c != "none" and not facts.select(facts.load(facts_root), c):
             raise DefinitionError(f"facts: the fact store has no facts for {c!r}")
 
     cells, cell_seeds = [], {}

@@ -132,6 +132,14 @@ def test_an_agent_fact_carries_its_provenance(tmp_path):
     assert f.cites == ("racer-check on out/fixed.asm", "Stella Programmer's Guide, section 3")
 
 
+def test_a_fact_written_as_toml_loads_back_the_same(tmp_path):
+    odd = {**AGENT_FACT, "text": 'Quotes " and \\ and é survive.', "confidence": 0.7}
+    written = facts.load(_store(tmp_path, MIXED[0], odd))
+    (tmp_path / "again").mkdir()
+    (tmp_path / "again/a.toml").write_text("\n".join(facts.to_toml(f) for f in written))
+    assert facts.load(tmp_path / "again") == written
+
+
 @pytest.mark.parametrize("bad", [
     {"cites": []},
     {"cites": ["", "x"]},

@@ -23,6 +23,8 @@ A request lives in its run's folder, experiments/<run>/debug/<request id>/:
                        and its transcript
     verify/            the server's check of out/fixed.asm: verification.json,
                        and the fixed program's ROM at build/prog.bin
+    relaunches.json    the runs launched from the recommendation, when there
+                       are any (tbd.demo.relaunch)
 
 request.json:
 
@@ -489,10 +491,15 @@ def request_dirs(out: Path) -> list[Path]:
 
 def request_view(request_dir: Path) -> dict:
     """One request for the page: the request, its status, and when done its
-    recommendation and the server's verification."""
+    recommendation and the server's verification; what it can be relaunched
+    with ("launch") and the runs launched from it ("relaunches"), from
+    tbd.demo.relaunch."""
+    from tbd.demo import relaunch
+
     view = {"request": _read_json(request_dir / "request.json", {}),
             "status": _read_json(request_dir / "status.json", {}),
-            "recommendation": None, "verification": None}
+            "recommendation": None, "verification": None,
+            "launch": relaunch.options(request_dir), "relaunches": relaunch.outcomes(request_dir)}
     if view["status"].get("state") == DONE:
         view["recommendation"] = _read_json(request_dir / "out" / "recommendation.json")
         view["verification"] = _read_json(request_dir / "verify" / "verification.json")
@@ -514,7 +521,10 @@ def list_requests(out: Path) -> list[dict]:
                       "facts": len(rec.get("facts") or []), "prompt": bool(rec.get("prompt")),
                       "unfixable": rec.get("unfixable"),
                       "verified": (v["verification"] or {}).get("passed"),
-                      "replaced": ((v["verification"] or {}).get("change") or {}).get("replaced")})
+                      "replaced": ((v["verification"] or {}).get("change") or {}).get("replaced"),
+                      "launch": v["launch"],
+                      "relaunches": [{k: x[k] for k in ("run", "uses", "run_state", "state", "name")}
+                                     for x in v["relaunches"]]})
     return sorted(found, key=lambda r: (r["created"], r["run"], r["id"]), reverse=True)
 
 
