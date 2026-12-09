@@ -7,7 +7,10 @@ A run config is what the demo's builder page posts:
      "models": ["Sol 6.2", ...],                  1 to 3 names from the pool
      "samples": 3,                                1 to 3 games of each idea by each model
      "retries": 1, "fix_syntax": false, "facts": "none",
-     "time_limit_s": 480}                         for the whole run, on each agent
+     "time_limit_s": 480,                         for the whole run, on each agent
+     "ingredients": [{"character": "a frog", "foe": "traffic", ...}, ...]}
+                                                  optional: the builder's words for each
+                                                  idea (or null), for the design report
 
 How a run maps onto the harness. Each game (an idea, a model and a sample
 number) is one job with one sample. The server writes a variant of the
@@ -29,6 +32,9 @@ Where a run lives: experiments/<run id>/, never overwritten.
                           no ROM and each playthrough sent (tbd.demo.debug)
     facts/agent.toml      a relaunch's facts, sent to its agents as their whole
                           fact store (tbd.demo.relaunch); other runs have none
+    subjects.json         each idea's character and foe, for the design reports
+    .../sample-00/design-report.json
+                          a finished game's design report (tbd.demo.report)
 
 State comes from disk only (run_state): it reads run.json and the folders
 above, never an agent. So a finished run opens with no network, and shows
@@ -56,6 +62,7 @@ from pathlib import Path
 import yaml
 
 from tbd.demo import debug
+from tbd.demo import report as design_report
 from tbd.eval import experiment, facts, games, podagent, podfetch
 from tbd.eval.grading import PROG_ROM
 from tbd.paths import ROOT, TASKS
@@ -146,9 +153,15 @@ def check_config(config: dict, pool: dict) -> dict:
             raise ConfigError(f"{key}: a number from {low} to {high}")
     if c.get("facts", "none") not in facts.CONDITIONS:
         raise ConfigError(f"facts: one of {', '.join(facts.CONDITIONS)}")
-    return {"ideas": [i.strip() for i in ideas], "models": models, "samples": int(c["samples"]),
-            "retries": int(c["retries"]), "fix_syntax": bool(c.get("fix_syntax", False)),
-            "facts": c.get("facts", "none"), "time_limit_s": float(c["time_limit_s"])}
+    out = {"ideas": [i.strip() for i in ideas], "models": models, "samples": int(c["samples"]),
+           "retries": int(c["retries"]), "fix_syntax": bool(c.get("fix_syntax", False)),
+           "facts": c.get("facts", "none"), "time_limit_s": float(c["time_limit_s"])}
+    if c.get("ingredients") is not None:
+        try:
+            out["ingredients"] = design_report.check_ingredients(c["ingredients"], ideas)
+        except ValueError as e:
+            raise ConfigError(str(e)) from None
+    return out
 
 
 def write_variants(run_dir: Path, ideas: list[str], samples: int,
@@ -257,9 +270,9 @@ class Collector:
     change to run.json goes through here, one at a time."""
 
     def __init__(self, run_dir: Path, client_for=client_for, poll_s: float = POLL_S,
-                 on_posted=None):
+                 on_posted=None, reporter: design_report.Reporter | None = None):
         self.run_dir, self.client_for, self.poll_s = Path(run_dir), client_for, poll_s
-        self.on_posted = on_posted
+        self.on_posted, self.reporter = on_posted, reporter
         self.run = json.loads((self.run_dir / "run.json").read_text())
         self.lock = threading.Lock()
         self.thread = threading.Thread(target=self._work, daemon=True, name=f"run-{self.run['id']}")
@@ -301,6 +314,8 @@ class Collector:
 
     def _work(self) -> None:
         try:
+            if self.reporter:   # games that arrived before the server last stopped
+                self.reporter.notify(self.run_dir)
             self._send()
             deadline = self.started + self.run["config"]["time_limit_s"] + LOST_MARGIN_S
             while any(a["state"] == RUNNING for a in self.run["agents"].values()):
@@ -335,7 +350,7 @@ class Collector:
                     except (podagent.AgentError, tarfile.TarError, OSError):
                         pass   # asked again on the next poll
         if arrived:
-            self.post_debug()
+            self.arrived()
         if status["state"] != "running":
             if not status.get("archive"):
                 try:   # the pod runner's last words usually say why
@@ -354,8 +369,20 @@ class Collector:
                 agent.update(state=ENDED, exit_code=status.get("exit_code"),
                              ended=status["state"])
                 self._save()
+            if self.reporter:   # the games' folders are now under agents/
+                self.reporter.notify(self.run_dir)
         elif overdue:
             self._fail(name, "the agent's run was still going long after its time limit")
+
+    def arrived(self) -> None:
+        """New games are on disk. With a reporter, their design reports are
+        made on its thread, and the games with no ROM go to the debugger
+        once theirs are written, so each request carries its report.
+        Without one, they go to the debugger now."""
+        if self.reporter:
+            self.reporter.notify(self.run_dir, then=self.post_debug)
+        else:
+            self.post_debug()
 
     def post_debug(self) -> None:
         """Queue the games that arrived with no ROM for the debugger
@@ -443,7 +470,8 @@ def run_state(run_dir: Path) -> dict:
               passed the check), "fails_check" (a ROM, none passed), "no_rom".
       reason  for no_rom: the last attempt's failure, or why there was no attempt.
       name, manual; and paths under the run folder, when they exist:
-      screenshot, rom, character_png, foe_png; folder (the sample's), attempts.
+      screenshot, rom, character_png, foe_png; folder (the sample's), attempts;
+      design_report, once the game's report is written (tbd.demo.report).
     counts: cells by state. state: "active" or "done"."""
     run_dir = Path(run_dir)
     run = json.loads((run_dir / "run.json").read_text())
@@ -469,7 +497,7 @@ def run_state(run_dir: Path) -> dict:
                 cell = {"idea": i, "model": mi, "sample": s, "job": job, "state": "pending",
                         "reason": None, "name": None, "manual": None, "screenshot": None,
                         "rom": None, "character_png": None, "foe_png": None, "folder": None,
-                        "attempts": []}
+                        "design_report": None, "attempts": []}
                 folders = [run_dir / "agents" / model["agent"] / "jobs" / job / "sample-00",
                            run_dir / "live" / model["agent"] / job / "sample-00"]
                 folder = next((f for f in folders if f.is_dir()), None)
@@ -480,6 +508,7 @@ def run_state(run_dir: Path) -> dict:
                     cell.update(state=view["state"], name=view["name"], manual=view["manual"],
                                 character_png=rel(view["character_png"]),
                                 foe_png=rel(view["foe_png"]), folder=rel(folder),
+                                design_report=rel(folder / design_report.REPORT),
                                 attempts=_attempts(folder),
                                 screenshot=rel(shown / "screenshot.png") if shown else None,
                                 rom=rel(shown / PROG_ROM) if shown else None)
@@ -534,9 +563,9 @@ class Runs:
     that was active when the server last stopped."""
 
     def __init__(self, out: Path, pool: dict, client_for=client_for, poll_s: float = POLL_S,
-                 on_posted=None):
+                 on_posted=None, reporter: design_report.Reporter | None = None):
         self.out, self.pool, self.client_for, self.poll_s = Path(out), pool, client_for, poll_s
-        self.on_posted = on_posted
+        self.on_posted, self.reporter = on_posted, reporter
         self.lock = threading.Lock()
         self.collector: Collector | None = None
         self.debugger: str | None = None   # the debugging backend's name, for the page
@@ -553,7 +582,8 @@ class Runs:
         return self.collector is not None and self.collector.thread.is_alive()
 
     def _collect(self, run_dir: Path) -> None:
-        self.collector = Collector(run_dir, self.client_for, self.poll_s, self.on_posted)
+        self.collector = Collector(run_dir, self.client_for, self.poll_s, self.on_posted,
+                                   self.reporter)
         self.collector.start()
 
     def start(self, config: dict) -> dict:

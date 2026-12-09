@@ -94,7 +94,10 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
 - `src/tbd/demo/` — the live demo: `runs.py` turns a run config into jobs on
   pod agents (`tbd.eval.podagent`), collects the games and builds a run's
   state from disk; `server.py` serves that and the pages in `static/`.
-  `demo/pool.yaml` lists the models and agents.
+  `report.py` writes each finished game's design report (fidelity of its
+  character and foe, and the authorship guess) in the background.
+  `demo/pool.yaml` lists the models and agents; `demo/report.yaml` the
+  report's models and classifier.
 - `tasks/<task>/<variant>/` — prompt, reference program, check files, optional
   `check.py`; see docs/design/task-spec.md. `tasks/archive/<date>/` holds
   earlier layouts, frozen: an id with no folder in `tasks/` resolves there, so
