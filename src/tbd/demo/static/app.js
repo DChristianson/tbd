@@ -566,8 +566,10 @@ function renderInspector(c) {
   }
   if (c.folder) actions.push(`<a href="/api/runs/${run.id}/sample?path=${encodeURIComponent(c.folder)}">Download every file of this game</a>`);
   $("inspector").dataset.sig = cellSig(c);
+  // The buttons go under the picture, so they stay in view however long the
+  // manual, the pictures and the report make the right-hand column.
   $("inspector").innerHTML = `<div class="insp">
-    <div id="screen">${shot}</div>
+    <div><div id="screen">${shot}</div><div class="actions">${actions.join("")}</div></div>
     <div>
       <h1>${esc(c.name || (c.state === "pending" || c.state === "running" ? "…" : "(no name)"))}</h1>
       <p class="who">${esc(model.name)}${model.maker ? " · " + esc(model.maker) : ""} · sample ${c.sample + 1}
@@ -583,7 +585,6 @@ function renderInspector(c) {
       ${c.manual ? `<p class="manual">${esc(c.manual)}</p>` : ""}
       ${c.reason ? `<p class="reason">${esc(c.reason)}</p>` : ""}
       ${attempts ? `<p class="who">Attempts</p>${attempts}` : ""}
-      <div class="actions">${actions.join("")}</div>
     </div></div>`;
   const play = $("play");
   if (play) play.addEventListener("click", (e) => { e.preventDefault(); playGame(c); });
