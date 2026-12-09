@@ -252,6 +252,15 @@ async function debugDetail(r) {
     }
     if (rec.unfixable) out.push(`<h4>Can't be fixed</h4><p>${esc(rec.unfixable)}</p>`);
   }
+  // The fix's ROM (when it had facts and assembled), and the model's own ROM
+  // (a playthrough, or a game that ran but failed), each in a window of its own.
+  const which = `${esc(r.game.model)}, idea ${"ABC"[r.game.idea] || ""}, sample ${r.game.sample + 1}`;
+  const play = [];
+  if (rec && rec.facts && rec.facts.length && ver && ver.rom) play.push(`<button type="button"
+    data-play="${esc(file(ver.rom))}" data-title="The debugger's fix · ${which}">Play the fix</button>`);
+  if (((v.request && v.request.inputs) || []).includes("game.rom")) play.push(`<button type="button"
+    data-play="${esc(file("inputs/game.rom"))}" data-title="The model's game · ${which}">Play the model's game</button>`);
+  if (play.length) out.push(`<p class="playrow">${play.join(" ")}</p>`);
   // Facts are offered only when their fix passed the server's check.
   const can = v.launch || {}, choices = [];
   if (can.facts) choices.push(["facts"]);
@@ -304,6 +313,8 @@ async function showDebug(runId) {
           if (a) { e.preventDefault(); openInspector(a.dataset.game); }
           const b = e.target.closest("button[data-launch]");
           if (b) launch(r, b.dataset.launch.split(","), detail.querySelector(".launch-status"));
+          const p = e.target.closest("button[data-play]");
+          if (p) playRom(p.dataset.play, p.dataset.title);
         });
         if (debugOpen.has(li.dataset.key)) load();
         li.querySelector(".head").addEventListener("click", () => {
@@ -759,6 +770,59 @@ async function sendRecording(r) {
   }
 }
 
+// ---------------------------------------------------------------- a ROM in its own window
+
+// The debugger's fix, or the model's own game, played in a window over the
+// page. One emulator runs at a time, so opening it stops a game in the
+// inspector; closing it stops this one.
+let romEmulator = null;
+
+async function playRom(url, title) {
+  stopGame();
+  stopRom();
+  $("rom-title").textContent = title;
+  $("romwin").hidden = false;
+  // A fresh canvas each time: an emulator stays bound to the canvas it was given.
+  $("rom-screen").innerHTML = `<canvas id="romtv" tabindex="0"></canvas>`;
+  const canvas = $("romtv");
+  try {
+    const rom = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const Stellerator = window.$6502.Stellerator;
+    romEmulator = new Stellerator(canvas, "/emulator/stellerator.js", {
+      gamma: 1, scalingMode: Stellerator.ScalingMode.qis, tvEmulation: Stellerator.TvEmulation.none,
+      keyboardTarget: canvas, phosphorLevel: 0.5, scanlineLevel: 0.0,
+    });
+    await romEmulator.run(rom, Stellerator.TvMode.ntsc);
+    canvas.focus();
+  } catch (e) {
+    stopRom();
+    $("rom-screen").innerHTML = `<div class="noshot">The emulator did not start: ${esc(e.message || e)}</div>`;
+  }
+}
+
+function stopRom() {
+  if (romEmulator) {
+    try { romEmulator.stop(); } catch (e) { /* already stopped */ }
+    romEmulator = null;
+  }
+}
+function closeRom() { stopRom(); $("romwin").hidden = true; }
+
+function setupRomWindow() {
+  $("rom-close").addEventListener("click", closeRom);
+  $("romwin").addEventListener("click", (e) => { if (e.target === $("romwin")) closeRom(); });
+  const hold = (id, sw) => {
+    $(id).addEventListener("mousedown", () => romEmulator && romEmulator.getControlPanel()[sw]().toggle(true));
+    $(id).addEventListener("mouseup", () => {
+      if (romEmulator) romEmulator.getControlPanel()[sw]().toggle(false);
+      const tv = $("romtv");
+      if (tv) tv.focus();
+    });
+  };
+  hold("rom-reset", "reset");
+  hold("rom-select", "select");
+}
+
 function stopGame() {
   stopRecording();
   if (emulator) {
@@ -797,7 +861,12 @@ document.addEventListener("DOMContentLoaded", () => {
   $("run").addEventListener("click", startRun);
   $("close").addEventListener("click", closeInspector);
   $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeInspector(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeInspector(); });
+  setupRomWindow();
+  // Escape closes the window on top: the ROM window, else the inspector.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("romwin").hidden) closeRom(); else closeInspector();
+  });
   window.addEventListener("hashchange", route);
   route();
 });

@@ -70,6 +70,18 @@
   </div>
 </div>
 
+<!-- A ROM from the debugger (a fix, or the model's own game), played in a
+     window of its own over the page. -->
+<div class="modal" id="romwin" hidden>
+  <div class="sheet romsheet" role="dialog" aria-modal="true" aria-labelledby="rom-title">
+    <button class="close" id="rom-close" type="button" aria-label="Close">×</button>
+    <h2 id="rom-title"></h2>
+    <div class="romscreen" id="rom-screen"></div>
+    <p class="who keys">Click the picture, then: arrow keys or WASD move, Space or V fires.
+      <button type="button" id="rom-reset">Reset</button> <button type="button" id="rom-select">Select</button></p>
+  </div>
+</div>
+
 <script src="/emulator/stellerator-embedded.js"></script>
 <script src="/static/app.js"></script>
 </body>
