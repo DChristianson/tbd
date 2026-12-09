@@ -15,7 +15,8 @@ backend that file names; without it, requests are listed and stay queued.
 Requests:
 
     GET  /                              the demo's pages (static/)
-    GET  /api/pool                      the models a run may use, and the defaults
+    GET  /api/pool                      the models a run may use, the defaults, and the
+                                        reference-notes conditions the store has facts for
     GET  /api/runs                      the saved runs, newest first
     POST /api/runs                      start a run; the body is a run config
     GET  /api/runs/<id>                 the run's state (tbd.demo.runs.run_state)
@@ -49,7 +50,8 @@ from pathlib import Path
 
 from tbd.demo import debug
 from tbd.demo import runs as demo_runs
-from tbd.paths import ROOT
+from tbd.eval import facts
+from tbd.paths import FACTS, ROOT
 
 STATIC = Path(__file__).with_name("static")
 EMULATOR = ROOT / "vendor" / "6502.ts"
@@ -63,6 +65,25 @@ def folder_archive(folder: Path) -> bytes:
             if path.is_file():
                 tar.add(path, arcname=f"{folder.name}/{path.relative_to(folder).as_posix()}")
     return buf.getvalue()
+
+
+def fact_conditions() -> list[str]:
+    """The reference-notes conditions the builder offers: "none", and each one
+    that selects facts no condition before it selects ("both" is left out
+    while the store has no discovered facts, because it would give the same
+    notes as "contributed"). "agent" appears once a person accepts a fact the
+    debugging agent found (tbd.demo.review)."""
+    try:
+        store = facts.load(FACTS)
+    except facts.FactError:
+        store = []
+    offered, seen = [], set()
+    for c in facts.CONDITIONS:
+        ids = frozenset(f.fact_id for f in facts.select(store, c))
+        if c == "none" or (ids and ids not in seen):
+            offered.append(c)
+            seen.add(ids)
+    return offered
 
 
 def inside(base: Path, relative: str) -> Path | None:
@@ -132,7 +153,7 @@ def make_handler(runs: demo_runs.Runs, static: Path = STATIC):
                                                  "model": str(m["entry"]["model"])}
                                                 for m in pool["models"]],
                                      "defaults": pool["defaults"], "limits": demo_runs.MAX,
-                                     "busy": runs.busy()})
+                                     "facts": fact_conditions(), "busy": runs.busy()})
                 case ("GET", ["api", "runs"]):
                     self._json(200, {"runs": demo_runs.list_runs(runs.out)})
                 case ("POST", ["api", "runs"]):
