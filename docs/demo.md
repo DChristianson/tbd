@@ -68,7 +68,7 @@ The worker takes one failure at a time by default. Each runs in its own containe
   - **Play** runs the game in the browser (Stellerator, from 6502.ts). Arrows or WASD move, and Space or V fires.
   - **Download** gets the ROM, or every file of the game.
 - **A playthrough for the debugger.** In the play view, "Record a playthrough for the debugger" restarts the game. As you play, say what you see, for example "the frog walks straight through the cars". "Stop and send" queues your inputs and your words. Speech recognition needs Chrome, Edge or Safari.
-- **The debugger.** A panel beside the cube lists the run's requests to the debugging agent:
+- **The debugger.** The left column, under the legend, lists the run's requests to the debugging agent:
   - every game with no ROM, posted as soon as it finishes;
   - every playthrough you sent.
 
