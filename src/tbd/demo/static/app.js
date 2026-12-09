@@ -189,7 +189,7 @@ async function showBuilder() {
 // the debugging agent (tbd.demo.debug). The run page's sidebar lists the
 // run's requests, newest first; a request opens to show its recommendation.
 // A request's game opens in the inspector.
-let debugTimer = null, debugOpen = new Set(), debugSig = "", debugDetails = new Map();
+let debugTimer = null, debugSig = "", openReq = null;
 const DEBUG_STATE = { queued: "queued", running: "running", done: "done", failed: "failed" };
 const reqKey = (r) => `${r.run}/${r.id}`;
 
@@ -262,7 +262,13 @@ async function debugDetail(r) {
       `<button type="button" data-launch="${u.join(",")}">With ${esc(usesText(u))}</button>`).join(" ")}</p>
       <p class="sub launch-status">A new game for the same model and idea, shown as debugger-assisted and never counted as the model's own result.</p>`);
   }
-  return out.join("");
+  // What the window can play: the fix's ROM (when it had facts and
+  // assembled), and the model's own ROM (a playthrough, or a game that ran but
+  // failed the check).
+  const play = [];
+  if (rec && rec.facts && rec.facts.length && ver && ver.rom) play.push({ url: file(ver.rom), label: "Play the fix" });
+  if (((v.request && v.request.inputs) || []).includes("game.rom")) play.push({ url: file("inputs/game.rom"), label: "Play the model's game" });
+  return { html: out.join(""), play };
 }
 
 async function showDebug(runId) {
@@ -275,43 +281,25 @@ async function showDebug(runId) {
       ? `Agent: ${data.debugger}. Games with no ROM are sent here as they finish.`
       : "No debugging agent is configured, so requests wait in the queue.";
     const list = data.requests;
-    const sig = JSON.stringify(list) + [...debugOpen].join();
+    const sig = JSON.stringify(list);
     if (sig !== debugSig) {
       debugSig = sig;
-      $("debugq").innerHTML = list.length ? list.map((r) => `<li data-key="${esc(reqKey(r))}">
+      $("debugq").innerHTML = list.length ? list.map((r) => `<li data-key="${esc(reqKey(r))}" tabindex="0">
         <div class="head"><span class="badge ${esc(r.state)}">${esc(DEBUG_STATE[r.state] || r.state)}</span>
           <span>${esc(r.kind === "playthrough" ? "Playthrough" : "No ROM")} · ${esc(r.game.model)} · idea ${"ABC"[r.game.idea] || ""}, sample ${r.game.sample + 1}${
           r.truncated ? " · reply cut off" : ""}</span></div>
-        <p class="sub">${debugOutcome(r)}</p>
-        <div class="detail" ${debugOpen.has(reqKey(r)) ? "" : "hidden"}></div></li>`).join("")
+        <p class="sub">${debugOutcome(r)}</p></li>`).join("")
         : "<li><small>No requests from this run yet.</small></li>";
       for (const li of document.querySelectorAll("#debugq > li[data-key]")) {
         const r = list.find((x) => reqKey(x) === li.dataset.key);
-        const detail = li.querySelector(".detail");
-        // An open request keeps its detail while the list changes around it,
-        // and is fetched again only when its own state changes.
-        const load = async () => {
-          const cached = debugDetails.get(li.dataset.key);
-          if (cached && cached.state === r.state) { detail.innerHTML = cached.html; return; }
-          try {
-            const html = await debugDetail(r);
-            debugDetails.set(li.dataset.key, { state: r.state, html });
-            detail.innerHTML = html;
-          } catch (e) { detail.textContent = e.message; }
-        };
-        detail.addEventListener("click", (e) => {
-          const a = e.target.closest("a[data-game]");
-          if (a) { e.preventDefault(); openInspector(a.dataset.game); }
-          const b = e.target.closest("button[data-launch]");
-          if (b) launch(r, b.dataset.launch.split(","), detail.querySelector(".launch-status"));
-        });
-        if (debugOpen.has(li.dataset.key)) load();
-        li.querySelector(".head").addEventListener("click", () => {
-          if (debugOpen.has(li.dataset.key)) { debugOpen.delete(li.dataset.key); detail.hidden = true; }
-          else { debugOpen.add(li.dataset.key); detail.hidden = false; load(); }
-          debugSig = "";
-        });
+        li.addEventListener("click", () => openRequest(r));
+        li.addEventListener("keydown", (e) => { if (e.key === "Enter") openRequest(r); });
       }
+    }
+    // The open request's window follows its state (queued, running, done).
+    if (openReq) {
+      const r = list.find((x) => reqKey(x) === reqKey(openReq));
+      if (r && r.state !== openReq.state) refreshRequest(r);
     }
   } catch (e) {
     $("debugq-status").textContent = `Could not read the queue: ${e.message}`;
@@ -759,6 +747,104 @@ async function sendRecording(r) {
   }
 }
 
+// ---------------------------------------------------------------- a request in its own window
+
+// A request to the debugger opens in a window over the page: what the
+// debugger said on the right, and on the left a screen that plays the fix or
+// the model's own game. One emulator runs at a time, so playing here stops a
+// game in the inspector; closing the window stops this one.
+let romEmulator = null;
+
+function requestTitle(r) {
+  return `${r.kind === "playthrough" ? "Playthrough" : "No ROM"} · ${r.game.model} · idea ${"ABC"[r.game.idea] || ""}, sample ${r.game.sample + 1}`;
+}
+
+async function openRequest(r) {
+  stopGame();
+  stopRom();
+  openReq = r;
+  $("rom-title").textContent = requestTitle(r);
+  $("rom-screen").innerHTML = "";
+  $("rom-now").textContent = "";
+  $("romwin").hidden = false;
+  await refreshRequest(r);
+}
+
+// Fill (or refill) the window's text and play buttons, leaving a game that is
+// playing alone.
+async function refreshRequest(r) {
+  openReq = r;
+  $("req-detail").innerHTML = `<p class="who">${esc(DEBUG_STATE[r.state] || r.state)}…</p>`;
+  try {
+    const { html, play } = await debugDetail(r);
+    if (openReq !== r) return;
+    $("req-detail").innerHTML = `<p><span class="badge ${esc(r.state)}">${esc(DEBUG_STATE[r.state] || r.state)}</span> ${debugOutcome(r)}</p>${html}`;
+    $("rom-play").innerHTML = play.map((p) => `<button type="button" data-play="${esc(p.url)}">${esc(p.label)}</button>`).join(" ");
+    if (!romEmulator) {
+      $("rom-screen").innerHTML = `<div class="noshot">${play.length ? `Press ${play.map((p) => p.label.replace("Play ", "")).join(" or ")} to play it here.`
+        : r.state === "done" || r.state === "failed" ? "Nothing to play: the model's program didn't assemble, and there is no fix that did."
+        : "The debugger hasn't answered yet."}</div>`;
+    }
+  } catch (e) {
+    $("req-detail").textContent = e.message;
+  }
+}
+
+async function playRom(url, label) {
+  stopGame();
+  stopRom();
+  $("rom-now").textContent = label;
+  // A fresh canvas each time: an emulator stays bound to the canvas it was given.
+  $("rom-screen").innerHTML = `<canvas id="romtv" tabindex="0"></canvas>`;
+  const canvas = $("romtv");
+  try {
+    const rom = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    const Stellerator = window.$6502.Stellerator;
+    romEmulator = new Stellerator(canvas, "/emulator/stellerator.js", {
+      gamma: 1, scalingMode: Stellerator.ScalingMode.qis, tvEmulation: Stellerator.TvEmulation.none,
+      keyboardTarget: canvas, phosphorLevel: 0.5, scanlineLevel: 0.0,
+    });
+    await romEmulator.run(rom, Stellerator.TvMode.ntsc);
+    canvas.focus();
+  } catch (e) {
+    stopRom();
+    $("rom-screen").innerHTML = `<div class="noshot">The emulator did not start: ${esc(e.message || e)}</div>`;
+  }
+}
+
+function stopRom() {
+  if (romEmulator) {
+    try { romEmulator.stop(); } catch (e) { /* already stopped */ }
+    romEmulator = null;
+  }
+}
+function closeRom() { stopRom(); openReq = null; $("romwin").hidden = true; }
+
+function setupRomWindow() {
+  $("rom-close").addEventListener("click", closeRom);
+  $("romwin").addEventListener("click", (e) => { if (e.target === $("romwin")) closeRom(); });
+  $("rom-play").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-play]");
+    if (b) playRom(b.dataset.play, b.textContent.replace("Play ", "Playing "));
+  });
+  $("req-detail").addEventListener("click", (e) => {
+    const a = e.target.closest("a[data-game]");
+    if (a) { e.preventDefault(); closeRom(); openInspector(a.dataset.game); return; }
+    const b = e.target.closest("button[data-launch]");
+    if (b && openReq) { closeRom(); launch(openReq, b.dataset.launch.split(","), $("debugq-status")); }
+  });
+  const hold = (id, sw) => {
+    $(id).addEventListener("mousedown", () => romEmulator && romEmulator.getControlPanel()[sw]().toggle(true));
+    $(id).addEventListener("mouseup", () => {
+      if (romEmulator) romEmulator.getControlPanel()[sw]().toggle(false);
+      const tv = $("romtv");
+      if (tv) tv.focus();
+    });
+  };
+  hold("rom-reset", "reset");
+  hold("rom-select", "select");
+}
+
 function stopGame() {
   stopRecording();
   if (emulator) {
@@ -797,7 +883,12 @@ document.addEventListener("DOMContentLoaded", () => {
   $("run").addEventListener("click", startRun);
   $("close").addEventListener("click", closeInspector);
   $("modal").addEventListener("click", (e) => { if (e.target === $("modal")) closeInspector(); });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeInspector(); });
+  setupRomWindow();
+  // Escape closes the window on top: the ROM window, else the inspector.
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    if (!$("romwin").hidden) closeRom(); else closeInspector();
+  });
   window.addEventListener("hashchange", route);
   route();
 });

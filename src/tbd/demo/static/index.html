@@ -70,6 +70,25 @@
   </div>
 </div>
 
+<!-- A request to the debugger, in a window of its own: what the debugger
+     said, and a screen that plays the fix or the model's own game. -->
+<div class="modal" id="romwin" hidden>
+  <div class="sheet reqsheet" role="dialog" aria-modal="true" aria-labelledby="rom-title">
+    <button class="close" id="rom-close" type="button" aria-label="Close">×</button>
+    <h2 id="rom-title"></h2>
+    <div class="reqgrid">
+      <div>
+        <div class="romscreen" id="rom-screen"></div>
+        <p class="who" id="rom-now"></p>
+        <p class="playrow" id="rom-play"></p>
+        <p class="who keys">Click the picture, then: arrow keys or WASD move, Space or V fires.
+          <button type="button" id="rom-reset">Reset</button> <button type="button" id="rom-select">Select</button></p>
+      </div>
+      <div class="reqdetail" id="req-detail"></div>
+    </div>
+  </div>
+</div>
+
 <script src="/emulator/stellerator-embedded.js"></script>
 <script src="/static/app.js"></script>
 </body>
