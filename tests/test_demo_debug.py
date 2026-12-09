@@ -638,3 +638,18 @@ def test_the_page_is_told_about_the_worker(tmp_path):
         assert (data["worker"]["backend"], data["worker"]["alive"]) == ("claude-code", True)
     finally:
         http.shutdown()
+
+
+def test_with_no_heartbeat_the_requests_say_a_worker_ran(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    assert debug.worker_status(out) is None                      # queued only: nothing ran
+    queue = debug.Queue(out, debug.FakeBackend())
+    queue.run_one(queue.next_request())
+    w = debug.worker_status(out)
+    assert (w["inferred"], w["backend"], w["running"], w["alive"]) == (True, "fake", 0, False)
+    d = queue.next_request()
+    debug.write_json(d / "status.json", {"state": "running", "backend": "claude-code",
+                                         "started": debug._now()})
+    w = debug.worker_status(out)
+    assert (w["backend"], w["running"], w["alive"]) == ("claude-code", 1, True)
