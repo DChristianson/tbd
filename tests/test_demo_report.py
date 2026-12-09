@@ -309,8 +309,10 @@ def test_the_config_file(tmp_path):
 
 
 def test_the_checked_in_config_loads():
+    """The demo ships with fidelity off (it needs phi4 in Ollama), so its
+    report holds only the authorship guess."""
     s = report.load_settings(report.DEFAULT_CONFIG, log=lambda m: None)
-    assert s.fidelity and s.namer and s.embed
+    assert not s.fidelity and s.namer is None and s.embed is None
 
 
 def test_unreachable_models_leave_only_authorship(tmp_path, monkeypatch, capsys):

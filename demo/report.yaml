@@ -15,12 +15,18 @@
 # A model is "<provider>:<model>", as tbd.eval.describe takes it: ollama,
 # anthropic, runpod or openai-compat. Leave out describer and judge to skip
 # fidelity; leave out embed to skip the similarity.
-describer: openai-compat:google/gemini-3.1-flash-lite
-judge: ollama:phi4
-embed: nomic-embed-text
+#
+# Fidelity is off in the demo for now (David, 2026-12-09): phi4 is a 9 GB
+# download and needs about 11 GB of memory, and the demo machine must keep
+# memory and disk pressure low. The report then holds only the authorship
+# guess, which needs neither Ollama nor a paid call. To turn fidelity back on,
+# uncomment these four lines and pull phi4 (ollama pull phi4).
+# describer: openai-compat:google/gemini-3.1-flash-lite
+# judge: ollama:phi4
+# embed: nomic-embed-text
 # Names the character and foe of an idea whose sentence no longer holds the
 # builder's words (it was edited, or written freely). One short call per idea.
-namer: ollama:phi4
+# namer: ollama:phi4
 openai_compat:
   base_url: https://openrouter.ai/api/v1
   api_key_env: TBD_OPENROUTER_API_KEY
