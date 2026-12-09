@@ -1,0 +1,19 @@
+#!/bin/sh
+# check FILE: assemble FILE (6502 assembly for DASM) into out/build/prog.bin
+# and run the request's check, inputs/check.toml, on it with racer-check,
+# printing racer-check's JSON report. The debugging agent's sandbox command
+# (docker/worker.Dockerfile, stage "debugger"; tbd.demo.claude_debugger).
+# WORK and HEADERS default to the image's /work and /opt/atari2600.
+set -eu
+src="${1:?usage: check FILE.asm}"
+work="${WORK:-/work}"
+headers="${HEADERS:-/opt/atari2600}"
+build="$work/out/build"
+mkdir -p "$build"
+rm -f "$build/prog.bin"
+if ! dasm "$src" -f3 -I"$headers" -o"$build/prog.bin" -l"$build/prog.lst" >&2; then
+    echo "check: $src did not assemble" >&2
+    exit 1
+fi
+sed "s|^rom = .*|rom = \"$build/prog.bin\"|" "$work/inputs/check.toml" > "$build/check.toml"
+racer-check --json "$build/check.toml"

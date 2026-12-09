@@ -321,3 +321,279 @@ def test_a_playthrough_is_posted_through_the_server(tmp_path):
         assert e.value.code == 404
     finally:
         http.shutdown()
+
+
+# ---------------------------------------------------------------- the worker and Claude Code
+
+import os
+import subprocess
+import sys
+
+from tbd.demo import claude_debugger
+from tbd.paths import ROOT
+
+# Stands in for `claude -p`: writes an answer into out/ (its working folder is
+# the scratch copy), leaves a symlink that must not come back, and prints a
+# stream-json transcript. MODE in the environment picks a failure.
+FAKE_CLAUDE = r"""
+import json, os, sys, time
+mode = os.environ.get("FAKE_MODE", "ok")
+print(json.dumps({"type": "system", "subtype": "init", "model": "claude-opus-5-5"}), flush=True)
+# What a prompt-injected agent might do with the token it can read.
+print(json.dumps({"type": "user", "env": os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")}), flush=True)
+if mode == "slow":
+    time.sleep(30)
+assert os.path.exists("instructions.md") and os.path.exists("inputs/prompt.txt")
+os.makedirs("out/notes", exist_ok=True)
+open("out/fixed.asm", "w").write(open("inputs/program.asm").read() + "; fixed\n")
+open("out/notes/n.md", "w").write("a note " + os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", ""))
+os.symlink("/etc/hostname", "out/stolen.asm")
+json.dump({"diagnosis": "d", "facts": [], "fixed_program": None, "prompt": None,
+           "unfixable": "for the test"}, open("out/recommendation.json", "w"))
+print(json.dumps({"type": "result", "is_error": mode == "error", "result": "it failed",
+                  "total_cost_usd": 0.42, "num_turns": 3}), flush=True)
+sys.exit(1 if mode == "error" else 0)
+"""
+
+
+def claude_backend(**kw):
+    return claude_debugger.ClaudeCodeBackend(runner="local",
+                                             command=[sys.executable, "-c", FAKE_CLAUDE], **kw)
+
+
+def test_claude_code_runs_on_a_copy_and_only_out_comes_back(tmp_path, monkeypatch):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat-secret-value")
+    queue = debug.Queue(out, claude_backend())
+    d = queue.next_request()
+    status = queue.run_one(d)
+    assert (status["state"], status["model"], status["cost_usd"]) == ("done", "claude-opus-5-5", 0.42)
+    assert status["transcript"] == "out/transcript.jsonl"
+    assert (d / "out/transcript.jsonl").read_text().count('"type"') == 3
+    assert (d / "out/fixed.asm").read_text().endswith("; fixed\n")
+    # The token the agent could read is taken out of everything that comes back.
+    assert (d / "out/notes/n.md").read_text() == "a note [redacted]"
+    assert not any("secret-value" in f.read_text() for f in d.rglob("*") if f.is_file())
+    assert not (d / "out/stolen.asm").exists()            # a symlink never comes back
+    assert not list(d.glob(".work-*"))                    # the scratch copy is gone
+    assert (d / "inputs/program.asm").read_text() == " not_an_opcode\n"   # inputs untouched
+
+
+def test_claude_code_failures_fail_the_request(tmp_path, monkeypatch):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    monkeypatch.setenv("FAKE_MODE", "error")
+    queue = debug.Queue(out, claude_backend(), time_limit_s=20)
+    status = queue.run_one(queue.next_request())
+    assert status["state"] == "failed" and "it failed" in status["error"]
+    monkeypatch.setenv("FAKE_MODE", "slow")
+    queue.time_limit_s = 1
+    status = queue.run_one(queue.next_request())
+    assert status["state"] == "failed" and "time limit" in status["error"]
+
+
+def test_claude_code_in_docker_sees_only_its_copy(tmp_path, monkeypatch):
+    refs = tmp_path / "refs"
+    refs.mkdir()
+    backend = claude_debugger.ClaudeCodeBackend(refs=str(refs))
+    monkeypatch.setenv("CLAUDE_CODE_OAUTH_TOKEN", "sekrit-token")
+    argv = backend.argv(tmp_path / "work", "c1")
+    mounts = [argv[i + 1] for i, a in enumerate(argv) if a == "-v"]
+    assert mounts == [f"{tmp_path / 'work'}:/work", f"{refs.resolve()}:/refs:ro"]
+    assert "sekrit-token" not in " ".join(argv)            # passed by name, not by value
+    assert argv[argv.index("-e") + 1] == "CLAUDE_CODE_OAUTH_TOKEN"
+    assert "--bare" not in argv and "dontAsk" in argv and "/refs" in argv[argv.index("-p") + 1]
+    monkeypatch.delenv("CLAUDE_CODE_OAUTH_TOKEN")
+    with pytest.raises(RuntimeError, match="setup-token"):
+        backend.run(tmp_path, tmp_path, 1)
+    with pytest.raises(ValueError):
+        claude_debugger.ClaudeCodeBackend(runner="nope")
+
+
+def test_the_example_config_loads():
+    backend, limit = debug.load_backend(ROOT / "demo" / "debugger.yaml")
+    assert (backend.name, backend.image, limit) == ("claude-code", "tbd-debugger", 900.0)
+
+
+def test_a_claimed_request_is_not_run_twice(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    first, second = debug.Queue(out, debug.FakeBackend()), debug.Queue(out, debug.FakeBackend())
+    d = first.next_request()
+    (d / debug.CLAIM).write_text("{}")         # the other worker got there first
+    assert first.run_one(d) is None and second.next_request() != d
+
+
+def test_a_queue_without_a_backend_leaves_running_requests_alone(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    d = run_dir / "debug" / "norom-i0-m0-s0"
+    debug.write_json(d / "status.json", {"state": "running"})   # a worker on the Mac has it
+    debug.Queue(out)                                            # the demo server starts
+    assert json.loads((d / "status.json").read_text())["state"] == "running"
+
+
+def test_the_change_from_the_models_program_is_measured(tmp_path):
+    original, fixed = tmp_path / "a.asm", tmp_path / "b.asm"
+    original.write_text("".join(f" lda #{i}\n" for i in range(20)))
+    fixed.write_text(original.read_text().replace(" lda #3\n", " ldx #3\n"))
+    small = debug.change(original, fixed)
+    assert (small["replaced"], small["lines_changed"]) == (False, 1) and small["similarity"] > 0.9
+    fixed.write_text(tasks.load("design3").reference.read_text())
+    assert debug.change(original, fixed)["replaced"] is True
+    assert debug.change(tmp_path / "none.asm", fixed)["from_scratch"] is True
+
+
+@needs_racer
+def test_the_sandbox_check_command_assembles_and_checks(tmp_path):
+    (tmp_path / "inputs").mkdir()
+    (tmp_path / "out").mkdir()
+    (tmp_path / "inputs/check.toml").write_text(
+        (ROOT / "tasks/design3/canonical/check.toml").read_text())
+    (tmp_path / "out/fixed.asm").write_text(tasks.load("design3").reference.read_text())
+    env = {**os.environ, "WORK": str(tmp_path), "HEADERS": str(ROOT / "vendor/atari2600"),
+           "PATH": f"{RACER_CHECK.parent}{os.pathsep}{os.environ['PATH']}"}
+    run = subprocess.run([str(ROOT / "docker/debugger/check"), "out/fixed.asm"], cwd=tmp_path,
+                         env=env, capture_output=True, text=True)
+    assert run.returncode == 0 and json.loads(run.stdout.splitlines()[0])["passed"] is True
+    (tmp_path / "out/bad.asm").write_text(" not_an_opcode\n")
+    run = subprocess.run([str(ROOT / "docker/debugger/check"), "out/bad.asm"], cwd=tmp_path,
+                         env=env, capture_output=True, text=True)
+    assert run.returncode == 1 and "did not assemble" in run.stderr
+
+
+def test_a_fix_may_include_only_the_standard_headers(tmp_path):
+    program = 'include "vcs.h"\n  INCLUDE "macro.h"\n; include "../x.asm"\n lda #1\n'
+    assert debug.forbidden_includes(program) == []
+    for line in ('  include "../../../../../tasks/design3/canonical/reference.asm"',
+                 'start incbin "../../other/prog.bin"', ' .include "vcs.h.bak"',
+                 ' incdir "../.."', ' INCLUDE ../x.asm'):
+        assert debug.forbidden_includes(program + line + "\n"), line
+
+
+def test_a_fix_that_includes_another_file_is_not_assembled(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    sneaky = ' processor 6502\n include "../../../../../tasks/design3/canonical/reference.asm"\n'
+    queue = debug.Queue(out, debug.FakeBackend(recommendation=GOOD[0], fixed_program=sneaky))
+    d = queue.next_request()
+    status = queue.run_one(d)
+    assert (status["state"], status["verified"]) == ("done", False)
+    ver = json.loads((d / "verify/verification.json").read_text())
+    assert ver["category"] == "forbidden_include" and not (d / "verify/build").exists()
+
+
+def test_a_worker_recovers_only_its_own_abandoned_claims(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    here = os.uname().nodename
+    a, b = (run_dir / "debug" / f"norom-i0-m0-s{i}" for i in (0, 1))
+    dead = subprocess.run([sys.executable, "-c", "import os; print(os.getpid())"],
+                          capture_output=True, text=True).stdout.strip()
+    # a: claimed by a process on this host that is gone, before it started.
+    (a / debug.CLAIM).write_text(json.dumps({"host": here, "pid": int(dead)}))
+    # b: running under a live claim (this test's own process).
+    debug.write_json(b / "status.json", {"state": "running"})
+    (b / debug.CLAIM).write_text(json.dumps({"host": here, "pid": os.getpid()}))
+    queue = debug.Queue(out, debug.FakeBackend())
+    assert not (a / debug.CLAIM).exists() and queue.next_request() == a
+    assert json.loads((b / "status.json").read_text())["state"] == "running"
+    # Another host's claim is never touched, live or not.
+    (b / debug.CLAIM).write_text(json.dumps({"host": "the-mac", "pid": int(dead)}))
+    debug.Queue(out, debug.FakeBackend())
+    assert json.loads((b / "status.json").read_text())["state"] == "running"
+    # A finished run releases its claim.
+    queue.run_one(a)
+    assert not (a / debug.CLAIM).exists()
+
+
+# ---------------------------------------------------------------- running several at once
+
+class Counting:
+    """A backend that takes a moment and notes how many run at once."""
+    name = "counting"
+
+    def __init__(self):
+        self.lock, self.now, self.most, self.calls = threading.Lock(), 0, 0, []
+
+    def run(self, request_dir, out_dir, time_limit_s):
+        with self.lock:
+            self.now += 1
+            self.most = max(self.most, self.now)
+            self.calls.append(request_dir.name)
+        threading.Event().wait(0.4)
+        with self.lock:
+            self.now -= 1
+        return debug.FakeBackend().run(request_dir, out_dir, time_limit_s)
+
+
+@pytest.mark.parametrize("parallel, most", [(1, 1), (2, 2)])
+def test_a_worker_runs_up_to_its_parallel_limit(tmp_path, parallel, most):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    backend = Counting()
+    queue = debug.Queue(out, backend, poll_s=0.05)
+    stop = threading.Event()
+    t = threading.Thread(target=debug.work, args=(queue, parallel),
+                         kwargs={"log": lambda m: None, "stop": stop}, daemon=True)
+    t.start()
+    try:
+        for _ in range(100):
+            if all(json.loads((d / "status.json").read_text())["state"] == "done"
+                   for d in (run_dir / "debug").iterdir()):
+                break
+            threading.Event().wait(0.05)
+    finally:
+        stop.set()
+        t.join(5)
+    assert sorted(backend.calls) == ["norom-i0-m0-s0", "norom-i0-m0-s1"]   # each once
+    assert backend.most == most
+
+
+def test_once_runs_one_request_and_returns(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    backend = Counting()
+    debug.work(debug.Queue(out, backend, poll_s=0.05), parallel=2, once=True, log=lambda m: None)
+    assert backend.calls == ["norom-i0-m0-s0"]
+
+
+def test_parallel_is_capped(tmp_path):
+    for bad in (0, debug.MAX_PARALLEL + 1, "2", True, 1.5):
+        with pytest.raises(debug.RequestError):
+            debug.check_parallel(bad)
+    conf = tmp_path / "d.yaml"
+    conf.write_text("backend: fake\n")
+    assert debug.load_parallel(conf) == 1
+    conf.write_text("backend: fake\nparallel: 3\n")
+    assert debug.load_parallel(conf) == 3
+    assert debug.load_parallel(ROOT / "demo" / "debugger.yaml") == 1
+
+
+def test_stop_all_stops_every_running_agent(tmp_path, monkeypatch):
+    out, run_dir = make_run(tmp_path)
+    post(run_dir)
+    monkeypatch.setenv("FAKE_MODE", "slow")
+    backend = claude_backend()
+    queue = debug.Queue(out, backend, time_limit_s=60, poll_s=0.05)
+    stop = threading.Event()
+    t = threading.Thread(target=debug.work, args=(queue, 2),
+                         kwargs={"log": lambda m: None, "stop": stop}, daemon=True)
+    t.start()
+    for _ in range(100):
+        if len(backend._active) == 2:
+            break
+        threading.Event().wait(0.05)
+    assert len(backend._active) == 2
+    stop.set()
+    backend.stop_all()
+    t.join(10)
+    for _ in range(100):
+        states = [json.loads((d / "status.json").read_text())["state"]
+                  for d in (run_dir / "debug").iterdir()]
+        if states == ["failed", "failed"]:
+            break
+        threading.Event().wait(0.05)
+    assert states == ["failed", "failed"]
+    assert not any((d / debug.CLAIM).exists() for d in (run_dir / "debug").iterdir())

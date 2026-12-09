@@ -1,0 +1,21 @@
+# The debugging agent: Claude Code run headless, one sandbox container per
+# request (tbd.demo.claude_debugger). It runs in the debugging worker on the
+# Mac, where Docker is, not in the demo server:
+#
+#   docker/debugger/setup-mac.sh           # DASM, .venv, racer-check, the image
+#   source .venv/bin/activate
+#   claude setup-token                     # prints a long-lived login token
+#   export CLAUDE_CODE_OAUTH_TOKEN=...     # in the worker's shell only
+#   python -m tbd.demo.debug work --debugger demo/debugger.yaml
+#
+# The demo server (in the dev container or anywhere else) posts and lists the
+# requests; it is started without --debugger.
+backend: claude-code
+time_limit_s: 900
+# Requests run at once, each in its own container: 1 to 4. --parallel on the
+# worker's command line overrides it.
+parallel: 1
+options:
+  image: tbd-debugger
+  model: opus
+  # refs: /path/to/reference-documents   # mounted read-only at /refs

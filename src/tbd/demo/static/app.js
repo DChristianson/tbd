@@ -189,7 +189,8 @@ function debugOutcome(r) {
   if (r.unfixable) return `can't be fixed: ${esc(r.unfixable)}`;
   const parts = [];
   if (r.facts) parts.push(`${r.facts} fact${r.facts > 1 ? "s" : ""}, fix ${
-    r.verified ? '<span class="ok">verified</span>' : '<span class="bad">did not pass</span>'}`);
+    r.verified ? '<span class="ok">verified</span>' : '<span class="bad">did not pass</span>'}${
+    r.replaced ? ' <span class="bad">but replaces the program</span>' : ""}`);
   if (r.prompt) parts.push("prompt changes");
   return parts.join(" · ");
 }
@@ -209,6 +210,11 @@ async function debugDetail(r) {
       if (ver) out.push(`<p>Fix: ${ver.passed ? '<span class="ok">assembles and passes the check</span>'
         : `<span class="bad">${esc(ver.category)}${ver.detail ? ": " + esc(ver.detail) : ""}</span>`}${
         ver.rom ? ` · <a href="${file(ver.rom)}" download="fixed.bin">ROM</a>` : ""} · <a href="${file("out/fixed.asm")}">program</a></p>`);
+      const ch = ver && ver.change;
+      if (ch) out.push(ch.from_scratch
+        ? '<p class="bad">The model wrote no program, so the fix was written from scratch.</p>'
+        : `<p${ch.replaced ? ' class="bad"' : ""}>The fix keeps ${Math.round(ch.similarity * 100)}% of the model's program (${
+          ch.lines_changed} lines changed)${ch.replaced ? ", so it may not show what the model got wrong" : ""}.</p>`);
     }
     if (rec.prompt) {
       out.push(`<h4>Prompt changes</h4><ul>${(rec.prompt.changes || []).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`);

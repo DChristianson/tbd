@@ -11,6 +11,7 @@
 #       --build-arg GIT_SHA=$(git rev-parse HEAD) -t tbd-pod-runner .
 #   docker build -f docker/worker.Dockerfile --target pod-agent --build-arg EXTRAS=test,eval \
 #       --build-arg GIT_SHA=$(git rev-parse HEAD) -t tbd-pod-agent .
+#   docker build -f docker/worker.Dockerfile --target debugger -t tbd-debugger .
 #
 # Stages:
 #   build       compilers only: builds DASM and racer-check. Not shipped.
@@ -21,6 +22,9 @@
 #               runs a queue of experiments (tbd.eval.podrunner).
 #   pod-agent   pod-runner, started as a server that is sent runs over HTTP
 #               (tbd.eval.podagent). Needs TBD_AGENT_TOKEN.
+#   debugger    the sandbox the debugging agent runs in: Claude Code, DASM,
+#               racer-check, the standard headers and a `check` command, and
+#               nothing of tbd (tbd.demo.claude_debugger).
 # How to run them: docs/design/execution.md ("Worker image", "Pod runner").
 #
 # The DASM and Rust versions match the dev container's, so a job graded here
@@ -172,3 +176,29 @@ ENTRYPOINT ["python", "-m", "tbd.eval.podrunner", "--serve-ollama"]
 FROM pod-runner AS pod-agent
 EXPOSE 8000
 ENTRYPOINT ["python", "-m", "tbd.eval.podagent"]
+
+
+# ==== debugger: the debugging agent's sandbox =================================
+# One container per request, started by the debugging worker on the Mac
+# (python -m tbd.demo.debug work; tbd.demo.claude_debugger). It mounts only
+# the request's scratch copy at /work, and reference documents read-only at
+# /refs when there are any. Nothing of tbd is in the image: no checkout, no
+# tasks, no reference games, no facts. Claude Code logs in with the token
+# that `claude setup-token` prints, passed in at run time as
+# CLAUDE_CODE_OAUTH_TOKEN; no credential is baked in.
+FROM debian:bookworm-slim AS debugger
+ARG CLAUDE_CODE_VERSION=2.1.333
+
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates curl bash \
+ && rm -rf /var/lib/apt/lists/*
+COPY --from=build /usr/local/bin/dasm /usr/local/bin/racer-check /usr/local/bin/
+COPY vendor/atari2600/vcs.h vendor/atari2600/macro.h /opt/atari2600/
+COPY --chmod=0755 docker/debugger/check /usr/local/bin/check
+
+RUN useradd --create-home --uid 1000 agent
+USER agent
+# Claude Code's native installer, pinned to a version.
+RUN curl -fsSL https://claude.ai/install.sh | bash -s "$CLAUDE_CODE_VERSION"
+ENV PATH="/home/agent/.local/bin:${PATH}" DISABLE_AUTOUPDATER=1
+WORKDIR /work
