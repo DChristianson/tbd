@@ -597,3 +597,44 @@ def test_stop_all_stops_every_running_agent(tmp_path, monkeypatch):
         threading.Event().wait(0.05)
     assert states == ["failed", "failed"]
     assert not any((d / debug.CLAIM).exists() for d in (run_dir / "debug").iterdir())
+
+
+# ---------------------------------------------------------------- the worker's heartbeat
+
+def test_a_worker_says_it_is_alive_and_when_it_stopped(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    assert debug.worker_status(out) is None                      # no worker yet
+    queue = debug.Queue(out, debug.FakeBackend(), poll_s=0.05)
+    stop = threading.Event()
+    t = threading.Thread(target=debug.work, args=(queue, 2),
+                         kwargs={"log": lambda m: None, "stop": stop}, daemon=True)
+    t.start()
+    for _ in range(100):
+        if debug.worker_status(out):
+            break
+        threading.Event().wait(0.05)
+    stop.set()
+    t.join(5)
+    w = debug.worker_status(out)
+    assert (w["alive"], w["backend"], w["parallel"]) == (True, "fake", 2)
+    debug.write_heartbeat(out, "fake", 2, 0, stopped=True)
+    assert debug.worker_status(out)["alive"] is False
+    beat = json.loads((out / debug.HEARTBEAT).read_text())
+    beat["stopped"], beat["seen"] = False, beat["seen"] - debug.HEARTBEAT_FRESH_S - 1
+    (out / debug.HEARTBEAT).write_text(json.dumps(beat))
+    assert debug.worker_status(out)["alive"] is False             # not seen lately
+
+
+def test_the_page_is_told_about_the_worker(tmp_path):
+    out, run_dir = make_run(tmp_path)
+    debug.write_heartbeat(out, "claude-code", 1, 0)
+    http = demo_server.serve(demo_runs.Runs(out, POOL), port=0)
+    threading.Thread(target=http.serve_forever, daemon=True).start()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{http.server_address[1]}/api/debug",
+                                    timeout=10) as r:
+            data = json.loads(r.read())
+        assert data["debugger"] is None
+        assert (data["worker"]["backend"], data["worker"]["alive"]) == ("claude-code", True)
+    finally:
+        http.shutdown()

@@ -271,9 +271,17 @@ async function showDebug(runId) {
   try {
     const data = await api("/api/debug");
     data.requests = data.requests.filter((r) => r.run === runId);
+    // The agent is the server's own (--debugger), or a worker elsewhere (the
+    // Mac) that says it is alive through a heartbeat file.
+    const w = data.worker;
+    const ago = (s) => s < 90 ? `${s} seconds` : s < 5400 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`;
     $("debugq-status").textContent = data.debugger
-      ? `Agent: ${data.debugger}. Games with no ROM are sent here as they finish.`
-      : "No debugging agent is configured, so requests wait in the queue.";
+      ? `Agent: ${data.debugger}, in the demo server. Games with no ROM are sent here as they finish.`
+      : w && w.alive
+        ? `Agent: ${w.backend} on ${w.host}, ${w.parallel} at a time${w.running ? `, ${w.running} running now` : ""}. Games with no ROM are sent here as they finish.`
+        : w
+          ? `The debugging worker on ${w.host} ${w.stopped ? "stopped" : "was last seen"} ${ago(w.age_s)} ago. Requests wait in the queue until it runs again.`
+          : "No debugging worker has run on these runs yet. Start one on the Mac (docs/demo.md); until then requests wait in the queue.";
     const list = data.requests;
     const sig = JSON.stringify(list) + [...debugOpen].join();
     if (sig !== debugSig) {
