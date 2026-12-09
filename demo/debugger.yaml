@@ -2,7 +2,8 @@
 # request (tbd.demo.claude_debugger). It runs in the debugging worker on the
 # Mac, where Docker is, not in the demo server:
 #
-#   docker build -f docker/worker.Dockerfile --target debugger -t tbd-debugger .
+#   docker/debugger/setup-mac.sh           # DASM, .venv, racer-check, the image
+#   source .venv/bin/activate
 #   claude setup-token                     # prints a long-lived login token
 #   export CLAUDE_CODE_OAUTH_TOKEN=...     # in the worker's shell only
 #   python -m tbd.demo.debug work --debugger demo/debugger.yaml
