@@ -396,6 +396,7 @@ def build_report(run_dir: Path, state: dict, cell: dict, settings: Settings, cli
         if settings.authorship is not None and pictures.get("character"):
             report["authorship"] = guess_author(settings.authorship, pictures["character"],
                                                 model["model"], state["models"], state["id"])
+            report["authorship"]["classifier"]["path"] = str(settings.authorship_model or "")
     except Exception as e:   # noqa: BLE001 -- recorded
         report["error"] = f"{type(e).__name__}: {e}"[:300]
     return report
@@ -435,13 +436,18 @@ class Reporter:
     def _work(self) -> None:
         while True:
             run_dir, then = self.queue.get()
+            called = []
+
+            def once():
+                if then and not called:
+                    called.append(True)
+                    then()
             try:
-                self.sweep(run_dir, then)
+                self.sweep(run_dir, once)
             except Exception as e:   # noqa: BLE001 -- the thread must go on
                 self.log(f"[demo] design reports for {run_dir.name} stopped: "
                          f"{type(e).__name__}: {e}")
-                if then:
-                    _call(then, self.log)
+                _call(once, self.log)
             finally:
                 self.queue.task_done()
 
