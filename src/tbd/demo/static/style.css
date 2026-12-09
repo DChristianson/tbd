@@ -124,9 +124,17 @@ p.assisted a { color: var(--a2); }
 .close { position: absolute; right: 14px; top: 10px; font-size: 22px; line-height: 1; padding: 2px 10px; }
 .insp { display: grid; grid-template-columns: 420px 1fr; gap: 24px; }
 .insp h1 { margin: 0 0 6px; font-size: 26px; letter-spacing: 1px; }
-.insp .shot { width: 100%; image-rendering: pixelated; border: 1px solid var(--line); background: #000; }
-canvas.shot { aspect-ratio: 4 / 3; outline: none; }
-canvas.shot:focus { border-color: var(--a2); }
+/* The game's screen: a 4:3 box, like the TV. A screenshot is the whole
+   262-line frame, so it is scaled for its 192 visible lines to fill the box
+   and moved up past the 40 lines of sync and blanking above them; the rest is
+   cut off. The emulator's canvas fills the box. */
+.insp .tv { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; background: #000;
+  border: 1px solid var(--line); }
+.insp .tv img.frame { position: absolute; left: 0; top: calc(-100% * 40 / 192); width: 100%;
+  height: calc(100% * 262 / 192); image-rendering: pixelated; }
+.insp .tv canvas.shot { display: block; width: 100%; height: 100%; outline: none; }
+.insp .tv:focus-within { border-color: var(--a2); }
+.insp .tv .noshot { height: 100%; border: 0; }
 .insp .keys button { padding: 2px 10px; margin-left: 6px; }
 .insp .noshot { height: 240px; display: flex; align-items: center; justify-content: center; color: var(--fail);
   border: 1px dashed var(--fail); }
