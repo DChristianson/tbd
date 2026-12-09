@@ -1,0 +1,42 @@
+# The design report on each finished game (tbd.demo.report): which models
+# describe and judge the game's pictures, and which classifier guesses who
+# drew the character. The demo server reads it at start (--report; --no-report
+# turns the report off).
+#
+# Fidelity takes the design1 study's choices (docs/reports/design1/). Gemini
+# 3.1 Flash Lite was the describer whose descriptions the judge matched most
+# often there. Phi-4 was the judge, and nomic-embed-text gave the similarity.
+# Both of those run on Ollama, at OLLAMA_HOST, so they cost nothing. The
+# describer is reached through OpenRouter, so the key must be set in the demo
+# server's environment:
+#
+#   set -a; . ./.env.openrouter; set +a
+#
+# A model is "<provider>:<model>", as tbd.eval.describe takes it: ollama,
+# anthropic, runpod or openai-compat. Leave out describer and judge to skip
+# fidelity; leave out embed to skip the similarity.
+#
+# Fidelity is off in the demo for now (David, 2026-12-09): phi4 is a 9 GB
+# download and needs about 11 GB of memory, and the demo machine must keep
+# memory and disk pressure low. The report then holds only the authorship
+# guess, which needs neither Ollama nor a paid call. To turn fidelity back on,
+# uncomment these four lines and pull phi4 (ollama pull phi4).
+# describer: openai-compat:google/gemini-3.1-flash-lite
+# judge: ollama:phi4
+# embed: nomic-embed-text
+# Names the character and foe of an idea whose sentence no longer holds the
+# builder's words (it was edited, or written freely). One short call per idea.
+# namer: ollama:phi4
+openai_compat:
+  base_url: https://openrouter.ai/api/v1
+  api_key_env: TBD_OPENROUTER_API_KEY
+# How many times each picture is described. design1 used 3; one keeps a
+# report quick and cheap.
+repeats: 1
+timeout_s: 120
+
+# The authorship classifier (python -m tbd.eval.authorship ... --save DIR).
+# A relative path is from the checkout's root. experiments/ is not in git, so
+# the file is only where it was saved; when it is missing, the report leaves
+# authorship out.
+authorship_model: experiments/_reports/authorship-model-v2/authorship-model.json

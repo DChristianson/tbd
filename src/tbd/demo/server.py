@@ -2,7 +2,7 @@
 
     set -a; . ./.env.openrouter; set +a          # only if an agent runs here too
     TBD_AGENT_TOKEN=... python -m tbd.demo.server --pool demo/pool.yaml --port 8700 \
-        [--debugger demo/debugger.yaml]
+        [--debugger demo/debugger.yaml] [--report demo/report.yaml | --no-report]
 
 It listens on 127.0.0.1 only. Runs are kept under --out (default
 experiments/), one folder each (tbd.demo.runs). A run that was active when
@@ -11,6 +11,11 @@ the server stopped is picked up again when it starts.
 A game that ends with no ROM is posted to the debugging queue
 (tbd.demo.debug). With --debugger, the queue runs its requests with the
 backend that file names; without it, requests are listed and stay queued.
+
+Each finished game that drew a picture gets a design report
+(tbd.demo.report), made in the background with the models that --report
+names (default demo/report.yaml). --no-report turns it off. If the report's
+models can't be reached when the server starts, it reports authorship only.
 
 Requests:
 
@@ -48,6 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from tbd.demo import debug
+from tbd.demo import report as design_report
 from tbd.demo import runs as demo_runs
 from tbd.paths import ROOT
 
@@ -222,6 +228,28 @@ def serve(runs: demo_runs.Runs, host: str = "127.0.0.1", port: int = 8700,
     return server
 
 
+def start_reporter(path: Path, p: argparse.ArgumentParser, clients=None):
+    """The design reporter for the config at `path`, or None when it would
+    do nothing. Fidelity is dropped, with a message, when its models can't
+    be reached now, because each report would only record the same failure."""
+    try:
+        settings = design_report.load_settings(path)
+    except design_report.ConfigError as e:
+        p.error(str(e))
+    clients = clients or settings.clients()
+    problem = design_report.check_models(settings, clients)
+    if problem:
+        print(f"[demo] design reports leave out fidelity: {problem}", flush=True)
+        settings.describer = settings.judge = None
+    if not settings.active:
+        print("[demo] no design reports: nothing in the report config can run", flush=True)
+        return None
+    parts = (["fidelity"] if settings.fidelity else []) + \
+        (["authorship"] if settings.authorship is not None else [])
+    print(f"[demo] design reports: {' and '.join(parts)} ({path})", flush=True)
+    return design_report.Reporter(settings, demo_runs.run_state, clients)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--pool", type=Path, default=ROOT / "demo" / "pool.yaml")
@@ -231,14 +259,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--debugger", type=Path, default=None,
                    help="debugger config (tbd.demo.debug.load_backend); without it, "
                         "requests to the debugger stay queued")
+    p.add_argument("--report", type=Path, default=design_report.DEFAULT_CONFIG,
+                   help="design report config (tbd.demo.report.load_settings)")
+    p.add_argument("--no-report", action="store_true", help="make no design reports")
     args = p.parse_args(argv)
     try:
         pool = demo_runs.load_pool(args.pool)
         backend, limit = debug.load_backend(args.debugger) if args.debugger else (None, 0)
     except (demo_runs.ConfigError, debug.RequestError) as e:
         p.error(str(e))
+    reporter = None if args.no_report else start_reporter(args.report, p)
     queue = debug.Queue(args.out, backend, limit) if backend else debug.Queue(args.out)
-    runs = demo_runs.Runs(args.out, pool, on_posted=queue.notify)
+    runs = demo_runs.Runs(args.out, pool, on_posted=queue.notify, reporter=reporter)
     runs.debugger = backend.name if backend else None
     queue.start()
     server = serve(runs, args.host, args.port)

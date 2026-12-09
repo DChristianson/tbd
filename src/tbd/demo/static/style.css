@@ -150,3 +150,9 @@ canvas.shot:focus { border-color: var(--a2); }
 .insp .rec button { padding: 4px 10px; }
 .insp .said { font-size: 13px; color: var(--text); background: #0f1220; border: 1px solid var(--line);
   border-radius: 4px; padding: 6px 10px; margin: 6px 0 0; }
+/* The design report, in the inspector */
+.insp .report { font-size: 13px; margin: 0 0 14px; border-left: 3px solid var(--line); padding-left: 10px; }
+.insp .report ul { margin: 4px 0 10px; padding-left: 18px; }
+.insp .report li { margin-bottom: 6px; }
+.insp .report .who { margin-bottom: 6px; }
+.insp .report .guess p { margin: 0 0 6px; }

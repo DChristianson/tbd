@@ -100,10 +100,17 @@ function rollDice() {
 function chosenModels() {
   return [...new Set([...document.querySelectorAll("#models select")].map((s) => s.value).filter(Boolean))];
 }
-function chosenIdeas() {
+// Each idea in the run, with the ingredients its menus show. The server takes
+// a word from them only while the sentence still contains it, so an edited
+// sentence falls back to a model naming its character and foe (tbd.demo.report).
+function chosenCards() {
   return [...document.querySelectorAll(".idea")].filter((card) => card.querySelector(".use input").checked)
-    .map((card) => card.querySelector("textarea").value.trim()).filter(Boolean);
+    .map((card) => ({
+      idea: card.querySelector("textarea").value.trim(),
+      ingredients: Object.fromEntries([...card.querySelectorAll("select")].map((s) => [s.dataset.part, s.value])),
+    })).filter((c) => c.idea);
 }
+function chosenIdeas() { return chosenCards().map((c) => c.idea); }
 const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 function updateCount() {
   const ideas = chosenIdeas().length, models = chosenModels().length, samples = Number($("samples").value || 0);
@@ -131,8 +138,10 @@ async function startRun() {
   $("builder-error").hidden = true;
   $("run").disabled = true;
   try {
+    const cards = chosenCards();
     const run = await api("/api/runs", {
-      ideas: chosenIdeas(), models: chosenModels(), samples: Number($("samples").value),
+      ideas: cards.map((c) => c.idea), ingredients: cards.map((c) => c.ingredients),
+      models: chosenModels(), samples: Number($("samples").value),
       retries: Number($("retries").value), fix_syntax: $("fix").checked, facts: $("facts").value,
       time_limit_s: Number($("limit").value) * 60,
     });
@@ -470,7 +479,76 @@ function setupStage() {
 
 // ---------------------------------------------------------------- the inspector
 
-const cellSig = (c) => `${keyOf(c)}|${c.state}|${c.screenshot}|${c.attempts.length}|${c.name}`;
+const cellSig = (c) => `${keyOf(c)}|${c.state}|${c.screenshot}|${c.attempts.length}|${c.name}|${c.design_report}`;
+
+// The design report (tbd.demo.report): what a describer model said each
+// picture shows, whether a judge model matched that to the idea's words, and
+// a classifier's guess of who drew the character. A report never changes once
+// written, so each is fetched once.
+const reports = new Map();
+const pct = (x) => `${Math.round(x * 100)}%`;
+const FOUND = { builder: "from the builder", namer: "named by a model from the sentence" };
+
+function subjectLine(r) {
+  const s = r.subjects || {};
+  const one = (p) => s[p] ? `${p} <b>${esc(s[p].word)}</b> <small>(${esc(FOUND[s[p].found] || s[p].found)})</small>`
+    : `${p} <small>(not found${s.namer && s.namer.error ? ": " + esc(s.namer.error) : ""})</small>`;
+  return `<p class="who">The idea's ${one("character")} · ${one("foe")}</p>`;
+}
+
+function pictureLine(name, p) {
+  if (p.error) return `<li><b>${name}</b>: <span class="bad">not scored: ${esc(p.error)}</span></li>`;
+  const said = p.descriptions.map((d) => `“${esc(d.text)}”`).join(" ");
+  const picks = p.descriptions.map((d) => esc(d.pick || "no answer")).join(", ");
+  const verdict = p.matched == null ? `the judge picked ${picks}`
+    : p.matched === 1 ? `<span class="ok">the judge matched it to ${esc(p.subject)}</span>`
+    : p.matched === 0 ? `<span class="bad">the judge picked ${picks}, not ${esc(p.subject)}</span>`
+    : `the judge matched it to ${esc(p.subject)} ${pct(p.matched)} of the time (${picks})`;
+  const sim = p.similarity == null ? "" : ` · similarity to “${esc(p.subject)}” ${p.similarity.toFixed(2)}`;
+  return `<li><b>${name}</b>: ${said}<br>${verdict}${sim}</li>`;
+}
+
+function authorshipBlock(a) {
+  const cl = a.classifier || {};
+  const odds = cl.accuracy != null
+    ? ` It was right on ${pct(cl.accuracy)} of ${cl.samples || "its"} game characters in cross-validation, where chance is ${pct(cl.chance)}.` : "";
+  const notes = [];
+  if (!a.known) notes.push(`It only knows ${(cl.labels || []).map(esc).join(", ")}, so it can't name ${esc(a.truth_name)}.`);
+  if (a.trained_on_this_run) notes.push("It learned from this run's games, so a right guess here proves little.");
+  return `<div class="guess"><p class="who">A guess, not a fact: which model drew the character?</p>
+    <p>The classifier guesses <b>${esc(a.guess_name)}</b> (${pct(a.probability)}). It was drawn by <b>${esc(a.truth_name)}</b>${
+      a.known ? (a.correct ? ' <span class="ok">· right</span>' : ' <span class="bad">· wrong</span>') : ""}.</p>
+    <p class="who">It reads only the character's pixels.${odds} ${notes.join(" ")}</p></div>`;
+}
+
+function reportHtml(r) {
+  const out = [];
+  const f = r.fidelity;
+  if (f) {
+    out.push(`<p class="who">Design report: a describer model (${esc(f.describer)}) saw each picture alone and said what it shows; a judge model (${esc(f.judge)}) picked which of the run's words that matches.</p>`);
+    out.push(subjectLine(r));
+    out.push(`<ul>${Object.entries(f.pictures).map(([n, p]) => pictureLine(n, p)).join("")}</ul>`);
+  }
+  if (r.authorship) out.push(authorshipBlock(r.authorship));
+  if (r.error) out.push(`<p class="reason">The design report failed: ${esc(r.error)}</p>`);
+  return out.join("");
+}
+
+async function showReport(c) {
+  const el = $("design-report");
+  if (!el || !c.design_report) return;
+  const key = `${run.id}/${c.design_report}`;
+  try {
+    if (!reports.has(key)) {
+      const res = await fetch(fileUrl(c.design_report));
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+      reports.set(key, await res.json());
+    }
+    if ($("design-report") === el) el.innerHTML = reportHtml(reports.get(key));
+  } catch (e) {
+    el.innerHTML = `<p class="reason">Could not read the design report: ${esc(e.message)}</p>`;
+  }
+}
 
 function renderInspector(c) {
   const model = run.models[c.model];
@@ -501,6 +579,7 @@ function renderInspector(c) {
         ? `<figure><img src="${fileUrl(c.character_png)}" alt="The character, as the model drew it"><figcaption>character</figcaption></figure>` : ""}${
         c.foe_png ? `<figure><img src="${fileUrl(c.foe_png)}" alt="The foe, as the model drew it"><figcaption>foe</figcaption></figure>` : ""}
         <span class="who">as the model<br>drew ${c.character_png && c.foe_png ? "them" : "it"}</span></div>` : ""}
+      ${c.design_report ? `<div id="design-report" class="report"></div>` : ""}
       ${c.manual ? `<p class="manual">${esc(c.manual)}</p>` : ""}
       ${c.reason ? `<p class="reason">${esc(c.reason)}</p>` : ""}
       ${attempts ? `<p class="who">Attempts</p>${attempts}` : ""}
@@ -508,6 +587,7 @@ function renderInspector(c) {
     </div></div>`;
   const play = $("play");
   if (play) play.addEventListener("click", (e) => { e.preventDefault(); playGame(c); });
+  showReport(c);
 }
 
 // The emulator is 6502.ts's Stellerator (vendor/6502.ts/NOTICE.md), set up the
