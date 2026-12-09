@@ -560,8 +560,10 @@ async function showReport(c) {
 
 function renderInspector(c) {
   const model = run.models[c.model];
+  // The screenshot holds the whole 262-line frame; the screen box shows only
+  // the 192 lines a TV shows, at 4:3 (see .tv in style.css).
   const shot = c.screenshot
-    ? `<img class="shot" src="${fileUrl(c.screenshot)}" alt="Screenshot of the game at frame 30">`
+    ? `<img class="frame" src="${fileUrl(c.screenshot)}" alt="Screenshot of the game at frame 30">`
     : `<div class="noshot">${c.state === "running" ? "still running" : c.state === "pending" ? "not started" : "no ROM, so no screenshot"}</div>`;
   const attempts = c.attempts.length
     ? `<ol>${c.attempts.map((a) => `<li>${esc(a.category || "running")}${a.detail ? ": " + esc(a.detail).slice(0, 220) : ""}</li>`).join("")}</ol>`
@@ -574,8 +576,12 @@ function renderInspector(c) {
   }
   if (c.folder) actions.push(`<a href="/api/runs/${run.id}/sample?path=${encodeURIComponent(c.folder)}">Download every file of this game</a>`);
   $("inspector").dataset.sig = cellSig(c);
+  // The left column: the screen (the screenshot, or the emulator once Play is
+  // pressed), the buttons directly under it, so they stay in view however long
+  // the right-hand column is, and then the play controls.
   $("inspector").innerHTML = `<div class="insp">
-    <div id="screen">${shot}</div>
+    <div><div id="screen" class="tv">${shot}</div><div class="actions">${actions.join("")}</div>
+      <div id="play-extra"></div></div>
     <div>
       <h1>${esc(c.name || (c.state === "pending" || c.state === "running" ? "…" : "(no name)"))}</h1>
       <p class="who">${esc(model.name)}${model.maker ? " · " + esc(model.maker) : ""} · sample ${c.sample + 1}
@@ -591,7 +597,6 @@ function renderInspector(c) {
       ${c.manual ? `<p class="manual">${esc(c.manual)}</p>` : ""}
       ${c.reason ? `<p class="reason">${esc(c.reason)}</p>` : ""}
       ${attempts ? `<p class="who">Attempts</p>${attempts}` : ""}
-      <div class="actions">${actions.join("")}</div>
     </div></div>`;
   const play = $("play");
   if (play) play.addEventListener("click", (e) => { e.preventDefault(); playGame(c); });
@@ -604,8 +609,8 @@ let emulator = null;
 
 async function playGame(c, record = false) {
   stopGame();
-  $("screen").innerHTML = `<canvas id="tv" class="shot" tabindex="0"></canvas>
-    <p class="who keys">Click the picture, then: arrow keys or WASD move, Space or V fires.
+  $("screen").innerHTML = `<canvas id="tv" class="shot" tabindex="0"></canvas>`;
+  $("play-extra").innerHTML = `<p class="who keys">Click the picture, then: arrow keys or WASD move, Space or V fires.
       <button type="button" id="sw-reset">Reset</button> <button type="button" id="sw-select">Select</button></p>
     <p class="who rec">${record ? "" : `<button type="button" id="rec-start">Record a playthrough for the debugger</button>`}
       <span id="rec-status"></span> <span id="rec-count"></span></p>
