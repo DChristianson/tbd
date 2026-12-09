@@ -49,18 +49,22 @@
   </div>
   <p class="assisted" id="assisted" hidden></p>
   <p class="error" id="run-error" hidden></p>
-  <div class="stage" id="stage"><div class="cube" id="cube"></div></div>
-  <!-- The left column: what the cube's axes mean, and under it the run's
-       debugging queue. The cube keeps the middle of the page. -->
-  <div class="side">
-    <aside class="legend" id="legend"></aside>
-    <aside class="debugq panel" aria-labelledby="debugq-title">
-      <h2 id="debugq-title">Debugger</h2>
-      <p class="who" id="debugq-status"></p>
-      <ul id="debugq" class="debugq-list"></ul>
-    </aside>
+  <!-- Below the bar, the rest of the window: the left column (what the cube's
+       axes mean, and the run's debugging queue) beside the cube. -->
+  <div class="runbody">
+    <div class="side">
+      <aside class="legend" id="legend"></aside>
+      <aside class="debugq panel" aria-labelledby="debugq-title">
+        <h2 id="debugq-title">Debugger</h2>
+        <p class="who" id="debugq-status"></p>
+        <ul id="debugq" class="debugq-list"></ul>
+      </aside>
+    </div>
+    <div class="stagewrap">
+      <div class="stage" id="stage"><div class="cube" id="cube"></div></div>
+      <p class="hint">Drag to rotate. Scroll to zoom. Click a game to open it.</p>
+    </div>
   </div>
-  <p class="hint">Drag to rotate. Scroll to zoom. Click a game to open it.</p>
 </main>
 
 <div class="modal" id="modal" hidden>
