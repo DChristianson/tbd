@@ -49,12 +49,16 @@
   </div>
   <p class="error" id="run-error" hidden></p>
   <div class="stage" id="stage"><div class="cube" id="cube"></div></div>
-  <aside class="legend" id="legend"></aside>
-  <aside class="debugq panel" aria-labelledby="debugq-title">
-    <h2 id="debugq-title">Debugger</h2>
-    <p class="who" id="debugq-status"></p>
-    <ul id="debugq" class="debugq-list"></ul>
-  </aside>
+  <!-- The left column: what the cube's axes mean, and under it the run's
+       debugging queue. The cube keeps the middle of the page. -->
+  <div class="side">
+    <aside class="legend" id="legend"></aside>
+    <aside class="debugq panel" aria-labelledby="debugq-title">
+      <h2 id="debugq-title">Debugger</h2>
+      <p class="who" id="debugq-status"></p>
+      <ul id="debugq" class="debugq-list"></ul>
+    </aside>
+  </div>
   <p class="hint">Drag to rotate. Scroll to zoom. Click a game to open it.</p>
 </main>
 
