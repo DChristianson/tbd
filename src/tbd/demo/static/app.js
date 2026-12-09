@@ -277,6 +277,10 @@ async function showDebug(runId) {
     const ago = (s) => s < 90 ? `${s} seconds` : s < 5400 ? `${Math.round(s / 60)} minutes` : `${Math.round(s / 3600)} hours`;
     $("debugq-status").textContent = data.debugger
       ? `Agent: ${data.debugger}, in the demo server. Games with no ROM are sent here as they finish.`
+      : w && w.inferred
+        ? (w.running
+          ? `Agent: ${w.backend}, working on ${w.running} request${w.running > 1 ? "s" : ""} now. Games with no ROM are sent here as they finish.`
+          : `Agent: ${w.backend}, last active ${ago(w.age_s)} ago. Restart the worker to see here whether it is still running.`)
       : w && w.alive
         ? `Agent: ${w.backend} on ${w.host}, ${w.parallel} at a time${w.running ? `, ${w.running} running now` : ""}. Games with no ROM are sent here as they finish.`
         : w

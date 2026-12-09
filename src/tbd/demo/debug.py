@@ -667,9 +667,33 @@ def worker_status(out: Path) -> dict | None:
     hasn't stopped); None if no worker ever ran here."""
     beat = _read_json(Path(out) / HEARTBEAT)
     if not isinstance(beat, dict) or not isinstance(beat.get("seen"), (int, float)):
-        return None
+        return worker_from_requests(out)
     age = max(0.0, time.time() - beat["seen"])
     return {**beat, "age_s": round(age), "alive": age < HEARTBEAT_FRESH_S and not beat.get("stopped")}
+
+
+def worker_from_requests(out: Path) -> dict | None:
+    """With no heartbeat (a worker started before heartbeats existed, say),
+    what the requests show: the backend that last worked on one, how many
+    are running, and how long ago it last started or ended one. "inferred"
+    marks it; None if no request was ever worked on."""
+    latest, backend, running = None, None, 0
+    for d in request_dirs(out):
+        status = _read_json(d / "status.json", {}) or {}
+        if not status.get("backend"):
+            continue
+        running += status.get("state") == RUNNING
+        for key in ("ended", "started"):
+            try:
+                t = datetime.fromisoformat(status[key]).timestamp()
+            except (KeyError, TypeError, ValueError):
+                continue
+            if latest is None or t > latest:
+                latest, backend = t, status["backend"]
+    if latest is None:
+        return None
+    return {"inferred": True, "backend": backend, "running": running,
+            "age_s": round(max(0.0, time.time() - latest)), "alive": running > 0}
 
 
 def work(queue: Queue, parallel: int = 1, once: bool = False, log=print,
