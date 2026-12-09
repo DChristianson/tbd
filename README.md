@@ -138,6 +138,7 @@ Thanks also to the folks at [Metergraph](https://www.metergraph.dev/), who graci
 - [Results, and how each score is counted](docs/results.md)
 - [Run a task yourself](docs/run-a-task.md)
 - [Run experiments, locally or on a GPU pod](docs/running.md)
+- [The demo: a show and tell](docs/demo.md)
 - [Set up your computer](docs/building.md)
 - [What's in this repository](docs/repo-layout.md)
 - [Design notes](docs/design/)
