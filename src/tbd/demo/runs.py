@@ -27,6 +27,8 @@ Where a run lives: experiments/<run id>/, never overwritten.
                           in the usual layout (jobs/...), once its run has ended
     debug/<request>/      requests to the debugging agent, one for each game with
                           no ROM and each playthrough sent (tbd.demo.debug)
+    facts/agent.toml      a relaunch's facts, sent to its agents as their whole
+                          fact store (tbd.demo.relaunch); other runs have none
 
 State comes from disk only (run_state): it reads run.json and the folders
 above, never an agent. So a finished run opens with no network, and shows
@@ -149,15 +151,18 @@ def check_config(config: dict, pool: dict) -> dict:
             "facts": c.get("facts", "none"), "time_limit_s": float(c["time_limit_s"])}
 
 
-def write_variants(run_dir: Path, ideas: list[str], samples: int) -> None:
+def write_variants(run_dir: Path, ideas: list[str], samples: int,
+                   prompt: str | None = None) -> None:
     """tasks/design3/idea<i>-s<s>/ for every idea and sample: the template's
     prompt with the idea in it (the template that asks for a foe picture as
-    well as the character), and the full-game task's check files."""
+    well as the character), or `prompt` when given, and the full-game task's
+    check files."""
     for i, idea in enumerate(ideas):
         for s in range(samples):
             d = run_dir / "tasks" / TASK / variant_name(i, s)
             d.mkdir(parents=True)
-            (d / "prompt.txt").write_text(games.fill_template(idea, games.FOE_TEMPLATE))
+            (d / "prompt.txt").write_text(
+                prompt if prompt is not None else games.fill_template(idea, games.FOE_TEMPLATE))
             for name in ("check.toml", "check.py"):
                 shutil.copy(TEMPLATE_VARIANT / name, d / name)
 
@@ -196,15 +201,27 @@ def write_json(path: Path, obj) -> None:
     os.replace(tmp, path)
 
 
-def create_run(config: dict, pool: dict, out: Path, run_id: str | None = None) -> dict:
+def create_run(config: dict, pool: dict, out: Path, run_id: str | None = None, *,
+               prompt: str | None = None, facts_toml: str | None = None,
+               seed: int | None = None, relaunch: dict | None = None) -> dict:
     """Check the config and write the run folder: run.json, the variants and
     each agent's definition. Nothing is sent yet (dispatch). Returns run.json's
-    content."""
+    content.
+
+    A relaunch (tbd.demo.relaunch) also gives the prompt every variant gets,
+    the fact file its agents get as their whole store (facts/agent.toml in
+    the run folder, sent in place of the checkout's facts/), the seed of the
+    game it repeats, and its label, kept in run.json as "relaunch"."""
     config = check_config(config, pool)
     run_id = run_id or new_run_id()
     run_dir = out / run_id
     run_dir.mkdir(parents=True)   # fails if it exists: runs are never overwritten
-    write_variants(run_dir, config["ideas"], config["samples"])
+    write_variants(run_dir, config["ideas"], config["samples"], prompt)
+    facts_root = facts.FACTS
+    if facts_toml is not None:
+        facts_root = run_dir / "facts"
+        facts_root.mkdir()
+        (facts_root / "agent.toml").write_text(facts_toml)
     by_name = {m["name"]: m for m in pool["models"]}
     models = [{"name": n, "maker": by_name[n].get("maker"), "agent": by_name[n]["agent"],
                "model": str(by_name[n]["entry"]["model"])} for n in config["models"]]
@@ -212,8 +229,12 @@ def create_run(config: dict, pool: dict, out: Path, run_id: str | None = None) -
     for name in dict.fromkeys(m["agent"] for m in models):
         entries = [by_name[m["name"]]["entry"] for m in models if m["agent"] == name]
         defn = definition(run_id, config, entries)
-        try:   # the same check the agent's pod runner will make, against this run's variants
-            experiment.expand(defn, root=run_dir / "tasks")
+        if seed is not None:
+            for t in defn["tasks"]:
+                t["seed"] = seed
+        try:   # the same check the agent's pod runner will make, against this
+            # run's variants and the facts it will be sent
+            experiment.expand(defn, root=run_dir / "tasks", facts_root=facts_root)
         except experiment.DefinitionError as e:
             raise ConfigError(f"agent {name}: {e}") from None
         (run_dir / f"{name}.yaml").write_text(yaml.safe_dump(defn, sort_keys=False))
@@ -223,6 +244,8 @@ def create_run(config: dict, pool: dict, out: Path, run_id: str | None = None) -
     run = {"id": run_id, "created": datetime.now(timezone.utc).isoformat(timespec="seconds"),
            "state": ACTIVE, "config": config, "models": models, "agents": agents,
            "git_sha": git_sha()}
+    if relaunch is not None:
+        run["relaunch"] = relaunch
     write_json(run_dir / "run.json", run)
     return run
 
@@ -259,7 +282,9 @@ class Collector:
         todo = [n for n, a in self.run["agents"].items() if a["state"] == RUNNING and not a["sent"]]
         if not todo:
             return
-        bundle = podagent.make_bundle(extra_tasks=self.run_dir / "tasks")
+        own_facts = self.run_dir / "facts"   # a relaunch's, sent in place of the store
+        bundle = podagent.make_bundle(extra_tasks=self.run_dir / "tasks",
+                                      facts=own_facts if own_facts.is_dir() else None)
         for name in todo:
             agent = self.run["agents"][name]
             try:
@@ -481,6 +506,7 @@ def run_state(run_dir: Path) -> dict:
             "ideas": config["ideas"], "models": [{k: m[k] for k in ("name", "maker", "model")}
                                                  for m in run["models"]],
             "samples": config["samples"], "config": config,
+            "relaunch": run.get("relaunch"),
             "agents": {n: {"state": a["state"], "error": a["error"]}
                        for n, a in run["agents"].items()},
             "cells": cells, "counts": counts, "total": len(cells)}
@@ -496,7 +522,7 @@ def list_runs(out: Path) -> list[dict]:
         except (OSError, ValueError, KeyError):
             continue
         found.append({k: s[k] for k in ("id", "created", "state", "ideas", "samples",
-                                        "counts", "total")}
+                                        "counts", "total", "relaunch")}
                      | {"models": [m["name"] for m in s["models"]]})
     return sorted(found, key=lambda r: r["created"], reverse=True)
 
@@ -535,6 +561,21 @@ class Runs:
             if self.busy():
                 raise Busy(f"run {self.collector.run['id']} is still active; one run at a time")
             run = create_run(config, self.pool, self.out)
+            self._collect(self.out / run["id"])
+        return run_state(self.out / run["id"])
+
+    def relaunch(self, run_id: str, request_id: str, use_facts: bool, use_prompt: bool) -> dict:
+        """Launch a debugging request's recommendation as a run of its own
+        (tbd.demo.relaunch), under the one-run-at-a-time rule."""
+        from tbd.demo import relaunch
+
+        request_dir = self.run_dir(run_id) / "debug" / request_id
+        if not podagent.ID.fullmatch(request_id) or not (request_dir / "request.json").is_file():
+            raise KeyError(request_id)
+        with self.lock:
+            if self.busy():
+                raise Busy(f"run {self.collector.run['id']} is still active; one run at a time")
+            run = relaunch.launch(request_dir, self.pool, self.out, use_facts, use_prompt)
             self._collect(self.out / run["id"])
         return run_state(self.out / run["id"])
 

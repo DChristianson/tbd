@@ -24,7 +24,11 @@ Requests:
     POST /api/runs/<id>/playthrough?game=<idea>-<model>-<sample>
                                         queue a recorded playthrough of that game
     GET  /api/debug                     the debugging queue, every run's requests, newest first
-    GET  /api/debug/<id>/<request>      one request: request, status, recommendation, verification
+    GET  /api/debug/<id>/<request>      one request: request, status, recommendation,
+                                        verification, and its relaunches
+    POST /api/debug/<id>/<request>/relaunch   {"facts": bool, "prompt": bool}: start a run
+                                        of the recommendation against the model that
+                                        failed (tbd.demo.relaunch)
     GET  /files/<id>/<path>             one file of the run folder (a screenshot, a ROM)
     GET  /emulator/<file>               the in-browser emulator (vendor/6502.ts/)
 
@@ -182,6 +186,21 @@ def make_handler(runs: demo_runs.Runs, static: Path = STATIC):
                     if d is None or not (d / "request.json").is_file():
                         return self._json(404, {"error": "no such request"})
                     self._json(200, debug.request_view(d))
+                case ("POST", ["api", "debug", run_id, request_id, "relaunch"]):
+                    try:
+                        n = int(self.headers.get("Content-Length") or 0)
+                        body = json.loads(self.rfile.read(n)) if n <= MAX_BODY else None
+                    except ValueError:
+                        body = None
+                    if not isinstance(body, dict) or not all(
+                            isinstance(body.get(k, False), bool) for k in ("facts", "prompt")):
+                        return self._json(400, {"error": 'the body: {"facts": bool, "prompt": bool}'})
+                    try:
+                        state = runs.relaunch(run_id, request_id, body.get("facts", False),
+                                              body.get("prompt", False))
+                    except KeyError:
+                        return self._json(404, {"error": "no such request"})
+                    self._json(201, state)
                 case ("GET", ["files", run_id, *rest]):
                     self._file(inside(runs.run_dir(run_id), "/".join(rest)))
                 case _:

@@ -149,7 +149,8 @@ async function showSaved() {
   try { list = (await api("/api/runs")).runs; } catch (e) { /* the list stays empty */ }
   $("saved").innerHTML = list.length ? list.map((r) => {
     const c = r.counts || {};
-    return `<li><a href="#/run/${esc(r.id)}">${esc(r.id)}</a>
+    return `<li><a href="#/run/${esc(r.id)}">${esc(r.id)}</a>${
+      r.relaunch ? ' <span class="badge assisted">debugger-assisted</span>' : ""}
       <span>${r.total} games: ${c.passed || 0} passed, ${c.fails_check || 0} fail the check, ${c.no_rom || 0} no ROM${
         r.state === "active" ? " · running now" : ""}</span>
       <small>${esc(r.models.join(", "))} · ${esc(r.ideas[0])}${r.ideas.length > 1 ? " …" : ""}</small></li>`;
@@ -192,7 +193,27 @@ function debugOutcome(r) {
     r.verified ? '<span class="ok">verified</span>' : '<span class="bad">did not pass</span>'}${
     r.replaced ? ' <span class="bad">but replaces the program</span>' : ""}`);
   if (r.prompt) parts.push("prompt changes");
+  for (const x of r.relaunches || []) {
+    parts.push(`<a href="#/run/${esc(x.run)}">relaunched with ${esc(usesText(x.uses))}</a>: ${
+      x.state ? `<span class="${x.state === "passed" ? "ok" : x.state === "no_rom" || x.state === "fails_check" ? "bad" : ""}">${
+        esc(STATE_TEXT[x.state] || x.state)}</span>` : "starting"}`);
+  }
   return parts.join(" · ");
+}
+
+const usesText = (uses) => uses.map((u) => u === "facts" ? "the facts" : "the revised prompt").join(" and ");
+
+// A launch is a new run of one game: the same model and idea, given the
+// recommendation (tbd.demo.relaunch). It is shown as debugger-assisted.
+async function launch(r, uses, el) {
+  el.textContent = "Starting…";
+  try {
+    const state = await api(`/api/debug/${encodeURIComponent(r.run)}/${encodeURIComponent(r.id)}/relaunch`,
+      { facts: uses.includes("facts"), prompt: uses.includes("prompt") });
+    location.hash = `#/run/${state.id}`;
+  } catch (e) {
+    el.innerHTML = `<span class="bad">${esc(e.message)}</span>`;
+  }
 }
 
 async function debugDetail(r) {
@@ -218,8 +239,19 @@ async function debugDetail(r) {
     }
     if (rec.prompt) {
       out.push(`<h4>Prompt changes</h4><ul>${(rec.prompt.changes || []).map((c) => `<li>${esc(c)}</li>`).join("")}</ul>`);
+      out.push(`<details><summary>The revised prompt</summary><pre class="prompt">${esc(rec.prompt.text)}</pre></details>`);
     }
     if (rec.unfixable) out.push(`<h4>Can't be fixed</h4><p>${esc(rec.unfixable)}</p>`);
+  }
+  // Facts are offered only when their fix passed the server's check.
+  const can = v.launch || {}, choices = [];
+  if (can.facts) choices.push(["facts"]);
+  if (can.prompt) choices.push(["prompt"]);
+  if (can.facts && can.prompt) choices.push(["facts", "prompt"]);
+  if (choices.length) {
+    out.push(`<h4>Launch against ${esc(r.game.model)}</h4><p class="launch">${choices.map((u) =>
+      `<button type="button" data-launch="${u.join(",")}">With ${esc(usesText(u))}</button>`).join(" ")}</p>
+      <p class="sub launch-status">A new game for the same model and idea, shown as debugger-assisted and never counted as the model's own result.</p>`);
   }
   return out.join("");
 }
@@ -261,6 +293,8 @@ async function showDebug(runId) {
         detail.addEventListener("click", (e) => {
           const a = e.target.closest("a[data-game]");
           if (a) { e.preventDefault(); openInspector(a.dataset.game); }
+          const b = e.target.closest("button[data-launch]");
+          if (b) launch(r, b.dataset.launch.split(","), detail.querySelector(".launch-status"));
         });
         if (debugOpen.has(li.dataset.key)) load();
         li.querySelector(".head").addEventListener("click", () => {
@@ -368,6 +402,7 @@ async function refresh(id) {
     run = next;
     if (fresh) buildCube();
     paintCells();
+    showAssisted();
   } catch (e) {
     $("run-error").textContent = `Could not read the run: ${e.message}`;
     $("run-error").hidden = false;
@@ -378,12 +413,24 @@ async function refresh(id) {
   }
 }
 
+// A relaunch (tbd.demo.relaunch) says what it is and where it came from.
+function showAssisted() {
+  const r = run && run.relaunch;
+  $("assisted").hidden = !r;
+  if (!r) return;
+  $("assisted").innerHTML = `<span class="badge assisted">debugger-assisted</span>
+    ${esc(r.game.model)} again on idea “${esc(r.game.idea_text)}”, given ${esc(usesText(r.uses))} the debugging agent
+    recommended after its game in <a href="#/run/${esc(r.run)}">${esc(r.run)}</a> (${esc(r.kind === "playthrough" ? "a playthrough" : "no ROM")}, request ${esc(r.request)}).
+    This game is not counted as the model's own result.${r.facts.length ? `<br><small>${r.facts.map((f) =>
+      `[${esc(f.fact_id)}] ${esc(f.text)}`).join("<br>")}</small>` : ""}`;
+}
+
 function showCube(id) {
   $("builder").hidden = true;
   $("cubeview").hidden = false;
   $("crumbs").innerHTML = `<a href="#/" style="color:inherit">← new experiment</a> · ${esc(id)}`;
   if (!run || run.id !== id) {
-    run = null; $("cube").innerHTML = ""; $("legend").innerHTML = "";
+    run = null; $("cube").innerHTML = ""; $("legend").innerHTML = ""; $("assisted").hidden = true;
     $("debugq").innerHTML = ""; debugSig = "";
   }
   refresh(id);
@@ -448,6 +495,8 @@ function renderInspector(c) {
       <p class="who">${esc(model.name)}${model.maker ? " · " + esc(model.maker) : ""} · sample ${c.sample + 1}
         · <span class="badge ${c.state}">${STATE_TEXT[c.state]}</span></p>
       <p class="who">Idea ${"ABC"[c.idea]}: ${esc(run.ideas[c.idea])}</p>
+      ${run.relaunch ? `<p class="who"><span class="badge assisted">debugger-assisted</span> given ${
+        esc(usesText(run.relaunch.uses))} from the debugging agent; not the model's own result</p>` : ""}
       ${c.character_png || c.foe_png ? `<div class="char">${c.character_png
         ? `<figure><img src="${fileUrl(c.character_png)}" alt="The character, as the model drew it"><figcaption>character</figcaption></figure>` : ""}${
         c.foe_png ? `<figure><img src="${fileUrl(c.foe_png)}" alt="The foe, as the model drew it"><figcaption>foe</figcaption></figure>` : ""}

@@ -100,11 +100,14 @@ def log(msg: str) -> None:
 
 # ---------------------------------------------------------------- bundles
 
-def make_bundle(root: Path = ROOT, extra_tasks: Path | None = None) -> bytes:
+def make_bundle(root: Path = ROOT, extra_tasks: Path | None = None,
+                facts: Path | None = None) -> bytes:
     """A tar.gz of what a run needs from a checkout: BUNDLE_DIRS under `root`.
     `extra_tasks`, a folder of <task>/<variant>/ folders, is added under
     tasks/ on top (a run's own variants, which aren't in the repository).
-    Entries are sorted and carry no times or owners, so the same files always
+    `facts`, a folder of fact files, is sent as facts/ in place of the
+    checkout's store (a relaunch's own facts, which a person has not yet
+    accepted into the store). Entries are sorted and carry no times or owners, so the same files always
     make the same bundle, and the agent unpacks each distinct one once."""
     files: dict[str, Path] = {}
     def add(folder: Path, prefix: str) -> None:
@@ -112,7 +115,7 @@ def make_bundle(root: Path = ROOT, extra_tasks: Path | None = None) -> bytes:
             if path.is_file() and not BUNDLE_SKIP & set(path.parts):
                 files[f"{prefix}/{path.relative_to(folder).as_posix()}"] = path
     for d in BUNDLE_DIRS:
-        add(root / d, d)
+        add(facts if facts and d == "facts" else root / d, d)
     if extra_tasks:
         add(extra_tasks, "tasks")
     buf = io.BytesIO()
