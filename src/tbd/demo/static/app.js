@@ -167,6 +167,7 @@ async function showSaved() {
 }
 
 async function showBuilder() {
+  document.body.classList.remove("runpage");
   $("cubeview").hidden = true;
   $("builder").hidden = false;
   $("crumbs").textContent = "";
@@ -322,8 +323,11 @@ async function showDebug(runId) {
 // ---------------------------------------------------------------- the cube
 
 const GAP = { x: 215, y: 180, z: 240 };
+const CELL = { w: 160, h: 131 };     // .cell in style.css
+const PERSPECTIVE = 1700;            // .stage in style.css
 const HOME = { rx: -18, ry: -32, zoom: 1 };
-let view = { ...HOME };
+// fit: the zoom follows the stage's size (fitZoom) until the viewer zooms by hand.
+let view = { ...HOME, fit: true };
 let run = null, timer = null, cellEls = new Map(), openKey = null, dragged = false;
 
 const keyOf = (c) => `${c.idea}-${c.model}-${c.sample}`;
@@ -338,6 +342,34 @@ function place() {
   document.querySelectorAll("#cube [data-pos]").forEach((el) => {
     el.style.transform = `translate3d(${el.dataset.pos}) ${face}`;
   });
+}
+
+// The zoom at which the whole cube fits the stage, with a margin. Each cell's
+// centre is turned as the cube is (rotateY, then rotateX), and scaled by the
+// perspective for its depth; the cell itself faces the viewer, so it adds its
+// own half size, at that scale, around the centre.
+function fitZoom() {
+  const stage = $("stage");
+  if (!run || !stage.clientWidth || !stage.clientHeight) return 1;
+  const ry = view.ry * Math.PI / 180, rx = view.rx * Math.PI / 180;
+  let halfW = 0, halfH = 0;
+  for (const i of [0, run.ideas.length - 1]) for (const m of [0, run.models.length - 1])
+    for (const sm of [0, run.samples - 1]) {
+      const [x, y, z] = pos(i, m, sm).split(",").map((v) => parseFloat(v));
+      const x1 = x * Math.cos(ry) + z * Math.sin(ry), z1 = -x * Math.sin(ry) + z * Math.cos(ry);
+      const y2 = y * Math.cos(rx) - z1 * Math.sin(rx), z2 = y * Math.sin(rx) + z1 * Math.cos(rx);
+      const k = PERSPECTIVE / Math.max(PERSPECTIVE - z2, 1);
+      halfW = Math.max(halfW, (Math.abs(x1) + CELL.w / 2) * k);
+      halfH = Math.max(halfH, (Math.abs(y2) + CELL.h / 2) * k);
+    }
+  const z = 0.9 * Math.min(stage.clientWidth / (2 * halfW), stage.clientHeight / (2 * halfH));
+  return Math.max(0.15, Math.min(2.4, z));
+}
+
+// Fit the cube to the stage again, unless the viewer has zoomed by hand.
+function refit() {
+  if (view.fit) view.zoom = fitZoom();
+  place();
 }
 
 function pos(i, m, s) {
@@ -368,7 +400,7 @@ function buildCube() {
      <p><span class="key" style="border-color:var(--warn)"></span>runs, but fails the check</p>
      <p><span class="key" style="border-color:var(--fail)"></span>no ROM</p>
      <p><span class="key" style="border-color:var(--run)"></span>running</p>`;
-  place();
+  refit();
 }
 
 function paintCells() {
@@ -435,6 +467,7 @@ function showAssisted() {
 }
 
 function showCube(id) {
+  document.body.classList.add("runpage");
   $("builder").hidden = true;
   $("cubeview").hidden = false;
   $("crumbs").innerHTML = `<a href="#/" style="color:inherit">← new experiment</a> · ${esc(id)}`;
@@ -468,10 +501,14 @@ function setupStage() {
   });
   stage.addEventListener("wheel", (e) => {
     e.preventDefault();
-    view.zoom = Math.max(0.45, Math.min(2.4, view.zoom * (e.deltaY < 0 ? 1.08 : 0.93)));
+    view.zoom = Math.max(0.15, Math.min(2.4, view.zoom * (e.deltaY < 0 ? 1.08 : 0.93)));
+    view.fit = false;
     place();
   }, { passive: false });
-  $("reset-view").addEventListener("click", () => { view = { ...HOME }; place(); });
+  $("reset-view").addEventListener("click", () => { view = { ...HOME, fit: true }; refit(); });
+  // The window, the browser's zoom or the column beside it changes the stage's
+  // size: fit the cube again (unless the viewer zoomed it by hand).
+  new ResizeObserver(() => refit()).observe(stage);
   $("cancel").addEventListener("click", async () => {
     try { await api(`/api/runs/${run.id}/cancel`, {}); } catch (e) { /* shown on the next refresh */ }
   });
