@@ -11,7 +11,7 @@
 /* VOICE work: a research results report for colleagues, dense and exact
    IDEA a specimen sheet of game sprites, the way a 2600 manual prints its characters on black
    PICTURE the sprites themselves, drawn pixel for pixel: a model-by-subject grid, then each model's full wall
-   COLOUR white paper, console black bands, one 2600 orange-red for the per-subject classifier, slate for pooled
+   COLOR white paper, console black bands, one 2600 orange-red for the per-subject classifier, slate for pooled
    TYPE Red Hat Display 700 + Red Hat Text
    LAYOUT black title band with the sprite grid; figures row; charts in two columns; stacks to one column under 760px */
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#121314);--panel:light-dark(#f4f4f2,#1b1d1f);--ink:light-dark(#141516,#ececea);--soft:light-dark(#5b6168,#a3a9b0);--rule:light-dark(#dcdcd8,#33363a);--console:#111213;--on:#f2f0ea;--acc:light-dark(#c8401a,#f0693c);--pool:light-dark(#7b8794,#8d99a6);--heat:light-dark(#c8401a,#f0693c);--d0:light-dark(#257de0,#338ced);--d1:light-dark(#f47230,#e76624);--d2:light-dark(#00b894,#00a888)}
@@ -234,7 +234,7 @@ python -m tbd.eval.describe $F --out experiments/design1-all/describe \\
     --judge ollama:phi4 --parallel 1
 python -m tbd.eval.describe $F --out experiments/design1-all/describe \\
     --describer ollama:mistral-small3.2 --judge ollama:phi4 --parallel 4`;
-  const brief = `In the tbd repository (https://github.com/DChristianson/tbd), I want to repeat the "design1" character study. Seven models each drew 50 Atari 2600 player sprites (8 pixels wide, one colour, 8 to 16 rows) of five subjects: a person, a crab, a frog, a plumber and a robot.
+  const brief = `In the tbd repository (https://github.com/DChristianson/tbd), I want to repeat the "design1" character study. Seven models each drew 50 Atari 2600 player sprites (8 pixels wide, one color, 8 to 16 rows) of five subjects: a person, a crab, a frog, a plumber and a robot.
 
 The sprites come from nine experiment definitions in experiments.d/: ${RUNS.map(r => r[0] + '.yaml').join(', ')}. Each definition records its models, samples, seed, temperature (0.7, which the Claude models ignore: they take no temperature or seed), effort and token limits, and its own comments explain why it exists. The task prompts are in tasks/design1/<subject>/prompt.txt.
 
@@ -252,11 +252,11 @@ The report was shaped by these instructions from the person running the study, g
 
 - Make a visual report: a high-level summary, an all-up authorship report, an all-up fidelity report, and one page per subject with both authorship and fidelity. On the subject pages, show the sprites each model drew and the authorship confusion matrix.
 - On the summary and the all-up pages, pick one good and one not-good example.
-- Analyse whether the artist can be recognised from a sprite's dimensions alone, not its pixels, given that every sprite had to fit the same 8-by-16 box. Is height a factor?
+- Analyze whether the artist can be recognized from a sprite's dimensions alone, not its pixels, given that every sprite had to fit the same 8-by-16 box. Is height a factor?
 - Label the authorship score "artist named", so it is never mistaken for recognition of the subject.
 - Fidelity is not right or wrong: a match means the description agrees with the subject the artist was prompted for. A mismatch can be the artist's drawing or the describer's reading.
 - There is one judge (Phi-4) and three describers. The describers see only the pixels, never the subject or the name the artist gave the character.
-- Headings state the result (for example, which artist's sprites are recognised most), not just what the chart shows.
+- Headings state the result (for example, which artist's sprites are recognized most), not just what the chart shows.
 - Call out the words describers reach for: Mario for plumbers, aliens and Space Invaders for crabs and frogs. The artists were asked for "a plumber", never Mario.
 - On each subject page, show each artist's most frequent words per describer, with a headline (for plumbers: "Haiku and Mistral see a person, Flash Lite sees Mario, and almost no one uses the word plumber"). On the plumber page, always show "plumber", show "mario" only when above 0%, put either after a "…" when it is outside the top five, highlight either when above 0%, and show the sprites Haiku called a plumber, with their artists.
 - Open with an introduction for readers new to the project: a plain headline and description, a few sprites with their names, and a table of contents. The summary's headline is the conclusion.
@@ -276,8 +276,8 @@ The report was shaped by these instructions from the person running the study, g
     <div class="card box"><h2>Fidelity</h2>
       <p>Each distinct design is drawn as a 256-pixel-high PNG, dark on light, with no other text, and sent to each describer three times with: “This image shows a tiny one-color pixel-art sprite. In one short sentence, say what it depicts.” Flash Lite and Mistral ran at temperature 0.7, with seeds 42, 43 and 44 for the three repeats. Haiku takes no temperature or seed, so its three repeats differ only by sampling; it ran at low effort.</p>
       <p>The judge (${esc(F.judge)}, temperature 0) reads each description, never the sprite, and picks one of: ${F.options.map(o => `“${esc(o)}”`).join(', ')}. ${esc(F.embed)} also scores each description’s similarity to each subject. Twenty random bitmaps per subject, matched in height and pixel count, give the floor. The judge and embedding model ran on Ollama on a rented A6000 GPU.</p>
-      <p><b>Why three describers.</b> One describer’s reading could be its own quirk, so the scores are only trusted where independent describers agree. A describer may also read its own family’s drawings more easily. In this study that can’t be avoided completely: Haiku is a Claude model, like three of the artists, and Flash Lite is a Google model, like Gemini 4 Argon. Using both lets each check the other. They rank the artists almost the same way, and Haiku shows no lift for the Claude artists. Flash Lite may favour Gemini, and the Fidelity page flags it. Mistral Small is an open model run on our own GPU, from a family none of the artists belong to. It turned out too weak to separate the artists, but it is reported. Others were tried on a small sample first and not kept: Qwen3-VL (8B and 32B), MiniCPM-V and Gemini 3.1 Flash Lite Image. Gemini 3 Pro Image read the sprites about as well as Flash Lite, but was set aside for speed and cost. Llama 3.2 Vision was planned, but our Ollama server could not load it, so it never described a sprite.</p>
-      <p><b>How the judge was chosen.</b> The judge’s job is narrow: read one sentence and pick the closest of six options. It should not favour any describer’s way of writing, so it comes from a third family, Microsoft, with no artist or describer in it. It is a text-only model that never sees the sprite, so it can’t add its own reading of the picture. It runs locally at temperature 0 with a fixed seed, so the same description always gets the same pick, and every describer is judged by the same model.</p>
+      <p><b>Why three describers.</b> One describer’s reading could be its own quirk, so the scores are only trusted where independent describers agree. A describer may also read its own family’s drawings more easily. In this study that can’t be avoided completely: Haiku is a Claude model, like three of the artists, and Flash Lite is a Google model, like Gemini 4 Argon. Using both lets each check the other. They rank the artists almost the same way, and Haiku shows no lift for the Claude artists. Flash Lite may favor Gemini, and the Fidelity page flags it. Mistral Small is an open model run on our own GPU, from a family none of the artists belong to. It turned out too weak to separate the artists, but it is reported. Others were tried on a small sample first and not kept: Qwen3-VL (8B and 32B), MiniCPM-V and Gemini 3.1 Flash Lite Image. Gemini 3 Pro Image read the sprites about as well as Flash Lite, but was set aside for speed and cost. Llama 3.2 Vision was planned, but our Ollama server could not load it, so it never described a sprite.</p>
+      <p><b>How the judge was chosen.</b> The judge’s job is narrow: read one sentence and pick the closest of six options. It should not favor any describer’s way of writing, so it comes from a third family, Microsoft, with no artist or describer in it. It is a text-only model that never sees the sprite, so it can’t add its own reading of the picture. It runs locally at temperature 0 with a fixed seed, so the same description always gets the same pick, and every describer is judged by the same model.</p>
       <p><b>What ${esc(F.embed)} does.</b> It is a small text-embedding model. It turns a sentence into a list of numbers, so that sentences with similar meaning get similar lists. Comparing a description’s list with that of each subject’s name (“a crab”, “a plumber”, …) gives a similarity from 0 to 1, a second score that needs no judge. It agrees with the judge for crabs, frogs and robots. It misses what the judge knows, though: “a pixel-art silhouette of Mario” scores 0.34 against “a plumber” and 0.54 against “a person”. So the judge is the headline score, and the embedding is a cross-check.</p></div>
     <div class="card box"><h2>What this report adds</h2>
       <p>The report is in the repository at <code>docs/reports/design1/</code>. Its data file is rebuilt from the tools’ outputs by <code>docs/reports/design1/build/build.sh</code>: the report data, the size analysis, the featured examples, the word counts, and the robustness checks (an unseen subject for authorship; humanlike and per-design counts for fidelity). The word counts drop function words and each describer’s stock phrases, and count a word once per description.</p></div>
@@ -321,7 +321,7 @@ function featureCard(key, verdict, good, extra) {
     <div><p class="tag">${good ? 'Works' : 'Doesn’t work'}</p><h3>${esc(verdict)}</h3>
     <p class="note">${esc(m.name)}’s ${esc(s.label.toLowerCase())}, drawn ${f.count} time${f.count > 1 ? 's' : ''}${nm ? `, named “${esc(nm)}” by the model` : ''}.</p>
     <dl class="kv"><div><dt>Artist named</dt><dd>${pct(s.own.per_model[mi])}</dd><dd class="note">of ${esc(m.name)}’s ${esc(s.label.toLowerCase())}s, by the ${esc(s.label.toLowerCase())} classifier</dd></div>
-    <div><dt>Subject recognised</dt><dd>${ok} of ${all.length}</dd><dd class="note">descriptions of this sprite judged “${esc(right)}”</dd></div></dl>${extra || ''}</div></div>
+    <div><dt>Subject recognized</dt><dd>${ok} of ${all.length}</dd><dd class="note">descriptions of this sprite judged “${esc(right)}”</dd></div></dl>${extra || ''}</div></div>
     <div class="dgrid">${descList(f, right)}</div></div>`;
 }
 function wallOf(s, mi, k, px) {
@@ -341,7 +341,7 @@ function intro() {
   ];
   return `<section class="band top"><div class="wrap">
     <h1>Can you tell which AI drew a tiny game character, and can another AI tell what it is?</h1>
-    <p class="lede" style="max-width:70ch">We asked seven AI models to design characters for an Atari 2600 game: a person, a crab, a frog, a plumber and a robot, 50 of each. Every sprite had to fit in one colour, 8 pixels wide and 8 to 16 rows tall. Then we asked two questions. Can a classifier tell which model drew a sprite from its pixels alone (authorship)? And can another model, shown only the pixels, tell what the sprite shows (fidelity)?</p>
+    <p class="lede" style="max-width:70ch">We asked seven AI models to design characters for an Atari 2600 game: a person, a crab, a frog, a plumber and a robot, 50 of each. Every sprite had to fit in one color, 8 pixels wide and 8 to 16 rows tall. Then we asked two questions. Can a classifier tell which model drew a sprite from its pixels alone (authorship)? And can another model, shown only the pixels, tell what the sprite shows (fidelity)?</p>
     ${strip}
     <p class="note" style="color:#c9c7c0;margin-top:8px">A few of the sprites, with the names their artists gave them.</p>
   </div></section>
@@ -359,10 +359,10 @@ function summary() {
     ${M.map((m, mi) => `<div class="m">${esc(m.name)}</div>${S.map(s => { const t = topDesign(s, mi); return `<div class="c" title="${esc(m.name)}'s most-drawn ${esc(s.label.toLowerCase())}, ${t.by[mi]} of 50">${sprite(t.rows, 4)}</div>`; }).join('')}`).join('')}</div>`;
   const kimi = mIdx('moonshotai/kimi-k2.7-code'), opus = mIdx('claude-opus-5-5');
   return `<section class="band top"><div class="wrap hero">
-    <div><h1>Each model draws each subject in a style a classifier can name, but only some draw sprites another model can recognise</h1>
+    <div><h1>Each model draws each subject in a style a classifier can name, but only some draw sprites another model can recognize</h1>
       <div class="figs">
         <div class="fig"><b>${pct(P.all)}</b><span>artist named from the pixels, all subjects (chance ${pct(P.chance)}); ${pct(Math.min(...S.map(s => s.own.all)))}–${pct(Math.max(...S.map(s => s.own.all)))} one subject at a time; ${pct(D.robust.heldout.mean)} on a subject it hasn’t seen</span></div>
-        <div class="fig"><b>${pct(per[0][best[0]])}–${pct(per[1][best[0]])}</b><span>of ${esc(M[best[0]].name)}’s sprites recognised as their subject, the highest by this count (random bitmaps ${pct(DS[0].random.judge_correct)}–${pct(DS[1].random.judge_correct)})</span></div>
+        <div class="fig"><b>${pct(per[0][best[0]])}–${pct(per[1][best[0]])}</b><span>of ${esc(M[best[0]].name)}’s sprites recognized as their subject, the highest by this count (random bitmaps ${pct(DS[0].random.judge_correct)}–${pct(DS[1].random.judge_correct)})</span></div>
         <div class="fig"><b>${total.toLocaleString()}</b><span>sprites, ${distinct.toLocaleString()} distinct designs</span></div>
       </div></div>
     <div><p class="note" style="color:#c9c7c0;margin-bottom:12px">Each model’s most-drawn design per subject</p>${grid}</div>
@@ -373,20 +373,20 @@ function summary() {
       ${legend('one classifier for all subjects', 'one classifier per subject')}
       <div class="rows">${S.map(s => dumbRow(s.label, s.pooled_acc, s.own.all, s.own.chance)).join('')}</div>${axis}
       <p style="margin-top:12px"><a href="#authorship">The authorship report →</a></p></div>
-    <div class="card"><h2>Fidelity: Kimi’s sprites are recognised least; Opus leads by this count</h2>
+    <div class="card"><h2>Fidelity: Kimi’s sprites are recognized least; Opus leads by this count</h2>
       <p class="note">Share of descriptions the judge matched to the subject the artist was asked to draw, per artist and describer.</p>${dlegend()}
       <div class="rows">${best.map(mi => dotRow(M[mi].name, DS.map(d => d.artists[M[mi].id].judge), M[mi].name, DS[0].random.judge_correct)).join('')}</div>${axis}
       <p style="margin-top:12px"><a href="#fidelity">The fidelity report →</a></p></div>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>What we found</h2><ul class="take">
-    <li><b>Each artist’s style is mostly subject-specific.</b> The authorship classifier identifies which model drew a sprite from its pixels, that is, it recognises the artist’s style. One authorship classifier for all subjects names the artist ${pct(P.all, 1)} of the time; one per subject does ${pct(meanOwn, 1)} on average. On a subject it has never seen that artist draw, it names the artist only ${pct(D.robust.heldout.mean)} of the time (chance ${pct(P.chance)}): each model has a recognisable way of drawing each subject, more than one hand that carries across subjects.</li>
+    <li><b>Each artist’s style is mostly subject-specific.</b> The authorship classifier identifies which model drew a sprite from its pixels, that is, it recognizes the artist’s style. One authorship classifier for all subjects names the artist ${pct(P.all, 1)} of the time; one per subject does ${pct(meanOwn, 1)} on average. On a subject it has never seen that artist draw, it names the artist only ${pct(D.robust.heldout.mean)} of the time (chance ${pct(P.chance)}): each model has a recognizable way of drawing each subject, more than one hand that carries across subjects.</li>
     <li><b>The pixels carry the style, not the size.</b> A sprite’s height alone names the artist ${pct(D.dims.pooled.height)} of the time; the pixels name it ${pct(D.dims.same_height.accuracy)} even among sprites of exactly the same height.</li>
-    <li><b>Recognisable and nameable are different things.</b> ${esc(M[kimi].name)} never repeats a design within a subject and its style is easy to name, yet its sprites are recognised least (${pct(per[0][kimi])} and ${pct(per[1][kimi])}). ${esc(M[opus].name)} repeats itself most and scores highest on the exact count, partly because its repeated designs are its most recognisable; on other counts Sol or Gemini draws level or passes it.</li>
+    <li><b>Recognizable and nameable are different things.</b> ${esc(M[kimi].name)} never repeats a design within a subject and its style is easy to name, yet its sprites are recognized least (${pct(per[0][kimi])} and ${pct(per[1][kimi])}). ${esc(M[opus].name)} repeats itself most and scores highest on the exact count, partly because its repeated designs are its most recognizable; on other counts Sol or Gemini draws level or passes it.</li>
     <li><b>The two good describers agree.</b> Claude Haiku and Gemini Flash Lite rank the artists alike (rank correlation ${spearman(per[0], per[1]).toFixed(2)}). Mistral is too weak to separate them.</li>
-    <li><b>Frogs are hardest to recognise, then crabs.</b> Most frog descriptions match no subject. Plumbers are a special case: a plumber is a person too, so it counts only when the describer says something like “Mario”.</li>
+    <li><b>Frogs are hardest to recognize, then crabs.</b> Most frog descriptions match no subject. Plumbers are a special case: a plumber is a person too, so it counts only when the describer says something like “Mario”.</li>
   </ul></div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>One that works, one that doesn’t</h2><div class="feats">
-    ${featureCard('opus_person', 'Recognised as a person, and as Opus’s', true)}
+    ${featureCard('opus_person', 'Recognized as a person, and as Opus’s', true)}
     ${featureCard('sonnet_frog', 'Unmistakably Sonnet’s, but nobody sees a frog', false)}
   </div></div></section>`;
 }
@@ -405,7 +405,7 @@ function authorship() {
   const hi = pairs.slice().sort((p, q) => q.a - p.a)[0], lo = pairs.slice().sort((p, q) => p.a - q.a)[0];
   const lrow = lo.s.own.confusion[lo.mi], other = lrow.map((n, j) => [n, j]).filter(([, j]) => j !== lo.mi).sort((p, q) => q[0] - p[0])[0];
   const good = `<div class="feat good"><p class="tag">Works</p><h3>${esc(M[hi.mi].name)}’s ${esc(hi.s.label.toLowerCase())}s: artist named ${pct(hi.a)} of the time</h3>
-    <p class="note">${esc(M[hi.mi].name)} drew ${hi.s.diversity[hi.mi].distinct} distinct ${esc(hi.s.label.toLowerCase())}s in 50, all in one recognisable manner. Its most-drawn:</p><div class="wall">${wallOf(hi.s, hi.mi, 8, 5)}</div></div>`;
+    <p class="note">${esc(M[hi.mi].name)} drew ${hi.s.diversity[hi.mi].distinct} distinct ${esc(hi.s.label.toLowerCase())}s in 50, all in one recognizable manner. Its most-drawn:</p><div class="wall">${wallOf(hi.s, hi.mi, 8, 5)}</div></div>`;
   const bad = `<div class="feat bad"><p class="tag">Doesn’t work</p><h3>${esc(M[lo.mi].name)}’s ${esc(lo.s.label.toLowerCase())}s: artist named only ${pct(lo.a)} of the time</h3>
     <p class="note">They are most often taken for ${esc(M[other[1]].name)}’s (${other[0]} of 50). Side by side:</p>
     <div class="pair"><div><p class="note">${esc(M[lo.mi].name)}</p><div class="wall">${wallOf(lo.s, lo.mi, 6, 5)}</div></div><div><p class="note">${esc(M[other[1]].name)}</p><div class="wall">${wallOf(lo.s, other[1], 6, 5)}</div></div></div></div>`;
@@ -432,7 +432,7 @@ function authorship() {
   <section class="band" style="padding-top:0"><div class="wrap"><h2>The easiest and hardest artist to name</h2><div class="feats">${good}${bad}</div></div></section>
   <section class="band" style="padding-top:0"><div class="wrap grid">
     <div class="card"><h2>On a subject it has never seen, the classifier names the artist ${pct(H.mean)} of the time</h2>
-      <p>The scores above test new sprites of subjects the classifier trained on. Here it trains on four subjects and is tested on the fifth, so it has to recognise an artist on a subject it has never seen that artist draw. It does better than chance (${pct(P.chance)}), but far worse than the ${pct(P.all)} it reaches on familiar subjects. So what the classifier learns is mostly how each model draws each subject. That is not overfitting: every score here is measured on sprites the classifier never trained on. It means the signature is tied to the subject more than to one hand. ${esc(M[byHeld[0]].name)} is the exception: it is still named ${pct(H.per_model[byHeld[0]])} of the time on an unseen subject, while the others fall to ${pct(H.per_model[byHeld[byHeld.length - 1]])}–${pct(H.per_model[byHeld[1]])}.</p>
+      <p>The scores above test new sprites of subjects the classifier trained on. Here it trains on four subjects and is tested on the fifth, so it has to recognize an artist on a subject it has never seen that artist draw. It does better than chance (${pct(P.chance)}), but far worse than the ${pct(P.all)} it reaches on familiar subjects. So what the classifier learns is mostly how each model draws each subject. That is not overfitting: every score here is measured on sprites the classifier never trained on. It means the signature is tied to the subject more than to one hand. ${esc(M[byHeld[0]].name)} is the exception: it is still named ${pct(H.per_model[byHeld[0]])} of the time on an unseen subject, while the others fall to ${pct(H.per_model[byHeld[byHeld.length - 1]])}–${pct(H.per_model[byHeld[1]])}.</p>
       <div class="scroll"><table aria-label="Artist named on a familiar and an unseen subject"><thead><tr><th>Subject</th><th>Familiar subject</th><th>Unseen subject</th></tr></thead><tbody>
       ${S.map(s => `<tr><th scope="row">${esc(s.label)}</th><td>${pct(s.pooled_acc)}</td><td>${pct(H.subjects[s.id])}</td></tr>`).join('')}
       <tr><th scope="row">Mean</th><td>${pct(S.reduce((a, s) => a + s.pooled_acc, 0) / S.length)}</td><td>${pct(H.mean)}</td></tr></tbody></table></div>
@@ -453,7 +453,7 @@ function authorship() {
       <p class="note">Distinct designs out of 50 per subject. Darker cells mean more repeats.</p>${divTable}</div>
     <div class="card"><h2>Placement is not the signal either</h2>
       <p>Cropping every sprite and moving it to the top-left corner first gives ${pct(D.pooled_normalized, 1)} instead of ${pct(P.all, 1)}.</p>
-      <div class="rows">${S.map(s => dumbRow(s.label, s.pooled_normalized, s.pooled_acc, s.own.chance, s.label + ' (grey: cropped, orange: as drawn)')).join('')}</div>${axis}
+      <div class="rows">${S.map(s => dumbRow(s.label, s.pooled_normalized, s.pooled_acc, s.own.chance, s.label + ' (gray: cropped, orange: as drawn)')).join('')}</div>${axis}
       ${legend('cropped to the top-left', 'as the model placed it')}</div>
   </div></section>`;
 }
@@ -474,7 +474,7 @@ function fidelity() {
   const subjTable = `<div class="scroll"><table aria-label="Judge accuracy per subject"><thead><tr><th>Subject</th>${DS.map(d => `<th>${esc(d.name)}</th>`).join('')}</tr></thead><tbody>
     ${S.map((s, si) => `<tr><th scope="row"><a href="#${s.label.toLowerCase()}">${esc(s.label)}</a></th>${DS.map(d => { const c = d.confusion[s.id], tot = Object.values(c).reduce((a, b) => a + b, 0); return `<td>${pct((c[F.options[si]] || 0) / tot)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>`;
   return `<section class="band"><div class="wrap">
-    <h1>Haiku and Flash Lite agree that Kimi’s sprites are recognised least; who leads depends on how you count</h1>
+    <h1>Haiku and Flash Lite agree that Kimi’s sprites are recognized least; who leads depends on how you count</h1>
     <p class="note" style="margin-top:10px">Fidelity: three describer models (Haiku, Flash Lite and Mistral Small) were shown only the pixels of each distinct sprite, never the subject or the name the artist gave the character, and asked what it depicts, three times each. One judge, Phi-4, running locally, then matched every description to one of the five subjects or “none of these”. The judge is the same for all three describers, so the differences between columns come from the describers. Every artist’s ${S.length * 50} sprites were scored. Random bitmaps of the same height and pixel count show the floor.</p>
     <p class="note" style="margin-top:6px">A match means the description agrees with the subject in the artist’s prompt. It is not a verdict of right or wrong. A mismatch can mean the artist drew something that doesn’t look like the subject, or that the describer reads the sprite differently than a person would. This score can’t tell those apart.</p>
   </div></section>
@@ -483,16 +483,16 @@ function fidelity() {
       <p class="note">Share of descriptions matched to the prompted subject. Sorted by the mean of Haiku and Flash Lite; the number is Haiku’s.</p>${dlegend()}
       <div class="rows">${order.map(mi => dotRow(M[mi].name, DS.map(d => d.artists[M[mi].id].judge), `${M[mi].name}: ${DS.map(d => `${d.name} ${pct(d.artists[M[mi].id].judge)}`).join(', ')}`, rnd)).join('')}
       ${dotRow('Random bitmaps', DS.map(d => d.random.judge_correct), 'random bitmaps', null)}</div>${axis}</div>
-    <div class="card"><h2>Mistral disagrees, and Flash Lite may favour Gemini</h2><ul class="take">
+    <div class="card"><h2>Mistral disagrees, and Flash Lite may favor Gemini</h2><ul class="take">
       <li><b>Haiku and Flash Lite rank the artists alike</b> (rank correlation ${rho(0, 1).toFixed(2)}). Mistral’s ranking runs against both (${rho(0, 2).toFixed(2)} and ${rho(1, 2).toFixed(2)}), and it scores every artist within ${pct(Math.min(...per[2]))}–${pct(Math.max(...per[2]))}. It is reported, but too weak to separate the artists.</li>
       <li><b>Flash Lite rates Gemini 4 Argon ${Math.round(100 * (per[1][gem] - per[0][gem]))} points above Haiku.</b> Both are Google models, so this may be a same-family effect. Read Gemini’s Flash Lite score with that in mind.</li>
-      <li><b>Haiku shows no lift for Claude artists.</b> It rates its own model’s sprites second-lowest. Flash Lite, a Google model, rates Opus and Sonnet higher than Haiku does (Opus ${pct(per[1][mIdx('claude-opus-5-5')])} against ${pct(per[0][mIdx('claude-opus-5-5')])}), so Haiku isn’t favouring its own family.</li>
-      <li><b>Varied artists are harder to recognise.</b> Kimi never drew the same sprite twice for one subject and is recognised least; Opus repeats itself most and leads, partly on the strength of its repeated designs (see “How firm is the ranking?”).</li>
+      <li><b>Haiku shows no lift for Claude artists.</b> It rates its own model’s sprites second-lowest. Flash Lite, a Google model, rates Opus and Sonnet higher than Haiku does (Opus ${pct(per[1][mIdx('claude-opus-5-5')])} against ${pct(per[0][mIdx('claude-opus-5-5')])}), so Haiku isn’t favoring its own family.</li>
+      <li><b>Varied artists are harder to recognize.</b> Kimi never drew the same sprite twice for one subject and is recognized least; Opus repeats itself most and leads, partly on the strength of its repeated designs (see “How firm is the ranking?”).</li>
     </ul></div>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap">${table}</div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>How firm is the ranking? Kimi last holds; the lead does not</h2>
-    <p style="max-width:75ch">The headline counts a sprite as recognised only when the judge picks its exact subject, and counts every sprite, so a design an artist drew many times counts many times. Two other ways of counting test how much the ranking depends on that.</p>
+    <p style="max-width:75ch">The headline counts a sprite as recognized only when the judge picks its exact subject, and counts every sprite, so a design an artist drew many times counts many times. Two other ways of counting test how much the ranking depends on that.</p>
     <ul class="take" style="max-width:75ch">
       <li><b>Humanlike.</b> Person, plumber and robot are all humanlike figures, and “a small humanoid figure with a cap” doesn’t say which one is meant. Here a sprite of any of the three counts when the judge picks any of the three.</li>
       <li><b>Per design.</b> Each distinct design counts once per artist, however often it was drawn.</li>
@@ -504,7 +504,7 @@ function fidelity() {
     <p class="note">Bold marks the leader in each column. Rows are sorted by the headline order. Haiku and Flash Lite rank the artists alike to a degree of ${['exact', 'humanlike', 'exact_design'].map(k => spearman(D.robust.fidelity[DS[0].id][k], D.robust.fidelity[DS[1].id][k]).toFixed(2)).join(', ')} (rank correlation; exact, humanlike, per design). Mistral is left out: it barely separates the artists on any count.</p>
     <ul class="take" style="max-width:75ch">
       <li><b>Kimi is last</b> for both describers, whichever way you count.</li>
-      <li><b>The lead moves.</b> Under Flash Lite, Opus leads on the exact and humanlike counts, and is level with Gemini per design. Under Haiku, Sol overtakes Opus once humanlike picks count, and the two are level on the exact count per design. So “Opus recognised most” depends on the exact person/plumber split and on Opus’s repeated designs.</li>
+      <li><b>The lead moves.</b> Under Flash Lite, Opus leads on the exact and humanlike counts, and is level with Gemini per design. Under Haiku, Sol overtakes Opus once humanlike picks count, and the two are level on the exact count per design. So “Opus recognized most” depends on the exact person/plumber split and on Opus’s repeated designs.</li>
     </ul></div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>One that works, one that doesn’t</h2><div class="feats">
     ${featureCard('opus_crab', 'A crab every describer names', true)}
@@ -525,7 +525,7 @@ function fidelity() {
     <div class="card"><ul class="take">
       <li><b>Flash Lite’s plumber score is mostly a Mario score.</b> It names Mario in ${pct(W(1).share.plumber.mario)} of its plumber descriptions, and ${pct(W(1).plumber_matches_naming_mario)} of the descriptions matched to “a plumber” name him. Neither prompt mentions Mario, and the describers never saw the artists’ names. The Haiku artist did name 9 of its own 50 plumbers Mario, but Flash Lite names Mario for only ${pct(D.plumber_words[DS[1].id]['claude-haiku-5-5'].mario)} of Haiku’s plumbers.</li>
       <li><b>Haiku’s plumber score barely separates plumbers from people.</b> Haiku rarely names Mario (${pct(W(0).share.plumber.mario)}), but the judge reads many of its plain “humanoid figure with a cap” descriptions as a plumber. It picks “a plumber” for ${pct(W(0).plumber_pick.canonical)} of Haiku’s descriptions of person sprites, against ${pct(W(0).plumber_pick.plumber)} for plumber sprites. With Flash Lite the same comparison is ${pct(W(1).plumber_pick.canonical)} against ${pct(W(1).plumber_pick.plumber)}.</li>
-      <li><b>Crabs and frogs read as aliens and Space Invaders.</b> Haiku says “alien” in ${pct(W(0).share.crab.alien)} of its crab descriptions and ${pct(W(0).share.frog.alien)} of its frog ones. Flash Lite mentions Space Invaders in ${pct(W(1).share.crab['space invader'])} and ${pct(W(1).share.frog['space invader'])} of them. To these describers, a one-colour, 8-pixel-wide creature with legs is first of all an arcade alien.</li>
+      <li><b>Crabs and frogs read as aliens and Space Invaders.</b> Haiku says “alien” in ${pct(W(0).share.crab.alien)} of its crab descriptions and ${pct(W(0).share.frog.alien)} of its frog ones. Flash Lite mentions Space Invaders in ${pct(W(1).share.crab['space invader'])} and ${pct(W(1).share.frog['space invader'])} of them. To these describers, a one-color, 8-pixel-wide creature with legs is first of all an arcade alien.</li>
     </ul></div>
   </div></section>`;
 }
@@ -552,7 +552,7 @@ function subject(s) {
   const M = D.models, O = s.own, F = D.fidelity, DS = F.describers, right = SUBJ_TEXT(s.id);
   const fall = DS.map(d => { const c = d.confusion[s.id], t = Object.values(c).reduce((a, b) => a + b, 0); return (c[right] || 0) / t; });
   const order = M.map((m, mi) => mi).sort((a, b) => O.per_model[b] - O.per_model[a]);
-  const scoreTable = `<div class="scroll"><table aria-label="Authorship and fidelity per artist"><thead><tr><th>Artist</th><th>Artist named</th>${DS.map(d => `<th>Recognised as ${esc(right)} (${esc(d.name.split(' ').slice(-2).join(' '))})</th>`).join('')}<th>Distinct of 50</th></tr></thead><tbody>
+  const scoreTable = `<div class="scroll"><table aria-label="Authorship and fidelity per artist"><thead><tr><th>Artist</th><th>Artist named</th>${DS.map(d => `<th>Recognized as ${esc(right)} (${esc(d.name.split(' ').slice(-2).join(' '))})</th>`).join('')}<th>Distinct of 50</th></tr></thead><tbody>
     ${order.map(mi => `<tr><th scope="row">${esc(M[mi].name)}</th><td>${pct(O.per_model[mi])}</td>${DS.map((d, di) => `<td>${pct(fjudge(di, M[mi].id, s.id))}</td>`).join('')}<td>${s.diversity[mi].distinct}</td></tr>`).join('')}</tbody></table></div>`;
   const mixes = DS.map(d => {
     const c = d.confusion[s.id], tot = Object.values(c).reduce((a, b) => a + b, 0);
@@ -566,7 +566,7 @@ function subject(s) {
     const top = mine[0], nm = top && top.name[m.id];
     return `<div class="model"><div class="mhead"><h3>${esc(m.name)}</h3>
       <span class="big">${pct(O.per_model[mi])}</span><span class="s">artist named</span>
-      <span class="big">${pct(fjudge(0, m.id, s.id))} / ${pct(fjudge(1, m.id, s.id))}</span><span class="s">recognised as ${esc(right)} (Haiku / Flash Lite)</span>
+      <span class="big">${pct(fjudge(0, m.id, s.id))} / ${pct(fjudge(1, m.id, s.id))}</span><span class="s">recognized as ${esc(right)} (Haiku / Flash Lite)</span>
       <span class="s">${s.diversity[mi].distinct} distinct designs in 50${top.by[mi] > 1 ? `, the most-drawn ${top.by[mi]} times${nm ? ` (“${esc(nm)}”)` : ''}` : ''}</span></div>
       <div class="wall">${mine.map(d => `<div class="cell" title="${esc(d.name[m.id] || '')}${d.name[m.id] ? ', ' : ''}${d.by[mi]} of 50">${sprite(d.rows, 3)}<span class="n${d.by[mi] > 1 ? ' rep' : ''}">${d.by[mi] > 1 ? '×' + d.by[mi] : ''}</span></div>`).join('')}</div></div>`;
   }).join('');
@@ -575,14 +575,14 @@ function subject(s) {
     ${DS.map(d => `<ol aria-label="${esc(d.name)}">${(e.by[d.id] || []).map(x => `<li><i class="${x.pick === right ? 'y' : 'n'}">${x.pick === right ? '✓' : '✗'}</i>${esc(x.text)}<small>judge: ${esc(x.pick)} · cosine to “${esc(right)}” ${x.cos.toFixed(2)}${x.best !== right ? `, closest “${esc(x.best)}”` : ''}</small></li>`).join('')}</ol>`).join('')}</div>`).join('');
   const conf = confusions(O.confusion, 3);
   return `<section class="band"><div class="wrap">
-    <h1>${esc(s.label)}: artist named ${pct(O.all, 1)} of the time; recognised as ${esc(right)} ${pct(fall[0])} (Haiku) and ${pct(fall[1])} (Flash Lite)</h1>
+    <h1>${esc(s.label)}: artist named ${pct(O.all, 1)} of the time; recognized as ${esc(right)} ${pct(fall[0])} (Haiku) and ${pct(fall[1])} (Flash Lite)</h1>
     <p class="note" style="margin-top:10px">${s.samples} sprites, ${s.distinct} distinct designs, ${s.shared} drawn by more than one model. Authorship uses the classifier trained on ${esc(s.label.toLowerCase())}s alone (the all-subjects classifier gets ${pct(s.pooled_acc, 1)} here; chance ${pct(O.chance, 1)}).</p>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><h2>Both scores, per artist</h2>
-    <p class="note">“Artist named”: the share of the artist’s 50 ${esc(s.label.toLowerCase())}s whose artist the classifier named correctly. “Recognised”: the share of descriptions the judge matched to “${esc(right)}”.</p>${scoreTable}</div></section>
+    <p class="note">“Artist named”: the share of the artist’s 50 ${esc(s.label.toLowerCase())}s whose artist the classifier named correctly. “Recognized”: the share of descriptions the judge matched to “${esc(right)}”.</p>${scoreTable}</div></section>
   <section class="band" style="padding-top:0"><div class="wrap grid">
     <div class="card"><h2>Authorship mix-ups</h2><p class="note">Most often: ${conf.map(c => `${esc(M[c.i].name)} taken for ${esc(M[c.j].name)} (${c.n})`).join(', ')}.</p>${heat(O.confusion, 'Confusion matrix, ' + s.label)}</div>
-    <div class="card"><h2>What the judge picked</h2><p class="note">Every description of this subject’s sprites, per describer. Orange is “${esc(right)}”; grey shades are the other picks, largest first.</p>${mixes}</div>
+    <div class="card"><h2>What the judge picked</h2><p class="note">Every description of this subject’s sprites, per describer. Orange is “${esc(right)}”; gray shades are the other picks, largest first.</p>${mixes}</div>
   </div></section>
   <section class="band" style="padding-top:0"><div class="wrap"><div class="card"><h2>${esc(WORD_HEAD[s.id] || 'The words used most for each artist')}</h2>
     ${WORD_NOTE[s.id] ? `<div class="wnote"><p>${WORD_NOTE[s.id]()}</p>${(WORD_SIDE[s.id] || []).map(x => `<figure class="wside">${sprite(x.rows, 5)}<figcaption><b>${esc(D.models[mIdx(x.artist)].name)}</b>, “${esc(x.name)}”<br><span class="note">${esc(x.describer)}: “${esc(x.text)}”</span></figcaption></figure>`).join('')}</div>` : ''}
