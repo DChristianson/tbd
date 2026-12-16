@@ -1,0 +1,11 @@
+# GitHub Pages settings for the docs/ folder.
+# Pages serves docs/ from main: https://dchristianson.github.io/tbd/
+title: "TBD: the TIA Benchmark Dojo"
+description: AI models write Atari 2600 programs, and a cycle-accurate simulator checks what they draw.
+theme: jekyll-theme-primer
+
+# Working documents stay in the repository but get no page.
+exclude:
+  - plan/
+  - design/
+  - notes/
