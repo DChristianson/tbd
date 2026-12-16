@@ -7,7 +7,7 @@ Add `robust` to the report's data file: three checks on how far the headline sco
    logistic regression on the 128 pixels as written.
 2. Humanlike (fidelity). Person, plumber and robot are all humanlike figures, and a description
    such as "a small humanoid figure with a cap" does not say which one is meant. Here a sprite of
-   any of the three counts as recognised when the judge picks any of the three. Crabs and frogs
+   any of the three counts as recognized when the judge picks any of the three. Crabs and frogs
    still need their own subject.
 3. Per distinct design (fidelity). The headline counts every sprite, so a design an artist drew
    many times counts many times. Here each distinct design counts once per artist.
