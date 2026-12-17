@@ -2,10 +2,9 @@
 // owner's other GitHub Pages sites. A copy served from anywhere else (a local
 // build, file://, a fork's own Pages) loads nothing and sends nothing.
 //
-// Consent defaults to denied, and the site has no banner that grants it. With
-// analytics_storage denied, the tag sets no cookies and sends only cookieless
-// pings: a page view with no id that ties visits together. The ad_* settings
-// are denied too, and Google signals and ad personalization are off.
+// The site only counts visits. Analytics storage is granted, so the tag sets
+// its first-party _ga cookies and tells visits apart. Every ad setting is
+// denied, and Google signals and ad personalization are off.
 //
 // What it sends is the page's address without its query or hash, its title,
 // and what Google's tag collects about any visit (browser, screen, rough
@@ -17,12 +16,13 @@
   window.gtag = function () {
     window.dataLayer.push(arguments);
   };
-  // The consent default has to be queued before 'js' and 'config'.
+  // Google's default is everything granted, so the ad settings are denied
+  // here. This has to be queued before 'js' and 'config'.
   window.gtag('consent', 'default', {
     ad_storage: 'denied',
     ad_user_data: 'denied',
     ad_personalization: 'denied',
-    analytics_storage: 'denied',
+    analytics_storage: 'granted',
   });
   window.gtag('js', new Date());
   window.gtag('config', id, {
