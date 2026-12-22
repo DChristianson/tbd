@@ -28,3 +28,5 @@ effort: high
 retries: 3
 timeout: 1800
 parallel: 1
+# The most this experiment may spend, in dollars (set on 2026-12-22; tbd.eval.spend).
+budget_usd: 11
