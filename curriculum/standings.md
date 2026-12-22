@@ -1,0 +1,250 @@
+# Standings
+
+Generated 2026-12-07 by `python -m tbd.curriculum.standings`; do not edit by hand. Every attempt is regraded under the checks in tasks/ today (racer-check 052a45b2605d). A challenge counts as passed when any of its samples passed. See curriculum/README.md.
+
+| Model | Status | Tier | Best condition on its tier | Challenges passed | Samples passed | Meets promotion bar |
+|---|---|---|---|---|---|---|
+| Claude Opus 5.5 | student | 1 | first try, no notes | 1 / 9 | 5 / 5 | no |
+| Claude Sonnet 5.5 | student | 1 | first try, no notes | 1 / 9 | 1 / 5 | no |
+| Claude Haiku 5.5 | student | 1 | first try, no notes | 1 / 9 | 6 / 10 | no |
+| Qwen 3.6, 27B | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 30 / 90 | yes |
+| Qwen 3 Coder, 30B | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
+| Qwen 2.5 Coder, 14B | student | 1 | first try, no notes | 0 / 9 | 0 / 31 | no |
+| Qwen 2.5 Coder, 7B | student | 1 | first try, no notes | 0 / 9 | 0 / 13 | no |
+| GLM 4.7 Flash | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
+| Llama 3.1, 8B | student | 1 | first try, no notes | 0 / 9 | 0 / 20 | no |
+| Sol 6.2 | candidate | 1 | no runs yet | | | |
+| Sol 6.1 | candidate | 1 | no runs yet | | | |
+| Terra 6.1 | candidate | 1 | no runs yet | | | |
+| Kimi K2.7 Code | candidate | 1 | no runs yet | | | |
+| Kimi K3.1 Pro | candidate | 1 | no runs yet | | | |
+| Gemini 4 Argon | candidate | 1 | no runs yet | | | |
+| Grok 4.7 | candidate | 1 | no runs yet | | | |
+
+## Claude Opus 5.5
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 5 / 5 | 5 / 5 |
+
+
+## Claude Sonnet 5.5
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 1 / 5 | 1 / 5 |
+
+
+## Claude Haiku 5.5
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 6 / 10 | 6 / 10 |
+
+
+## Qwen 3.6, 27B
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 4 / 10 | 0 / 10 |
+| tier1/blue | 9 / 10 | 1 / 10 |
+| tier1/canonical | 5 / 10 | 0 / 10 |
+| tier1/cycle | 1 / 10 | 0 / 10 |
+| tier1/pal | 0 / 10 | 0 / 10 |
+| tier1/split-lr | 0 / 10 | 0 / 10 |
+| tier1/split-tb | 6 / 10 | 0 / 10 |
+| tier1/sweep | 5 / 10 | 0 / 10 |
+| tier1/sweep-bar | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8, syntax fixer**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 0 / 1 | 0 / 1 |
+| tier1/canonical | 0 / 1 | 0 / 1 |
+
+**retries (4 attempts), contributed notes 87cc40d93016**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 1 / 1 | 0 / 1 |
+
+**retries (4 attempts), contributed notes 88161d137c51**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 1 / 5 | 0 / 5 |
+| tier1/canonical | 1 / 5 | 0 / 5 |
+| tier1/split-lr | 0 / 5 | 0 / 5 |
+
+**retries (4 attempts), contributed notes 8feb92c49d1e, syntax fixer**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 1 / 1 | 0 / 1 |
+| tier1/canonical | 0 / 1 | 0 / 1 |
+
+**retries (4 attempts), contributed notes b01b2c97975c**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 1 | 0 / 1 |
+
+**retries (4 attempts), contributed notes da5951290752**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 1 | 0 / 1 |
+
+**retries (4 attempts), no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 0 / 5 | 0 / 5 |
+| tier1/canonical | 0 / 16 | 0 / 16 |
+| tier1/split-lr | 0 / 2 | 0 / 2 |
+
+**retries (4 attempts), no notes, syntax fixer**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 0 / 1 | 0 / 1 |
+| tier1/canonical | 0 / 1 | 0 / 1 |
+
+
+## Qwen 3 Coder, 30B
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+
+## Qwen 2.5 Coder, 14B
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 0 / 3 | 0 / 3 |
+| tier1/canonical | 0 / 16 | 0 / 16 |
+| tier1/cycle | 0 / 3 | 0 / 3 |
+| tier1/pal | 0 / 3 | 0 / 3 |
+| tier1/split-lr | 0 / 3 | 0 / 3 |
+| tier1/split-tb | 0 / 3 | 0 / 3 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 0 / 4 | 0 / 4 |
+| tier1/canonical | 0 / 16 | 0 / 16 |
+| tier1/cycle | 0 / 3 | 0 / 3 |
+| tier1/pal | 0 / 3 | 0 / 3 |
+| tier1/split-lr | 0 / 3 | 0 / 3 |
+| tier1/split-tb | 0 / 3 | 0 / 3 |
+
+
+## Qwen 2.5 Coder, 7B
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 13 | 0 / 13 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 13 | 0 / 13 |
+
+
+## GLM 4.7 Flash
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+
+## Llama 3.1, 8B
+
+**first try, no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 0 / 3 | 0 / 3 |
+| tier1/canonical | 0 / 16 | 0 / 16 |
+| tier1/cycle | 0 / 1 | 0 / 1 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 10 | 0 / 10 |
+
+**retries (4 attempts), no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/blue | 0 / 3 | 0 / 3 |
+| tier1/canonical | 0 / 16 | 0 / 16 |
+
+**retries (6 attempts), no notes**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/canonical | 0 / 1 | 0 / 1 |

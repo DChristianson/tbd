@@ -1,0 +1,178 @@
+# The roster: every model the curriculum tracks (curriculum/README.md).
+# Change it by PR. A status change names the bead or PR that decided it.
+#
+# Bootstrapped on 2026-12-07 (bead tbd-kip.4) from the runs we already had.
+# Models with technical runs here are students at Tier 1. Frontier models we
+# know only from outside results (external.toml) or from the art and game
+# tasks are candidates: the scout's human gate decides whether they train.
+
+# ---------------------------------------------------------------- students
+
+[[model]]
+id = "claude-opus-5.5"
+name = "Claude Opus 5.5"
+open_weights = false
+runs_as = ["claude-opus-5-5", "anthropic/claude-opus-5.5"]
+status = "student"
+tier = 1
+since = 2026-11-15
+decided_by = "tbd-kip.4"
+
+[[model]]
+id = "claude-sonnet-5.5"
+name = "Claude Sonnet 5.5"
+open_weights = false
+runs_as = ["claude-sonnet-5-5", "anthropic/claude-sonnet-5.5"]
+status = "student"
+tier = 1
+since = 2026-11-15
+decided_by = "tbd-kip.4"
+
+[[model]]
+id = "claude-haiku-5.5"
+name = "Claude Haiku 5.5"
+open_weights = false
+runs_as = ["claude-haiku-5-5", "anthropic/claude-haiku-5.5"]
+status = "student"
+tier = 1
+since = 2026-11-15
+decided_by = "tbd-kip.4"
+
+[[model]]
+id = "qwen3.6-27b"
+name = "Qwen 3.6, 27B"
+open_weights = true
+runs_as = ["qwen3.6:27b"]
+status = "student"
+tier = 1
+since = 2026-12-01
+decided_by = "tbd-kip.4"
+
+[[model]]
+id = "qwen3-coder-30b"
+name = "Qwen 3 Coder, 30B"
+open_weights = true
+runs_as = ["qwen3-coder"]
+status = "student"
+tier = 1
+since = 2026-12-01
+decided_by = "tbd-kip.4"
+
+[[model]]
+id = "qwen2.5-coder-14b"
+name = "Qwen 2.5 Coder, 14B"
+open_weights = true
+runs_as = ["qwen2.5-coder:14b"]
+status = "student"
+tier = 1
+since = 2026-12-01
+decided_by = "tbd-kip.4"
+
+[[model]]
+id = "qwen2.5-coder-7b"
+name = "Qwen 2.5 Coder, 7B"
+open_weights = true
+runs_as = ["qwen2.5-coder"]
+status = "student"
+tier = 1
+since = 2026-12-01
+decided_by = "tbd-kip.4"
+
+[[model]]
+id = "glm-4.7-flash"
+name = "GLM 4.7 Flash"
+open_weights = true
+runs_as = ["glm-4.7-flash"]
+status = "student"
+tier = 1
+since = 2026-12-01
+decided_by = "tbd-kip.4"
+
+[[model]]
+id = "llama3.1-8b"
+name = "Llama 3.1, 8B"
+open_weights = true
+runs_as = ["llama3.1"]
+status = "student"
+tier = 1
+since = 2026-12-01
+decided_by = "tbd-kip.4"
+
+# ---------------------------------------------------------------- candidates
+
+[[model]]
+id = "gpt-6.2-sol"
+name = "Sol 6.2"
+open_weights = false
+runs_as = ["openai/gpt-6.2-sol"]
+status = "candidate"
+tier = 1
+since = 2026-12-07
+decided_by = "tbd-kip.4"
+note = "Metergraph: 9 of 9 Tier 1 problems."
+
+[[model]]
+id = "gpt-6.1-sol"
+name = "Sol 6.1"
+open_weights = false
+runs_as = ["openai/gpt-6.1-sol"]
+status = "candidate"
+tier = 1
+since = 2026-12-07
+decided_by = "tbd-kip.4"
+note = "Metergraph: 9 of 9 Tier 1 problems."
+
+[[model]]
+id = "gpt-6.1-terra"
+name = "Terra 6.1"
+open_weights = false
+runs_as = ["openai/gpt-6.1-terra"]
+status = "candidate"
+tier = 1
+since = 2026-12-07
+decided_by = "tbd-kip.4"
+note = "Metergraph: 9 of 9 Tier 1 problems."
+
+[[model]]
+id = "kimi-k2.7-code"
+name = "Kimi K2.7 Code"
+open_weights = true
+runs_as = ["moonshotai/kimi-k2.7-code"]
+status = "candidate"
+tier = 1
+since = 2026-12-07
+decided_by = "tbd-kip.4"
+note = "Metergraph: 8 of 9 Tier 1 problems."
+
+[[model]]
+id = "kimi-k3.1-pro"
+name = "Kimi K3.1 Pro"
+open_weights = false
+runs_as = ["moonshotai/kimi-k3.1-pro"]
+status = "candidate"
+tier = 1
+since = 2026-12-07
+decided_by = "tbd-kip.4"
+note = "Has only full-game runs here."
+
+[[model]]
+id = "gemini-4-argon"
+name = "Gemini 4 Argon"
+open_weights = false
+runs_as = ["google/gemini-4-argon"]
+status = "candidate"
+tier = 1
+since = 2026-12-07
+decided_by = "tbd-kip.4"
+note = "Has only sprite and full-game runs here."
+
+[[model]]
+id = "grok-4.7"
+name = "Grok 4.7"
+open_weights = false
+runs_as = ["x-ai/grok-4.7"]
+status = "candidate"
+tier = 1
+since = 2026-12-07
+decided_by = "tbd-kip.4"
+note = "Has only sprite and full-game runs here."

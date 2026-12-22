@@ -1,0 +1,1294 @@
+{
+ "generated": "2026-12-07",
+ "toolchain": {
+  "dasm": "2.20.14.1",
+  "racer_check": "052a45b2605d"
+ },
+ "tiers": {
+  "1": [
+   "bands",
+   "blue",
+   "canonical",
+   "cycle",
+   "pal",
+   "split-lr",
+   "split-tb",
+   "sweep",
+   "sweep-bar"
+  ],
+  "2": [
+   "canonical",
+   "flag",
+   "gate",
+   "stripes",
+   "tiles",
+   "two-words",
+   "word"
+  ],
+  "3": [
+   "ball",
+   "canonical",
+   "diagonal",
+   "flicker",
+   "four-objects",
+   "missile",
+   "paddles",
+   "ship-in-front",
+   "two-colors-apart",
+   "two-colors-flicker",
+   "two-colors-sides",
+   "vertical",
+   "zones"
+  ],
+  "4": [
+   "canonical",
+   "two-joysticks"
+  ],
+  "5": [
+   "canonical"
+  ],
+  "6": [
+   "ball-and-tune",
+   "canonical"
+  ],
+  "7": [
+   "canonical",
+   "counter",
+   "two-scores"
+  ],
+  "8": [
+   "canonical",
+   "two-paddles"
+  ]
+ },
+ "models": {
+  "claude-opus-5.5": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 5,
+       "passed": 5,
+       "first_passed": 5,
+       "sources": [
+        "case0-first-run"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 1,
+       "all_samples": 1,
+       "samples": 5,
+       "samples_passed": 5,
+       "canonical_passed": true,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 0
+  },
+  "claude-sonnet-5.5": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 5,
+       "passed": 1,
+       "first_passed": 1,
+       "sources": [
+        "case0-first-run"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 1,
+       "all_samples": 0,
+       "samples": 5,
+       "samples_passed": 1,
+       "canonical_passed": true,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 0
+  },
+  "claude-haiku-5.5": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 6,
+       "first_passed": 6,
+       "sources": [
+        "case0-first-run",
+        "case0-haiku-64k"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 1,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 6,
+       "canonical_passed": true,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 0
+  },
+  "qwen3.6-27b": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-pod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/bands": {
+       "samples": 10,
+       "passed": 4,
+       "first_passed": 0,
+       "sources": [
+        "t1-qwen3.6-t2/20261204T0744Z-ed1866"
+       ]
+      },
+      "tier1/blue": {
+       "samples": 10,
+       "passed": 9,
+       "first_passed": 1,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 5,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 10,
+       "passed": 1,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      },
+      "tier1/pal": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      },
+      "tier1/split-tb": {
+       "samples": 10,
+       "passed": 6,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      },
+      "tier1/sweep": {
+       "samples": 10,
+       "passed": 5,
+       "first_passed": 0,
+       "sources": [
+        "t1-qwen3.6-t2/20261204T0744Z-ed1866"
+       ]
+      },
+      "tier1/sweep-bar": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-qwen3.6-t2/20261204T0744Z-ed1866"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 9,
+       "passed": 6,
+       "all_samples": 0,
+       "samples": 90,
+       "samples_passed": 30,
+       "canonical_passed": true,
+       "meets_promotion": true,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": true,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8, syntax fixer",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-romfact-qwen3.6-runpod"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-romfact-qwen3.6-runpod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 2,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 2,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "87cc40d93016",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 87cc40d93016",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 1,
+       "passed": 1,
+       "first_passed": 0,
+       "sources": [
+        "t1-runpod-qwen3.6-27b-facts13-try"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 1,
+       "all_samples": 1,
+       "samples": 1,
+       "samples_passed": 1,
+       "canonical_passed": true,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "88161d137c51",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 88161d137c51",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 5,
+       "passed": 1,
+       "first_passed": 0,
+       "sources": [
+        "t1-facts-qwen3.6-runpod"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 5,
+       "passed": 1,
+       "first_passed": 0,
+       "sources": [
+        "t1-facts-qwen3.6-runpod"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 5,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-facts-qwen3.6-runpod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 3,
+       "passed": 2,
+       "all_samples": 0,
+       "samples": 15,
+       "samples_passed": 2,
+       "canonical_passed": true,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "8feb92c49d1e",
+     "fix_syntax": true,
+     "label": "retries (4 attempts), contributed notes 8feb92c49d1e, syntax fixer",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 1,
+       "passed": 1,
+       "first_passed": 0,
+       "sources": [
+        "t1-fixer-qwen3.6-runpod"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-fixer-qwen3.6-runpod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 2,
+       "passed": 1,
+       "all_samples": 1,
+       "samples": 2,
+       "samples_passed": 1,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "b01b2c97975c",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes b01b2c97975c",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-runpod-qwen3.6-27b-facts12-try"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 1,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "da5951290752",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes da5951290752",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-runpod-qwen3.6-27b-facts-try"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 1,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "retries (4 attempts), no notes",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 5,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-facts-qwen3.6-runpod"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 16,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-tf/20261201T0543Z-f3485f",
+        "t1-facts-qwen3.6-runpod",
+        "t1-runpod-qwen3.6-27b-try"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 2,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-facts-qwen3.6-runpod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 3,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 23,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": true,
+     "label": "retries (4 attempts), no notes, syntax fixer",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-fixer-qwen3.6-runpod"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-fixer-qwen3.6-runpod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 2,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 2,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 1
+  },
+  "qwen3-coder-30b": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-pod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "retries (4 attempts), no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-tf/20261201T0543Z-f3485f"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 0
+  },
+  "qwen2.5-coder-14b": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 16,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-pod",
+        "t1-baseline-runpod",
+        "t1-canonical-local-3s"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod",
+        "t1-baseline-runpod-retry"
+       ]
+      },
+      "tier1/pal": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod"
+       ]
+      },
+      "tier1/split-tb": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 6,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 31,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "retries (4 attempts), no notes",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 4,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod",
+        "t1-baseline-runpod-retry"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 16,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod",
+        "t1-baseline-tf/20261201T0543Z-f3485f",
+        "t1-canonical-local-3s-feedback"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod",
+        "t1-baseline-runpod-retry"
+       ]
+      },
+      "tier1/pal": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod"
+       ]
+      },
+      "tier1/split-tb": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-runpod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 6,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 32,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 0
+  },
+  "qwen2.5-coder-7b": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 13,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-pod",
+        "t1-canonical-local-3s"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 13,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "retries (4 attempts), no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 13,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-tf/20261201T0543Z-f3485f",
+        "t1-canonical-local-3s-feedback"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 13,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 0
+  },
+  "glm-4.7-flash": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-pod"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "retries (4 attempts), no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-tf/20261201T0543Z-f3485f"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 0
+  },
+  "llama3.1-8b": {
+   "conditions": [
+    {
+     "mode": "one-shot",
+     "budget": 1,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "first try, no notes",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 16,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "case0-2samples",
+        "t1-baseline",
+        "t1-baseline-pod",
+        "t1-canonical-local-3s"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 3,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 20,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline-facts/20261201T2205Z-dc992a"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 10,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "retries (4 attempts), no notes",
+     "challenges": {
+      "tier1/blue": {
+       "samples": 3,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 16,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "t1-baseline",
+        "t1-baseline-tf/20261201T0543Z-f3485f",
+        "t1-canonical-local-3s-feedback"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 2,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 19,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 6,
+     "facts": "none",
+     "fact_snapshot": null,
+     "fix_syntax": false,
+     "label": "retries (6 attempts), no notes",
+     "challenges": {
+      "tier1/canonical": {
+       "samples": 1,
+       "passed": 0,
+       "first_passed": 0,
+       "sources": [
+        "case0-feedback"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 1,
+       "passed": 0,
+       "all_samples": 0,
+       "samples": 1,
+       "samples_passed": 0,
+       "canonical_passed": false,
+       "meets_promotion": false,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 0
+  },
+  "gpt-6.2-sol": {
+   "conditions": [],
+   "highest_tier_met": 0
+  },
+  "gpt-6.1-sol": {
+   "conditions": [],
+   "highest_tier_met": 0
+  },
+  "gpt-6.1-terra": {
+   "conditions": [],
+   "highest_tier_met": 0
+  },
+  "kimi-k2.7-code": {
+   "conditions": [],
+   "highest_tier_met": 0
+  },
+  "kimi-k3.1-pro": {
+   "conditions": [],
+   "highest_tier_met": 0
+  },
+  "gemini-4-argon": {
+   "conditions": [],
+   "highest_tier_met": 0
+  },
+  "grok-4.7": {
+   "conditions": [],
+   "highest_tier_met": 0
+  }
+ },
+ "skipped_tasks": {
+  "design1/canonical": 16,
+  "design1/crab": 18,
+  "design1/frog": 16,
+  "design1/plumber": 16,
+  "design1/robot": 16,
+  "design3/canonical": 6,
+  "design3/caveman": 4,
+  "design3/robot": 4,
+  "t6/canonical": 4,
+  "t6/crab": 4,
+  "t6/frog": 4,
+  "t6/plumber": 4,
+  "t6/robot": 4
+ }
+}

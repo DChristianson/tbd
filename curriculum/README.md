@@ -1,0 +1,130 @@
+# Curriculum
+
+The curriculum tracks which models we are training, which technical tier each
+one has reached, and what their runs have taught us. Before it existed, results
+lived in local experiment folders and in tables written by hand in
+`docs/results.md`, so nobody could see at a glance where each model stood.
+
+Everything here is a file in git, so every change goes through a PR and keeps
+its history. The published page, built from these files, is the
+[leaderboard](https://dchristianson.github.io/tbd/leaderboard/).
+
+The work that builds and runs the curriculum is tracked in the beads epic
+`tbd-kip`.
+
+## Files
+
+| File | Edited by | What it holds |
+|---|---|---|
+| `models.toml` | people, by PR | The roster: every model we track, its status and its current tier |
+| `findings.toml` | the review loop, by PR | What a review learned from a training cycle, with evidence |
+| `external.toml` | people, by PR | Results that others measured, shown beside ours and never pooled with them |
+| `policy.toml` | people, by PR | The promotion bar, the stop rule, the budget caps and the scout's filters |
+| `standings.json`, `standings.md` | `python -m tbd.curriculum.standings` | Every roster model's scores, computed from saved runs. Never edit them by hand |
+
+The loaders in `src/tbd/curriculum/roster.py` validate all four hand-edited files, and
+`tests/test_curriculum.py` runs them on every PR, so a bad edit fails a test
+before it reaches a run.
+
+### models.toml
+
+```toml
+[[model]]
+id = "qwen3.6-27b"               # lower case, digits, '.' and '-'; unique
+name = "Qwen 3.6, 27B"           # as readers see it
+open_weights = true
+runs_as = ["qwen3.6:27b"]        # every model string saved runs record for it
+status = "student"               # candidate | student | stopped | graduated
+tier = 1                         # the tier it is training on, 1 to 8
+since = 2026-12-01               # when it took this status
+decided_by = "tbd-kip.4"         # the bead or PR that decided it
+note = "optional, one line"
+```
+
+- A **candidate** is waiting for a person to approve training it.
+- A **student** is training on its tier.
+- A **stopped** model has stopped responding to new facts and harness changes
+  at its tier, under the stop rule in `policy.toml`.
+- A **graduated** model has met the promotion bar on the highest tier.
+
+`runs_as` connects the roster to saved runs. The same model can appear under
+several strings, such as `claude-haiku-5-5` through the Anthropic API and
+`anthropic/claude-haiku-5.5` through OpenRouter. A string may belong to only
+one model. If a saved technical run names a model string that no entry lists,
+the standings command stops with an error, so that the roster cannot silently
+leave a model out.
+
+### findings.toml
+
+```toml
+[[finding]]
+id = "N001"                       # N + digits, never reused
+models = ["qwen3.6-27b"]          # roster ids
+tier = 1
+kind = "failure"                  # failure | success
+pattern = "One sentence on what the programs did."
+evidence = ["<experiment>/<run>/<job>/sample-03/attempt-2"]   # at least one
+outcome = "open"                  # open | fact:F019 | bead:tbd-xxx | dropped: <reason>
+```
+
+A finding must cite saved attempts. Its outcome records what came of it: a
+fact, a bead for a harness change, or the reason it was dropped.
+
+### external.toml
+
+Each `[[result]]` names a roster model, the source and date, the tier, the
+challenges passed out of those tried, and how many samples and attempts each
+challenge had. These results come from someone else's setup, so the page
+shows them in their own table.
+
+## How standings are computed
+
+```bash
+python -m tbd.curriculum.standings --experiments <path to experiments/>
+```
+
+The command reads every saved job, keeps the technical tier challenges, and
+writes `standings.json` and `standings.md`. Three of its rules are choices that
+a reviewer should know about:
+
+- **Every attempt is regraded under today's checks.** A check file can change
+  after a run. For example, the checks started to accept black outside the
+  picture on 5 Dec 2026. Standings compare models under one set of rules, so
+  the command grades each attempt's saved program again. An attempt that timed
+  out or hit a server error stays failed. Regrades are cached under
+  `experiments/_curriculum/`, so a second run only grades what is new.
+- **Old task ids count only when the prompt is unchanged.** A run of an
+  archived id, such as `t1/blue` or `t2/canonical`, counts towards the tier
+  challenge whose prompt is byte for byte the same (`tier1/blue`,
+  `tier1/sweep`). A run whose prompt has since changed is left out, because
+  its model answered a different question.
+- **Conditions are never pooled.** A condition is the mode (first try or
+  retries), the number of attempts, the notes given with their snapshot, and
+  whether the syntax fixer was on. Runs that share a condition are pooled even
+  if other settings differ, such as the context size or the machine.
+
+A challenge counts as passed when any of its samples passed. A condition
+**meets the promotion bar** for a tier when it passes the tier's canonical
+challenge and at least `min_share` of the tier's challenges. The page and
+`standings.md` show each model's best condition on its current tier.
+
+Experiment folders that match `exclude_experiments` in `policy.toml` are left
+out. These are the dry runs, which check a configuration with a sample or two.
+
+## Publishing
+
+`python -m tbd.curriculum.site` writes the leaderboard page into
+`docs/leaderboard/`. GitHub Pages already serves `docs/` from `main`, so the
+page is published with the rest of the site when it is merged, and it carries
+the same analytics tag as the other pages. Rebuild it in the same PR as any
+change to this folder: a test fails when the committed page differs from what
+these files build. The page is built only from the committed files in this
+folder, so it needs no tools, secrets or saved runs. `standings.json` holds scores, condition labels and
+experiment names. It holds no prompts, replies, endpoints or keys.
+
+## Credits
+
+Thanks to the Atari 2600 homebrew community, whose knowledge this work builds
+on, and to the projects it depends on: DASM, Stella, batari Basic, and racer
+and its contributors, whose checker grades every attempt. Thanks also to
+Metergraph for testing independently.

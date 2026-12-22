@@ -20,6 +20,12 @@ TASK_ARCHIVE = TASKS / "archive"
 # The fact store: facts/*.toml (facts/README.md).
 FACTS = ROOT / "facts"
 
+# The curriculum: roster, findings, policy and standings (curriculum/README.md).
+CURRICULUM = ROOT / "curriculum"
+
+# Saved eval runs (gitignored; runs are never deleted or overwritten).
+EXPERIMENTS = ROOT / "experiments"
+
 # DASM's vcs.h / macro.h (GPL-2.0-or-later; see its NOTICE.md).
 HEADERS = ROOT / "vendor" / "atari2600"
 
