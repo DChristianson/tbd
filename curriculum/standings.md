@@ -1,6 +1,6 @@
 # Standings
 
-Generated 2026-12-07 by `python -m tbd.curriculum.standings`; do not edit by hand. Every attempt is regraded under the checks in tasks/ today (racer-check 052a45b2605d). A challenge counts as passed when any of its samples passed. See curriculum/README.md.
+Generated 2026-12-22 by `python -m tbd.curriculum.standings`; do not edit by hand. Every attempt is regraded under the checks in tasks/ today (racer-check 052a45b2605d). A challenge counts as passed when any of its samples passed. See curriculum/README.md.
 
 | Model | Status | Tier | Best condition on its tier | Challenges passed | Samples passed | Meets promotion bar |
 |---|---|---|---|---|---|---|
@@ -13,6 +13,12 @@ Generated 2026-12-07 by `python -m tbd.curriculum.standings`; do not edit by han
 | Qwen 2.5 Coder, 7B | student | 1 | first try, no notes | 0 / 9 | 0 / 13 | no |
 | GLM 4.7 Flash | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
 | Llama 3.1, 8B | student | 1 | first try, no notes | 0 / 9 | 0 / 20 | no |
+| Claude Opus 5.6 | candidate | 1 | no runs yet | | | |
+| Claude Sonnet 5.6 | candidate | 1 | no runs yet | | | |
+| GPT-6.3 Astra | candidate | 1 | no runs yet | | | |
+| Gemini 4 Carbon | candidate | 1 | no runs yet | | | |
+| Gemini 4 Neon | candidate | 1 | no runs yet | | | |
+| Claude Fable 5.2 | candidate | 1 | no runs yet | | | |
 | Sol 6.2 | candidate | 1 | no runs yet | | | |
 | Sol 6.1 | candidate | 1 | no runs yet | | | |
 | Terra 6.1 | candidate | 1 | no runs yet | | | |

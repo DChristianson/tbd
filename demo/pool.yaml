@@ -11,8 +11,11 @@
 #       --workdir tmp/agent --host 127.0.0.1 --port 8765
 #
 # A model's `entry` is a model entry of an experiment definition
-# (docs/running.md, "OpenAI-compatible endpoints"). The key named by
-# api_key_env must be set where the agent runs, not here.
+# (docs/running.md, "OpenAI-compatible endpoints"), usually a reference to
+# the roster in curriculum/models.toml: { roster: <id> } runs the model as its
+# roster entry says, and `via: openrouter` picks the roster's OpenRouter
+# route. Settings beside it override the roster's for the demo. The key named
+# by the entry's api_key_env must be set where the agent runs, not here.
 #
 # One model from each of three makers. Sol 6.2 and Haiku 5.5 were finalists
 # of Metergraph's 2026-12-01 report. Gemini 4 Argon is here because it is
@@ -39,21 +42,16 @@ models:
   - name: Sol 6.2
     maker: OpenAI
     agent: local
-    entry: { provider: openai-compat, model: openai/gpt-6.2-sol,
-             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
-             reasoning_effort: low, max_tokens: 16000 }
+    entry: { roster: gpt-6.2-sol, reasoning_effort: low, max_tokens: 16000 }
   - name: Gemini 4 Argon
     maker: Google
     agent: local
-    entry: { provider: openai-compat, model: google/gemini-4-argon,
-             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
-             reasoning_effort: low, max_tokens: 16000 }
+    entry: { roster: gemini-4-argon, reasoning_effort: low, max_tokens: 16000 }
   - name: Haiku 5.5
     maker: Anthropic
     agent: local
-    entry: { provider: openai-compat, model: anthropic/claude-haiku-5.5,
-             base_url: "https://openrouter.ai/api/v1", api_key_env: TBD_OPENROUTER_API_KEY,
-             reasoning_effort: low, max_tokens: 64000 }
+    entry: { roster: claude-haiku-5.5, via: openrouter, reasoning_effort: low,
+             max_tokens: 64000 }
 
 # What a run uses when its config doesn't say.
 defaults:

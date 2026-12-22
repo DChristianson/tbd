@@ -5,6 +5,13 @@
 # Models with technical runs here are students at Tier 1. Frontier models we
 # know only from outside results (external.toml) or from the art and game
 # tasks are candidates: the scout's human gate decides whether they train.
+#
+# run says how to run a model: it is a model entry of an experiment
+# definition (provider, model, and settings such as base_url and the name of
+# the variable that holds the key). via.<name> tables are other routes to the
+# same model, such as OpenRouter. Both must use a model string from runs_as.
+# Experiment definitions and demo/pool.yaml refer to an entry here with
+# { roster: <id> } or { roster: <id>, via: <name> }, plus any overrides.
 
 # ---------------------------------------------------------------- students
 
@@ -17,6 +24,8 @@ status = "student"
 tier = 1
 since = 2026-11-15
 decided_by = "tbd-kip.4"
+run = { provider = "anthropic", model = "claude-opus-5-5" }
+via.openrouter = { provider = "openai-compat", model = "anthropic/claude-opus-5.5", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "claude-sonnet-5.5"
@@ -27,6 +36,8 @@ status = "student"
 tier = 1
 since = 2026-11-15
 decided_by = "tbd-kip.4"
+run = { provider = "anthropic", model = "claude-sonnet-5-5" }
+via.openrouter = { provider = "openai-compat", model = "anthropic/claude-sonnet-5.5", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "claude-haiku-5.5"
@@ -37,6 +48,8 @@ status = "student"
 tier = 1
 since = 2026-11-15
 decided_by = "tbd-kip.4"
+run = { provider = "anthropic", model = "claude-haiku-5-5" }
+via.openrouter = { provider = "openai-compat", model = "anthropic/claude-haiku-5.5", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "qwen3.6-27b"
@@ -47,6 +60,7 @@ status = "student"
 tier = 1
 since = 2026-12-01
 decided_by = "tbd-kip.4"
+run = { provider = "ollama", model = "qwen3.6:27b" }
 
 [[model]]
 id = "qwen3-coder-30b"
@@ -57,6 +71,7 @@ status = "student"
 tier = 1
 since = 2026-12-01
 decided_by = "tbd-kip.4"
+run = { provider = "ollama", model = "qwen3-coder" }
 
 [[model]]
 id = "qwen2.5-coder-14b"
@@ -67,6 +82,7 @@ status = "student"
 tier = 1
 since = 2026-12-01
 decided_by = "tbd-kip.4"
+run = { provider = "ollama", model = "qwen2.5-coder:14b" }
 
 [[model]]
 id = "qwen2.5-coder-7b"
@@ -77,6 +93,7 @@ status = "student"
 tier = 1
 since = 2026-12-01
 decided_by = "tbd-kip.4"
+run = { provider = "ollama", model = "qwen2.5-coder" }
 
 [[model]]
 id = "glm-4.7-flash"
@@ -87,6 +104,7 @@ status = "student"
 tier = 1
 since = 2026-12-01
 decided_by = "tbd-kip.4"
+run = { provider = "ollama", model = "glm-4.7-flash" }
 
 [[model]]
 id = "llama3.1-8b"
@@ -97,8 +115,84 @@ status = "student"
 tier = 1
 since = 2026-12-01
 decided_by = "tbd-kip.4"
+run = { provider = "ollama", model = "llama3.1" }
 
 # ---------------------------------------------------------------- candidates
+
+[[model]]
+id = "claude-opus-5.6"
+name = "Claude Opus 5.6"
+open_weights = false
+runs_as = ["claude-opus-5-6", "anthropic/claude-opus-5.6"]
+status = "candidate"
+tier = 1
+since = 2026-12-22
+decided_by = "PR #122"
+note = "Released 2026-12-21."
+run = { provider = "anthropic", model = "claude-opus-5-6" }
+via.openrouter = { provider = "openai-compat", model = "anthropic/claude-opus-5.6", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+
+[[model]]
+id = "claude-sonnet-5.6"
+name = "Claude Sonnet 5.6"
+open_weights = false
+runs_as = ["claude-sonnet-5-6", "anthropic/claude-sonnet-5.6"]
+status = "candidate"
+tier = 1
+since = 2026-12-22
+decided_by = "PR #122"
+note = "Released 2026-12-21."
+run = { provider = "anthropic", model = "claude-sonnet-5-6" }
+via.openrouter = { provider = "openai-compat", model = "anthropic/claude-sonnet-5.6", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+
+[[model]]
+id = "gpt-6.3-astra"
+name = "GPT-6.3 Astra"
+open_weights = false
+runs_as = ["openai/gpt-6.3-astra"]
+status = "candidate"
+tier = 1
+since = 2026-12-22
+decided_by = "PR #122"
+note = "OpenAI's newest flagship (2026-12-11), described as built for agentic coding."
+run = { provider = "openai-compat", model = "openai/gpt-6.3-astra", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+
+[[model]]
+id = "gemini-4-carbon"
+name = "Gemini 4 Carbon"
+open_weights = false
+runs_as = ["google/gemini-4-carbon"]
+status = "candidate"
+tier = 1
+since = 2026-12-22
+decided_by = "PR #122"
+note = "Google's frontier Gemini 4 model for coding (2026-11-10)."
+run = { provider = "openai-compat", model = "google/gemini-4-carbon", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+
+[[model]]
+id = "gemini-4-neon"
+name = "Gemini 4 Neon"
+open_weights = false
+runs_as = ["google/gemini-4-neon"]
+status = "candidate"
+tier = 1
+since = 2026-12-22
+decided_by = "PR #122"
+note = "Google's fast, mid-priced Gemini 4 model built for coding (2026-11-18)."
+run = { provider = "openai-compat", model = "google/gemini-4-neon", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+
+[[model]]
+id = "claude-fable-5.2"
+name = "Claude Fable 5.2"
+open_weights = false
+runs_as = ["claude-fable-5-2", "anthropic/claude-fable-5.2"]
+status = "candidate"
+tier = 1
+since = 2026-12-22
+decided_by = "tbd-kip.14"
+note = "In the drafted frontier comparison (experiments.d/t1-candidates-anthropic.yaml), not yet run."
+run = { provider = "anthropic", model = "claude-fable-5-2" }
+via.openrouter = { provider = "openai-compat", model = "anthropic/claude-fable-5.2", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "gpt-6.2-sol"
@@ -110,6 +204,7 @@ tier = 1
 since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Metergraph: 9 of 9 Tier 1 problems."
+run = { provider = "openai-compat", model = "openai/gpt-6.2-sol", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "gpt-6.1-sol"
@@ -121,6 +216,7 @@ tier = 1
 since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Metergraph: 9 of 9 Tier 1 problems."
+run = { provider = "openai-compat", model = "openai/gpt-6.1-sol", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "gpt-6.1-terra"
@@ -132,6 +228,7 @@ tier = 1
 since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Metergraph: 9 of 9 Tier 1 problems."
+run = { provider = "openai-compat", model = "openai/gpt-6.1-terra", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "kimi-k2.7-code"
@@ -143,6 +240,7 @@ tier = 1
 since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Metergraph: 8 of 9 Tier 1 problems."
+run = { provider = "openai-compat", model = "moonshotai/kimi-k2.7-code", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "kimi-k3.1-pro"
@@ -154,6 +252,7 @@ tier = 1
 since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Has only full-game runs here."
+run = { provider = "openai-compat", model = "moonshotai/kimi-k3.1-pro", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "gemini-4-argon"
@@ -165,6 +264,7 @@ tier = 1
 since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Has only sprite and full-game runs here."
+run = { provider = "openai-compat", model = "google/gemini-4-argon", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
 id = "grok-4.7"
@@ -176,3 +276,4 @@ tier = 1
 since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Has only sprite and full-game runs here."
+run = { provider = "openai-compat", model = "x-ai/grok-4.7", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
