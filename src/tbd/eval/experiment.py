@@ -63,20 +63,19 @@ definition's.
 Stopping. Ctrl-C or SIGTERM is passed to the running job, which marks itself
 "interrupted" (case0); the runner then starts no further jobs.
 
-Budget (tbd.eval.spend). Before any job starts, the runner prints a cost plan
-for the jobs still to run: for each paid model, the most attempts its jobs
-can make times the mean cost per attempt recorded in earlier experiments,
-and what the experiment folder has already spent. A paid model is one whose
-attempts record their cost: the Anthropic API, and OpenRouter. With a paid
-model the run needs `budget_usd` (or --budget-usd), and it doesn't start if
-the estimate plus what was spent is over it. A model with no cost history
-isn't estimated, but the cap still applies to it. While the run goes, every
-job checks the experiment's total spending before each attempt and stops,
-as "stopped", once it reaches the cap; the runner then starts no further
-jobs. Spending can pass the cap by at most the attempts already in flight,
-one per job running at once. Ollama is free per request, and RunPod or a
-self-hosted server is billed by GPU time, which no attempt records, so those
-aren't capped. --dry-run prints the plan too.
+Budget (tbd.eval.spend). A definition with a paid model, one whose attempts
+record their cost (the Anthropic API, and OpenRouter), needs `budget_usd` (or
+--budget-usd), and each paid model needs a price in curriculum/models.toml.
+The run uses that cap as given. Before each request, its job works out the
+most the request can cost (its prompt at the input price, every max_tokens
+token at the output price) and sends it only if that fits, beside what the
+experiment has spent and what other jobs' requests in flight can cost. A
+job that can't send its next request ends "stopped", and the runner starts
+no further jobs. So spending stays within the cap, whatever the replies.
+Ollama is free per request, and RunPod or a self-hosted server is billed by
+GPU time, which no attempt records, so those aren't capped. To choose a cap,
+`python -m tbd.eval.spend estimate <definition>` reports what the jobs are
+likely to cost from earlier runs, and the most they can cost.
 
 At the end the grid report (tbd.eval.report) for the experiment is printed.
 """
@@ -335,99 +334,43 @@ def budget(defn: dict) -> float | None:
     return float(b)
 
 
-# ---------------------------------------------------------------- cost plan
+# ---------------------------------------------------------------- budget
 
-@dataclass
-class CostPlan:
-    """What the jobs still to run may cost, per model, before any is started."""
-    rows: list[dict]          # model, metered, attempts (most), usd, basis
-    spent: spend.Spent        # already recorded in the experiment folder
-    budget_usd: float | None
-
-    @property
-    def metered(self) -> list[str]:
-        return [r["model"] for r in self.rows if r["metered"]]
-
-    @property
-    def estimate_usd(self) -> float:
-        """The known part: metered models with cost history."""
-        return sum(r["usd"] for r in self.rows if r["usd"] is not None)
-
-    def refusal(self) -> str | None:
-        """Why the run may not start, or None."""
-        if self.metered and self.budget_usd is None:
-            return ("paid models (" + ", ".join(self.metered) + ") need a cap: set budget_usd "
-                    "in the definition or pass --budget-usd")
-        if self.budget_usd is None:
-            return None
-        if self.spent.unknown:
-            return (f"{self.spent.unknown} paid attempt(s) in the folder recorded no cost, so "
-                    "the cap can't be enforced")
-        total = self.spent.usd + self.estimate_usd
-        if total > self.budget_usd:
-            return (f"the estimate (${self.estimate_usd:.2f}) plus what was already spent "
-                    f"(${self.spent.usd:.2f}) is over the ${self.budget_usd:.2f} cap")
-        return None
-
-    def render(self) -> str:
-        lines = ["[experiment] cost plan (most attempts: every sample uses every retry)"]
-        for r in self.rows:
-            if not r["metered"]:
-                what = "not metered (free, or billed by GPU time); not capped"
-            elif r["usd"] is None:
-                what = (f"up to {r['attempts']} attempts, no cost history: not estimated, "
-                        "the cap still stops it")
-            else:
-                what = f"up to {r['attempts']} attempts = ${r['usd']:.2f} ({'; '.join(r['basis'])})"
-            lines.append(f"  {r['model']}: {what}")
-        cap = "none" if self.budget_usd is None else f"${self.budget_usd:.2f}"
-        lines.append(f"  estimate ${self.estimate_usd:.2f}, already spent "
-                     f"${self.spent.usd:.2f}, cap {cap}")
-        return "\n".join(lines)
-
-
-# Attempts a task needs in a model's history before an estimate for another
-# task uses its cost (cost_plan).
-MIN_HISTORY = 5
-
-
-def cost_plan(jobs: list[Job], exp_dir: Path, budget_usd: float | None,
-              experiments: Path | None = None) -> CostPlan:
-    """The cost plan for `jobs` (the ones still to run). Each model's cost per
-    attempt is the mean recorded over every saved experiment in `experiments`
-    (default: exp_dir's parent)."""
-    per_model: dict[str, dict] = {}
-    counts: dict[tuple[str, str], int] = {}   # (model, task) -> most attempts
+def budget_check(jobs: list[Job], budget_usd: float | None) -> tuple[list[str], str | None]:
+    """Lines describing the budget for the jobs to run, and why they may not
+    start (None if they may). A paid model needs a cap, and a price so that
+    each request can be checked against it (tbd.eval.spend). Nothing here
+    estimates from history: `python -m tbd.eval.spend estimate` does that,
+    to help choose a cap."""
+    seen: dict[str, tuple] = {}
     for job in jobs:
-        ns = case0.build_parser().parse_args(job.argv("x", Path(".")))
-        row = per_model.setdefault(job.model, {
-            "model": job.model, "metered": spend.metered(job.provider, ns.base_url),
-            "attempts": 0, "usd": None, "basis": []})
-        n = spend.attempts_upper(ns.samples, job.mode, ns.retries)
-        row["attempts"] += n
-        counts[job.model, job.task] = counts.get((job.model, job.task), 0) + n
-    metered = {m for m, r in per_model.items() if r["metered"]}
-    hist = spend.history(experiments or exp_dir.parent, metered) if metered else {}
-    for (model, task), n in counts.items():
-        h = hist.get(model)
-        if h is None:
+        if job.model in seen:
             continue
-        # The same task's cost per attempt where it has been run. Else, to err
-        # high, the model's most expensive task with at least MIN_HISTORY
-        # attempts, and only failing that its mean over every task.
-        if task in h["tasks"]:
-            (per, seen), where = h["tasks"][task], task
+        ns = case0.build_parser().parse_args(job.argv("x", Path(".")))
+        paid = spend.metered(job.provider, ns.base_url)
+        price = spend.price_for(job.provider, job.model) if paid else None
+        seen[job.model] = (paid, price, case0.effective_max_tokens(ns))
+    paid = [m for m, (p, _, _) in seen.items() if p]
+    cap = "none" if budget_usd is None else f"${budget_usd:.2f}"
+    lines = [f"[experiment] budget: cap {cap}; each paid request is sent only if its most "
+             "possible cost fits"]
+    for model, (is_paid, price, max_tokens) in seen.items():
+        if not is_paid:
+            lines.append(f"  {model}: not metered (free, or billed by GPU time); not capped")
+        elif price is None:
+            lines.append(f"  {model}: no price in curriculum/models.toml")
         else:
-            enough = {t: v for t, v in h["tasks"].items() if v[1] >= MIN_HISTORY}
-            if enough:
-                where = max(enough, key=lambda t: enough[t][0])
-                (per, seen) = enough[where]
-            else:
-                (per, seen), where = h["all"], "all tasks"
-        r = per_model[model]
-        r["usd"] = (r["usd"] or 0.0) + per * n
-        r["basis"].append(f"{task}: {n} x ${per:.4f}, mean of {seen} on {where}")
-    return CostPlan(list(per_model.values()), spend.Ledger(exp_dir).spent(), budget_usd)
+            reply = max_tokens * price[1] / 1e6
+            lines.append(f"  {model}: ${price[0]:g} / ${price[1]:g} per million tokens in / out; "
+                         f"a {max_tokens}-token reply costs at most ${reply:.2f}")
+    if paid and budget_usd is None:
+        return lines, ("paid models (" + ", ".join(paid) + ") need a cap: set budget_usd in "
+                       "the definition or pass --budget-usd")
+    unpriced = [m for m in paid if seen[m][1] is None]
+    if unpriced and budget_usd is not None:
+        return lines, ("no price for " + ", ".join(unpriced) + ", so their requests can't be "
+                       "checked against the cap: add one to curriculum/models.toml")
+    return lines, None
 
 
 def parallel_jobs(defn: dict) -> int:
@@ -637,17 +580,17 @@ def select(jobs: list[Job], patterns: list[str] | None) -> list[Job]:
 
 def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subprocess_job,
         preflight=ollama_check, stop: Stop | None = None, parallel: int = 1,
-        models=None, budget_usd: float | None = None, experiments: Path | None = None) -> dict:
+        models=None, budget_usd: float | None = None) -> dict:
     """Run the jobs not yet done, in order, up to `parallel` at once; a job behind
     gate jobs waits for them (gate_verdict). Returns {state: [(job_id, detail)]},
     where state is done (skipped), ran, failed, incomplete, mismatch, gated,
     stopped (by the budget) or not run (stopped, or its gate job didn't complete).
 
-    Budget: the cost plan for the jobs to run is printed first (cost_plan), and
-    the run doesn't start if it refuses. With `budget_usd`, each job is capped
-    at the experiment's total spending (case0 --budget-usd), and no job starts
-    once that reaches the cap. `experiments` is where cost history is read
-    (default: exp_dir's parent).
+    Budget: the cap and each paid model's price are printed first
+    (budget_check); a paid model without a cap or a price doesn't start. With
+    `budget_usd`, each job checks every request's most possible cost against
+    the experiment's spending (case0 --budget-usd), and no job starts once
+    nothing is left.
 
     `models`, if given, fetches Ollama models while the jobs run (the pod
     runner's podrunner.PodModels). models.acquire(model) is called before each
@@ -671,9 +614,8 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
             outcome.setdefault(state, []).append((job.job_id, detail))
     if not todo:
         return outcome
-    plan = cost_plan(todo, exp_dir, budget_usd, experiments)
-    print(plan.render(), flush=True)
-    refusal = plan.refusal()
+    lines, refusal = budget_check(todo, budget_usd)
+    print("\n".join(lines), flush=True)
     if dry_run:
         if refusal:
             print(f"[experiment] would not start: {refusal}", flush=True)

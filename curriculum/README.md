@@ -41,6 +41,7 @@ decided_by = "tbd-kip.4"         # the bead or PR that decided it
 note = "optional, one line"
 run = { provider = "ollama", model = "qwen3.6:27b" }   # how to run it
 via.runpod = { provider = "runpod", model = "qwen3.6:27b" }  # other routes, optional
+price = { input = 2.0, output = 10.0 }   # a paid model's dollars per million tokens
 ```
 
 - A **candidate** is waiting for a person to approve training it.
@@ -63,6 +64,14 @@ variable that holds the key, never the key). `via.<name>` tables are other
 routes to the same model, such as `via.openrouter` for a Claude model whose
 `run` uses the Anthropic API. Settings that depend on the experiment, such as
 `max_tokens` or `samples`, belong in the definition rather than here.
+
+`price` is what a paid model costs, in dollars per million input and output
+tokens. A paid model is one whose requests are billed per token: the
+Anthropic API, or OpenRouter. Every paid model needs a price, because a run
+with a spending cap checks each request's most possible cost against the cap
+before sending it (`tbd.eval.spend`). One price serves all of a model's
+routes; the prices here are from OpenRouter's listing, which for Claude
+matches Anthropic's own.
 
 An experiment definition or `demo/pool.yaml` names a roster model instead of
 repeating its entry: `{ roster: claude-opus-5.5 }`, or

@@ -507,3 +507,58 @@ def test_metrics_report_cost_per_passing_sample(tmp_path, monkeypatch):
     assert m["cost_usd"] == pytest.approx(0.5) and m["cost_per_pass_usd"] == pytest.approx(0.25)
     assert m["cost_unknown_attempts"] == 0
     assert all(a["metered"] is False for a in _attempts(job_dir))   # ollama
+
+
+def test_a_request_that_might_pass_the_cap_is_not_sent(tmp_path, monkeypatch):
+    """At $1000 per million output tokens, a 4096-token request can cost about
+    $4.10. Against a $5 cap the first request goes out and costs $1; the second
+    could take the total to $5.10, so it isn't sent and the job stops."""
+    calls = []
+
+    def fake_chat(args, messages, seed, workdir):
+        calls.append(len(messages))
+        workdir.mkdir(parents=True, exist_ok=True)
+        return {"message": {"content": "```asm\n  processor 6502\n```"}, "done_reason": "stop",
+                "cost_usd": 1.0}
+
+    monkeypatch.setattr(case0, "chat", fake_chat)
+    monkeypatch.setattr(case0.spend, "metered", lambda provider, base_url=None: True)
+    monkeypatch.setattr(case0.spend, "price_for", lambda provider, model: (0.0, 1000.0))
+    monkeypatch.setattr(case0, "grade_attempt", lambda *a, **k: (
+        {"ok": True, "errors": [], "warnings": []}, Grade(False, "timing"), None))
+    argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    code = case0.main(argv + ["--mode", "tool-feedback", "--retries", "3",
+                              "--max-tokens", "4096", "--budget-usd", "5"])
+    assert code == case0.STOPPED_EXIT and len(calls) == 1
+    job_dir = job_dir.with_name("stub-tier1-canonical-none-tool-feedback")
+    m = _metrics(job_dir)
+    assert m["status"] == "stopped" and "the next request could cost up to $4.10" in m["error"]
+    assert m["cost_usd"] == pytest.approx(1.0)
+    assert not (job_dir / "inflight.json").exists()
+
+
+def test_a_capped_paid_model_with_no_price_doesn_t_start(tmp_path, monkeypatch):
+    monkeypatch.setattr(case0.spend, "metered", lambda provider, base_url=None: True)
+    monkeypatch.setattr(case0.spend, "price_for", lambda provider, model: None)
+    argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    with pytest.raises(SystemExit):
+        case0.main(argv + ["--budget-usd", "5"])
+    assert not job_dir.exists()
+
+
+def test_an_interrupted_request_is_counted_at_its_ceiling(tmp_path, monkeypatch):
+    """Ctrl-C while a capped paid request is out: the job ends interrupted, and
+    the request stays counted at its most possible cost (it may be billed)."""
+    def fake_chat(args, messages, seed, workdir):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(case0, "chat", fake_chat)
+    monkeypatch.setattr(case0.spend, "metered", lambda provider, base_url=None: True)
+    monkeypatch.setattr(case0.spend, "price_for", lambda provider, model: (0.0, 1000.0))
+    argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    with pytest.raises(KeyboardInterrupt):
+        case0.main(argv + ["--max-tokens", "1000", "--budget-usd", "50"])
+    assert _metrics(job_dir)["status"] == "interrupted"
+    assert not (job_dir / "inflight.json").exists()
+    spent = case0.spend.Ledger(job_dir.parent.parent).spent()
+    assert spent.usd == pytest.approx(1.0, rel=0.01) and spent.in_flight == 0.0

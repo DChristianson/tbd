@@ -61,7 +61,7 @@ defaults:
   facts: none
   time_limit_s: 480
   # The most one run may spend on each agent, in dollars (tbd.eval.spend). The
-  # costliest run so far, on 2026-12-09, spent $2.87. All of a run's requests
-  # go out at once, so the last ones can take it past the cap by up to one
-  # request each. Set here only: a viewer's run config can't change it.
+  # costliest run so far, on 2026-12-09, spent $2.87. Each request is sent
+  # only if its most possible cost fits, so a run can't pass it. Set here
+  # only: a viewer's run config can't change it.
   budget_usd: 10

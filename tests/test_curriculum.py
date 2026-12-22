@@ -72,6 +72,23 @@ def test_roster_rejects_a_bad_run_table(tmp_path, run, message):
         roster.load(d)
 
 
+@pytest.mark.parametrize("price", ['price = { input = 1.0 }', 'price = { input = -1, output = 2 }',
+                                   'price = "cheap"'])
+def test_roster_rejects_a_bad_price(tmp_path, price):
+    d = _copy(tmp_path)
+    _append(d / "models.toml", MODEL.format(id="x", run="x-run", status="student") + price + "\n")
+    with pytest.raises(roster.CurriculumError, match="price"):
+        roster.load(d)
+
+
+def test_every_paid_roster_model_has_a_price():
+    from tbd.eval import spend
+    for m in roster.load().models:
+        e = m.entry()
+        if spend.metered(e["provider"], e.get("base_url")):
+            assert m.price, m.id
+
+
 def test_every_roster_model_can_be_run():
     for m in roster.load().models:
         assert m.entry()["model"] in m.runs_as
