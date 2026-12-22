@@ -145,6 +145,12 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   model clients. `tasks.py` / `checks.py` — task specs and running their
   checks. `case0.py` — the eval CLI (`--task`, `--variant`). `regrade.py` — re-grade
   saved attempts.
+- `src/tbd/curriculum/` — the model curriculum (curriculum/README.md):
+  `roster.py` loads and validates `curriculum/*.toml` (roster, findings,
+  outside results, policy); `standings.py` regrades every saved technical
+  attempt under today's checks and writes `curriculum/standings.json`;
+  `site.py` builds the roster and standings page, which
+  `.github/workflows/pages.yml` publishes beside the `docs/` site.
 - `tasks/<task>/<variant>/` — prompt, reference program, check files, optional
   `check.py`; see docs/design/task-spec.md. `tasks/archive/<date>/` holds
   earlier layouts, frozen: an id with no folder in `tasks/` resolves there, so

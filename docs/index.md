@@ -4,6 +4,7 @@ TBD asks AI models to write Atari 2600 programs, then runs each program in a cyc
 
 ## Reports
 
+- **[Leaderboard](leaderboard/):** how far each model has got through the technical tiers, with every saved attempt regraded under today's checks.
 - **[Tier 1 results](results.md):** can a model hold a steady frame and fill it with the colors asked for? Scores for frontier and open models, with and without reference notes and retries.
 - **[Design report](reports/design1/):** seven models each drew 50 sprites of five subjects. Can a classifier tell which model drew a sprite, and can another model tell what it shows?
 

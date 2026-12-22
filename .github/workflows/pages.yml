@@ -1,0 +1,87 @@
+# Build the GitHub Pages site and deploy it from main.
+#
+# The site is the docs/ folder, built by Jekyll exactly as Pages built it when
+# it served docs/ directly, so every page keeps its URL (for example
+# /tbd/reports/design1/). The leaderboard is added at /tbd/leaderboard/, built
+# by tbd.curriculum.site from the committed files in curriculum/.
+#
+# Nothing here reads experiments/, which isn't in the repository. Data that
+# comes from saved runs (curriculum/standings.json, the design report's
+# data.json) is generated where the runs are and committed through a PR.
+#
+# A pull request only builds the site, so a broken build shows up before it
+# reaches main. Pushes to main and manual runs build and deploy.
+#
+# One-time setup: Settings > Pages > Build and deployment > Source: GitHub Actions.
+#
+# Actions are pinned to commits; the comment gives the tag each one is.
+name: pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "docs/**"
+      - "curriculum/**"
+      - "src/tbd/curriculum/**"
+      - ".github/workflows/pages.yml"
+  pull_request:
+    paths:
+      - "docs/**"
+      - "curriculum/**"
+      - "src/tbd/curriculum/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push replaces a queued one.
+concurrency:
+  group: pages-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d  # v6.0.0
+        if: github.event_name != 'pull_request'
+      - uses: actions/jekyll-build-pages@44a6e6beabd48582f863aeeb6cb2151cc1716697  # v1.0.13
+        with:
+          source: ./docs
+          destination: ./_site
+      # The Jekyll action runs in a container as root, so its output isn't
+      # writable by the steps that follow until it is handed back.
+      - run: sudo chown -R "$(id -u):$(id -g)" _site
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065  # v5.6.0
+        with:
+          python-version: "3.11"
+      - run: pip install -e .
+      - run: python -m tbd.curriculum.site --out _site/leaderboard
+      - name: Check that existing pages kept their paths
+        run: |
+          for f in index.html results.html reports/design1/index.html reports/design1/data.json \
+                   js/analytics.js leaderboard/index.html; do
+            test -s "_site/$f" || { echo "missing: $f"; exit 1; }
+          done
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf  # v5.0.1
+        with:
+          path: _site
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1
