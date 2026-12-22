@@ -7,6 +7,26 @@ that covers it. The design behind it is in `docs/design/execution.md`.
 Statements about RunPod and other outside services that haven't been tried
 from this project are marked *(unchecked)*.
 
+## Evaluate a model
+
+For a model from an API provider, no pod and no image are needed:
+
+1. Find the model in `curriculum/models.toml`, or add an entry with a `run`
+   table (curriculum/README.md, "models.toml"). The entry says which
+   provider to use and which environment variable holds its key, such as
+   `TBD_ANTHROPIC_API_KEY` or `TBD_OPENROUTER_API_KEY`.
+2. Set that variable, for example from a local `.env.<provider>` file:
+   `set -a; . ./.env.openrouter; set +a`.
+3. Name the model in an experiment definition as `{ roster: <id> }`. Check
+   the jobs it expands to with `--dry-run`, which lists them and sends
+   nothing. Then run a one-sample copy of the definition first, so that one
+   real request can be inspected before the full run:
+   `python -m tbd.eval.experiment experiments.d/<file>.yaml`.
+
+A single command that runs a model up through the tiers is planned in bead
+tbd-kip.13. The rest of this guide covers the other configurations, mostly
+the pod runner for open-weight models.
+
 ## Worker configurations
 
 A worker is what runs the experiment runner and the grader (DASM and

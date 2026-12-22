@@ -43,6 +43,22 @@ class Model:
     since: str
     decided_by: str
     note: str = ""
+    # How to run the model: an experiment definition's model entry
+    # (provider, model and settings). `run` is the default; `via` holds named
+    # alternatives, such as the same model through OpenRouter.
+    run: dict | None = None
+    via: dict = field(default_factory=dict)
+
+    def entry(self, via: str | None = None) -> dict:
+        """The model entry to run this model with, by default or `via` a route."""
+        if via is None:
+            if self.run is None:
+                raise CurriculumError(f"model {self.id}: has no run table in models.toml")
+            return dict(self.run)
+        if via not in self.via:
+            raise CurriculumError(f"model {self.id}: no via.{via} table in models.toml"
+                                  f" (has {sorted(self.via) or 'none'})")
+        return dict(self.via[via])
 
 
 @dataclass(frozen=True)
@@ -136,9 +152,22 @@ def _strings(raw: dict, key: str, where: str) -> tuple[str, ...]:
     return tuple(v)
 
 
+def _run(raw, runs_as: tuple[str, ...], where: str) -> dict:
+    """A run table: an experiment model entry whose model is one of runs_as, so
+    that its saved runs are counted for this roster entry."""
+    if not isinstance(raw, dict):
+        raise CurriculumError(f"{where}: must be a table")
+    for key in ("provider", "model"):
+        if not isinstance(raw.get(key), str) or not raw[key].strip():
+            raise CurriculumError(f"{where}: {key} must be a non-empty string")
+    if raw["model"] not in runs_as:
+        raise CurriculumError(f"{where}: model {raw['model']!r} must be one of runs_as {list(runs_as)}")
+    return dict(raw)
+
+
 def _model(raw: dict, where: str) -> Model:
     _fields(raw, ("id", "name", "open_weights", "runs_as", "status", "tier", "since",
-                  "decided_by"), ("note",), where)
+                  "decided_by"), ("note", "run", "via"), where)
     mid = _text(raw, "id", where)
     if not MODEL_ID.match(mid):
         raise CurriculumError(f"{where}: id {mid!r} must be lower case letters, digits, '.' and '-'")
@@ -146,10 +175,17 @@ def _model(raw: dict, where: str) -> Model:
         raise CurriculumError(f"{where}: status {raw['status']!r} not in {STATUSES}")
     if not isinstance(raw["open_weights"], bool):
         raise CurriculumError(f"{where}: open_weights must be true or false")
+    runs_as = _strings(raw, "runs_as", where)
+    run = _run(raw["run"], runs_as, f"{where}: run") if "run" in raw else None
+    via = raw.get("via", {})
+    if not isinstance(via, dict):
+        raise CurriculumError(f"{where}: via must be a table of run tables")
+    via = {name: _run(v, runs_as, f"{where}: via.{name}") for name, v in via.items()}
     return Model(id=mid, name=_text(raw, "name", where), open_weights=raw["open_weights"],
-                 runs_as=_strings(raw, "runs_as", where), status=raw["status"],
+                 runs_as=runs_as, status=raw["status"],
                  tier=_int(raw, "tier", where, TIERS), since=_date(raw, "since", where),
-                 decided_by=_text(raw, "decided_by", where), note=raw.get("note", ""))
+                 decided_by=_text(raw, "decided_by", where), note=raw.get("note", ""),
+                 run=run, via=via)
 
 
 def _finding(raw: dict, where: str) -> Finding:
@@ -252,3 +288,34 @@ def load(root: Path = CURRICULUM) -> Curriculum:
         if e.model not in ids:
             raise CurriculumError(f"external.toml: model {e.model!r} is not in the roster")
     return Curriculum(models, findings, external, policy)
+
+
+# ---------------------------------------------------------------- model entries
+
+# Keys of a roster reference that are not settings of the model entry.
+REFERENCE_KEYS = ("roster", "via")
+
+
+def resolve_entry(entry, cur: Curriculum | None = None, root: Path = CURRICULUM):
+    """A model entry, with a roster reference replaced by the roster's entry.
+
+    A reference is {roster: <id>}, with an optional `via: <name>` for one of
+    the model's alternative routes, and any settings that override the
+    roster's for this use (max_tokens, say). It can't override provider or
+    model, which would make it a different model: name a `via` instead.
+    Anything without a `roster` key is returned as it is. `cur` is the loaded
+    curriculum, read from `root` when not given."""
+    if not isinstance(entry, dict) or "roster" not in entry:
+        return entry
+    ref = str(entry["roster"])
+    clash = sorted({"provider", "model"} & set(entry))
+    if clash:
+        raise CurriculumError(f"roster reference {ref}: can't set {clash}; "
+                              "add a via table to models.toml instead")
+    cur = cur or load(root)
+    model = cur.by_id().get(ref)
+    if model is None:
+        raise CurriculumError(f"roster reference {ref!r}: no such id in models.toml")
+    resolved = model.entry(entry.get("via"))
+    resolved.update({k: v for k, v in entry.items() if k not in REFERENCE_KEYS})
+    return resolved

@@ -61,11 +61,12 @@ from pathlib import Path
 
 import yaml
 
+from tbd.curriculum import roster
 from tbd.demo import debug
 from tbd.demo import report as design_report
 from tbd.eval import experiment, facts, games, podagent, podfetch
 from tbd.eval.grading import PROG_ROM
-from tbd.paths import ROOT, TASKS
+from tbd.paths import CURRICULUM, ROOT, TASKS
 
 TASK = "design3"
 TEMPLATE_VARIANT = TASKS / TASK / "canonical"
@@ -92,21 +93,30 @@ class Busy(Exception):
 
 # ---------------------------------------------------------------- the pool
 
-def load_pool(path: Path) -> dict:
+def load_pool(path: Path, curriculum: Path = CURRICULUM) -> dict:
     """The pool file (demo/pool.yaml): {"agents": {name: {url, token_env}},
-    "models": [{name, maker, agent, entry}], "defaults": {...}}, checked."""
+    "models": [{name, maker, agent, entry}], "defaults": {...}}, checked. An
+    entry may be a roster reference, resolved from `curriculum`'s roster."""
     try:
         pool = yaml.safe_load(Path(path).read_text())
         agents, models = pool["agents"], pool["models"]
         for name, a in agents.items():
             a["url"]
+        cur = None
         for m in models:
+            # An entry may be a roster reference ({roster: <id>, via: ...});
+            # the rest of the demo sees the resolved entry.
+            if isinstance(m["entry"], dict) and "roster" in m["entry"]:
+                cur = cur or roster.load(curriculum)
+                m["entry"] = roster.resolve_entry(m["entry"], cur)
             if m["agent"] not in agents:
                 raise ConfigError(f"{path}: model {m['name']!r} names agent {m['agent']!r}, "
                                   "which is not under agents")
             m["entry"]["model"]
         if len({m["name"] for m in models}) != len(models):
             raise ConfigError(f"{path}: two models share a name")
+    except roster.CurriculumError as e:
+        raise ConfigError(f"{path}: {e}") from None
     except (OSError, yaml.YAMLError, KeyError, TypeError, AttributeError) as e:
         raise ConfigError(f"{path}: not a pool file ({type(e).__name__}: {e})") from None
     pool.setdefault("defaults", {})

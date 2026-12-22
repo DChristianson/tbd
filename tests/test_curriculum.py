@@ -59,6 +59,69 @@ def test_roster_rejects(tmp_path, entry, message):
         roster.load(d)
 
 
+@pytest.mark.parametrize("run, message", [
+    ('run = { provider = "ollama", model = "other-name" }', "must be one of runs_as"),
+    ('run = { model = "x-run" }', "provider must be"),
+    ('run = "x-run"', "must be a table"),
+    ('via.openrouter = { provider = "openai-compat", model = "other" }', "via.openrouter"),
+])
+def test_roster_rejects_a_bad_run_table(tmp_path, run, message):
+    d = _copy(tmp_path)
+    _append(d / "models.toml", MODEL.format(id="x", run="x-run", status="student") + run + "\n")
+    with pytest.raises(roster.CurriculumError, match=message):
+        roster.load(d)
+
+
+def test_every_roster_model_can_be_run():
+    for m in roster.load().models:
+        assert m.entry()["model"] in m.runs_as
+
+
+def test_resolve_entry():
+    cur = roster.load()
+    assert roster.resolve_entry({"roster": "claude-opus-5.5"}, cur) == {
+        "provider": "anthropic", "model": "claude-opus-5-5"}
+    via = roster.resolve_entry({"roster": "claude-opus-5.5", "via": "openrouter",
+                                "max_tokens": 9000}, cur)
+    assert via["model"] == "anthropic/claude-opus-5.5"
+    assert via["provider"] == "openai-compat" and via["max_tokens"] == 9000
+    plain = {"provider": "ollama", "model": "llama3.1"}
+    assert roster.resolve_entry(plain, cur) is plain
+
+
+@pytest.mark.parametrize("ref, message", [
+    ({"roster": "nobody"}, "no such id"),
+    ({"roster": "qwen3.6-27b", "via": "openrouter"}, "no via.openrouter"),
+    ({"roster": "claude-opus-5.5", "model": "claude-haiku-5-5"}, "can't set"),
+])
+def test_resolve_entry_rejects(ref, message):
+    with pytest.raises(roster.CurriculumError, match=message):
+        roster.resolve_entry(ref, roster.load())
+
+
+def test_experiment_expands_a_roster_reference_like_the_entry_it_names():
+    from tbd.eval import experiment
+    base = {"experiment": "x", "facts": ["none"], "modes": ["one-shot"],
+            "tasks": [{"id": "tier1", "variants": ["canonical"]}], "max_tokens": 1000}
+    inline = experiment.expand({**base, "models": [
+        {"provider": "openai-compat", "model": "anthropic/claude-haiku-5.5",
+         "base_url": "https://openrouter.ai/api/v1", "api_key_env": "TBD_OPENROUTER_API_KEY",
+         "max_tokens": 64000}]})
+    ref = experiment.expand({**base, "models": [
+        {"roster": "claude-haiku-5.5", "via": "openrouter", "max_tokens": 64000}]})
+    assert [vars(j) for j in ref] == [vars(j) for j in inline]
+    with pytest.raises(experiment.DefinitionError, match="no such id"):
+        experiment.expand({**base, "models": [{"roster": "nobody"}]})
+
+
+def test_demo_pool_resolves_roster_references():
+    from tbd.demo import runs
+    from tbd.paths import ROOT
+    pool = runs.load_pool(ROOT / "demo" / "pool.yaml")
+    for m in pool["models"]:
+        assert "roster" not in m["entry"] and m["entry"]["model"]
+
+
 FINDING = """[[finding]]
 id = "N001"
 models = {models}

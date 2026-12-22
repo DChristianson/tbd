@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-07",
+ "generated": "2026-12-22",
  "toolchain": {
   "dasm": "2.20.14.1",
   "racer_check": "052a45b2605d"
@@ -1245,6 +1245,10 @@
      }
     }
    ],
+   "highest_tier_met": 0
+  },
+  "claude-fable-5.2": {
+   "conditions": [],
    "highest_tier_met": 0
   },
   "gpt-6.2-sol": {

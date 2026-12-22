@@ -39,6 +39,8 @@ tier = 1                         # the tier it is training on, 1 to 8
 since = 2026-12-01               # when it took this status
 decided_by = "tbd-kip.4"         # the bead or PR that decided it
 note = "optional, one line"
+run = { provider = "ollama", model = "qwen3.6:27b" }   # how to run it
+via.runpod = { provider = "runpod", model = "qwen3.6:27b" }  # other routes, optional
 ```
 
 - A **candidate** is waiting for a person to approve training it.
@@ -53,6 +55,24 @@ several strings, such as `claude-haiku-5-5` through the Anthropic API and
 one model. If a saved technical run names a model string that no entry lists,
 the standings command stops with an error, so that the roster cannot silently
 leave a model out.
+
+`run` says how to run the model. It is a model entry of an experiment
+definition: a provider, a model string from `runs_as`, and settings the model
+needs wherever it runs, such as `base_url` and `api_key_env` (the name of the
+variable that holds the key, never the key). `via.<name>` tables are other
+routes to the same model, such as `via.openrouter` for a Claude model whose
+`run` uses the Anthropic API. Settings that depend on the experiment, such as
+`max_tokens` or `samples`, belong in the definition rather than here.
+
+An experiment definition or `demo/pool.yaml` names a roster model instead of
+repeating its entry: `{ roster: claude-opus-5.5 }`, or
+`{ roster: claude-haiku-5.5, via: openrouter, max_tokens: 64000 }`. The
+reference resolves to the roster's table with the settings beside it laid
+over it. It can't change the provider or the model string, because that would
+be a different model; add a `via` table for that. A resolved entry counts as a
+per-model entry, so its settings override the definition's top-level ones.
+Every job still records its full resolved settings in its `config.json`, so a
+later change to the roster doesn't change what a saved run says it ran.
 
 ### findings.toml
 

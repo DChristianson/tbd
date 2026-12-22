@@ -10,6 +10,10 @@ The definition (docs/design/execution.md, "Experiment definition"):
     models:                        # each: provider (default ollama), model, and any
       - { model: llama3.1 }        #   setting below as a per-model override
       - { provider: ollama, model: "qwen2.5-coder:14b", num_ctx: 16384 }
+      - { roster: claude-opus-5.5 }  # or a model from curriculum/models.toml, by its
+      - { roster: claude-haiku-5.5, via: openrouter, max_tokens: 64000 }
+                                   #   run table, or one of its via tables, plus any
+                                   #   overrides. Its settings count as per-model ones.
     facts: [none]                  # fact conditions (tbd.eval.facts.CONDITIONS)
     tasks:
       - { id: tier1, variants: all }  # all = every tasks/tier1/<variant>/ with a prompt.txt
@@ -80,7 +84,8 @@ from pathlib import Path
 import yaml
 
 from tbd.eval import case0, facts, report, tasks
-from tbd.paths import FACTS, ROOT, TASKS
+from tbd.curriculum import roster
+from tbd.paths import CURRICULUM, FACTS, ROOT, TASKS
 
 MODES = ("one-shot", "tool-feedback")
 PROVIDERS = ("ollama", "anthropic", "runpod", "openai-compat")
@@ -174,9 +179,11 @@ def all_variants(task: str, root: Path = TASKS) -> list[str]:
     return sorted(names, key=lambda n: n != "canonical")
 
 
-def expand(defn: dict, root: Path = TASKS, facts_root: Path = FACTS) -> list[Job]:
+def expand(defn: dict, root: Path = TASKS, facts_root: Path = FACTS,
+           curriculum: Path = CURRICULUM) -> list[Job]:
     """The definition's cartesian product, models outermost. `facts_root` is
-    the fact store its conditions are checked against."""
+    the fact store its conditions are checked against. A model given as a
+    roster reference ({roster: <id>}) is looked up in `curriculum`'s roster."""
     if not isinstance(defn, dict):
         raise DefinitionError("the definition must be a mapping")
     _check_keys("definition", defn, TOP_KEYS)
@@ -185,8 +192,15 @@ def expand(defn: dict, root: Path = TASKS, facts_root: Path = FACTS) -> list[Job
         raise DefinitionError("experiment: required, a folder name (no '/')")
 
     models = []
+    cur = None
     for m in _list(defn, "models"):
         m = {"model": m} if isinstance(m, str) else m
+        if isinstance(m, dict) and "roster" in m:
+            try:
+                cur = cur or roster.load(curriculum)
+                m = roster.resolve_entry(m, cur)
+            except roster.CurriculumError as e:
+                raise DefinitionError(f"models: {e}") from None
         if not isinstance(m, dict) or not m.get("model"):
             raise DefinitionError(f"models: each entry needs a model name: {m!r}")
         _check_keys(f"model {m['model']}", m, MODEL_KEYS)
