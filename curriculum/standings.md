@@ -13,6 +13,11 @@ Generated 2026-12-22 by `python -m tbd.curriculum.standings`; do not edit by han
 | Qwen 2.5 Coder, 7B | student | 1 | first try, no notes | 0 / 9 | 0 / 13 | no |
 | GLM 4.7 Flash | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
 | Llama 3.1, 8B | student | 1 | first try, no notes | 0 / 9 | 0 / 20 | no |
+| Claude Opus 5.6 | candidate | 1 | no runs yet | | | |
+| Claude Sonnet 5.6 | candidate | 1 | no runs yet | | | |
+| GPT-6.3 Astra | candidate | 1 | no runs yet | | | |
+| Gemini 4 Carbon | candidate | 1 | no runs yet | | | |
+| Gemini 4 Neon | candidate | 1 | no runs yet | | | |
 | Claude Fable 5.2 | candidate | 1 | no runs yet | | | |
 | Sol 6.2 | candidate | 1 | no runs yet | | | |
 | Sol 6.1 | candidate | 1 | no runs yet | | | |

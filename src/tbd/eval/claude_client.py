@@ -41,11 +41,14 @@ def make_client(anthropic, **kw):
     return anthropic.Anthropic(api_key=key, **kw) if key else anthropic.Anthropic(**kw)
 
 # $ per million tokens (input, output), Anthropic first-party API, from the
-# claude-api skill's model table cached 2026-11-03. Thinking is billed as
-# output and is included in usage.output_tokens.
+# claude-api skill's model table cached 2026-11-03; the 5.6 models from
+# OpenRouter's listing on 2026-12-22, which gives the same prices as for 5.5.
+# Thinking is billed as output and is included in usage.output_tokens.
 PRICES = {
     "claude-fable-5-2": (8.00, 40.00),
+    "claude-opus-5-6": (4.00, 20.00),
     "claude-opus-5-5": (4.00, 20.00),
+    "claude-sonnet-5-6": (2.00, 10.00),
     "claude-sonnet-5-5": (2.00, 10.00),
     "claude-haiku-5-5": (0.10, 0.50),
 }
