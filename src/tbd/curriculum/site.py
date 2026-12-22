@@ -1,12 +1,11 @@
 """The curriculum page: the roster and standings as one static HTML page.
 
-    python -m tbd.curriculum.site [--out docs/leaderboard]
+    python -m tbd.curriculum.site [--out _site/leaderboard]
 
 Reads only committed files (curriculum/models.toml, external.toml,
-policy.toml and standings.json), never experiments/. It writes the page into
-docs/leaderboard/, which is committed and served by GitHub Pages with the rest
-of docs/. Rebuild it whenever the files it reads change; a test fails if the
-committed page is out of date. The page holds scores, condition labels and
+policy.toml and standings.json), never experiments/, so that the Pages
+workflow (.github/workflows/pages.yml) can build it from a checkout and serve
+it at /tbd/leaderboard/ beside the docs/ site. The page holds scores, condition labels and
 experiment names. It holds no prompts, replies, endpoints or keys, because
 standings.json has none.
 """
@@ -20,10 +19,9 @@ from pathlib import Path
 
 from tbd.curriculum import roster
 from tbd.curriculum.standings import best_condition
-from tbd.paths import CURRICULUM, ROOT
+from tbd.paths import CURRICULUM
 
 REPO = "https://github.com/DChristianson/tbd"
-LEADERBOARD = ROOT / "docs" / "leaderboard"
 
 CSS = """
 :root { --ink:#1d1d1f; --muted:#5f6368; --line:#d9dce1; --bg:#fbfbfa; --card:#fff;
@@ -195,7 +193,7 @@ Metergraph for independent testing.</p>
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--curriculum", type=Path, default=CURRICULUM)
-    p.add_argument("--out", type=Path, default=LEADERBOARD)
+    p.add_argument("--out", type=Path, default=Path("_site/leaderboard"))
     args = p.parse_args(argv)
     cur = roster.load(args.curriculum)
     data = json.loads((args.curriculum / "standings.json").read_text())

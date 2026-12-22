@@ -47,3 +47,6 @@ experiments/
 # Local secrets (API keys). Never commit.
 .env
 .env.*
+
+# The Pages site, built by .github/workflows/pages.yml (and locally for a preview)
+_site/

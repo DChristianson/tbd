@@ -244,14 +244,6 @@ def test_page_renders_from_committed_files(tmp_path):
         assert secret not in page
 
 
-def test_committed_leaderboard_is_current(tmp_path):
-    """docs/leaderboard/ is served as committed, so it must match its sources."""
-    assert site.main(["--out", str(tmp_path)]) == 0
-    for name in ("index.html", "standings.json"):
-        assert (tmp_path / name).read_text() == (site.LEADERBOARD / name).read_text(), (
-            f"docs/leaderboard/{name} is out of date: run python -m tbd.curriculum.site")
-
-
 def test_page_tolerates_a_model_without_standings(tmp_path):
     d = _copy(tmp_path)
     (d / "standings.json").write_text(json.dumps(

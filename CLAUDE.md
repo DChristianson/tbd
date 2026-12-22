@@ -95,8 +95,8 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   `roster.py` loads and validates `curriculum/*.toml` (roster, findings,
   outside results, policy); `standings.py` regrades every saved technical
   attempt under today's checks and writes `curriculum/standings.json`;
-  `site.py` builds the roster and standings page into
-  `docs/leaderboard/`, which GitHub Pages serves with the rest of `docs/`.
+  `site.py` builds the roster and standings page, which
+  `.github/workflows/pages.yml` publishes beside the `docs/` site.
 - `src/tbd/demo/` — the live demo: `runs.py` turns a run config into jobs on
   pod agents (`tbd.eval.podagent`), collects the games and builds a run's
   state from disk; `server.py` serves that and the pages in `static/`.

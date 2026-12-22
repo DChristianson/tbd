@@ -149,8 +149,8 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   `roster.py` loads and validates `curriculum/*.toml` (roster, findings,
   outside results, policy); `standings.py` regrades every saved technical
   attempt under today's checks and writes `curriculum/standings.json`;
-  `site.py` builds the roster and standings page into
-  `docs/leaderboard/`, which GitHub Pages serves with the rest of `docs/`.
+  `site.py` builds the roster and standings page, which
+  `.github/workflows/pages.yml` publishes beside the `docs/` site.
 - `tasks/<task>/<variant>/` — prompt, reference program, check files, optional
   `check.py`; see docs/design/task-spec.md. `tasks/archive/<date>/` holds
   earlier layouts, frozen: an id with no folder in `tasks/` resolves there, so

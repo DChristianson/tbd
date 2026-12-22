@@ -2,7 +2,7 @@
 
 Updated 5 Dec 2026. All of our runs so far are Tier 1.
 
-The current roster and standings of every model, with all saved attempts regraded under today's checks, are on the [leaderboard](leaderboard/) and in [curriculum/standings.md](../curriculum/standings.md).
+The current roster and standings of every model, with all saved attempts regraded under today's checks, are on the [leaderboard](https://dchristianson.github.io/tbd/leaderboard/) and in [curriculum/standings.md](../curriculum/standings.md).
 
 ## What we measure
 

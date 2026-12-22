@@ -113,13 +113,15 @@ out. These are the dry runs, which check a configuration with a sample or two.
 
 ## Publishing
 
-`python -m tbd.curriculum.site` writes the leaderboard page into
-`docs/leaderboard/`. GitHub Pages already serves `docs/` from `main`, so the
-page is published with the rest of the site when it is merged, and it carries
-the same analytics tag as the other pages. Rebuild it in the same PR as any
-change to this folder: a test fails when the committed page differs from what
-these files build. The page is built only from the committed files in this
-folder, so it needs no tools, secrets or saved runs. `standings.json` holds scores, condition labels and
+`.github/workflows/pages.yml` builds the whole Pages site on every push to
+`main` that changes `docs/`, `curriculum/` or `src/tbd/curriculum/`. It builds
+`docs/` with Jekyll, as Pages did when it served that folder directly, so the
+existing pages keep their URLs. It then adds the leaderboard at
+`/tbd/leaderboard/` with `python -m tbd.curriculum.site`, and the page carries
+the same analytics tag as the other pages. On a pull request the workflow
+builds the site without deploying it. The leaderboard is built only from the
+committed files in this folder, so the workflow needs no tools, secrets or
+saved runs. `standings.json` holds scores, condition labels and
 experiment names. It holds no prompts, replies, endpoints or keys.
 
 ## Credits
