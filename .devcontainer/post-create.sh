@@ -19,7 +19,7 @@ bd metrics off >/dev/null 2>&1 || true
 if [ ! -x /home/vscode/venv/bin/python ]; then
   python3 -m venv /home/vscode/venv
 fi
-/home/vscode/venv/bin/pip install -q -e '.[test]'
+/home/vscode/venv/bin/pip install -q -e '.[test,eval]'
 
 # Required: racer-check (vendored, vendor/racer/), the grader, into
 # target-linux/ (the Mac uses target/).
