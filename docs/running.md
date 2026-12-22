@@ -17,11 +17,20 @@ For a model from an API provider, no pod and no image are needed:
    `TBD_ANTHROPIC_API_KEY` or `TBD_OPENROUTER_API_KEY`.
 2. Set that variable, for example from a local `.env.<provider>` file:
    `set -a; . ./.env.openrouter; set +a`.
-3. Name the model in an experiment definition as `{ roster: <id> }`. Check
-   the jobs it expands to with `--dry-run`, which lists them and sends
-   nothing. Then run a one-sample copy of the definition first, so that one
-   real request can be inspected before the full run:
-   `python -m tbd.eval.experiment experiments.d/<file>.yaml`.
+3. Name the model in an experiment definition as `{ roster: <id> }`, and
+   give the definition a spending cap, `budget_usd`. A paid model won't run
+   without one. Check the jobs it expands to with `--dry-run`, which lists
+   them, prints the cost plan, and sends nothing. Then run a one-sample copy
+   of the definition first, so that one real request can be inspected before
+   the full run: `python -m tbd.eval.experiment experiments.d/<file>.yaml`.
+
+The cost plan multiplies the most attempts the jobs can make by the cost per
+attempt recorded in earlier runs of the same model, on the same task where
+there is one. The run doesn't start if that, plus what the experiment has
+already spent, is over the cap. While it runs, every job checks the
+experiment's total before each attempt and stops at the cap, with its
+attempts saved and `metrics.json` saying why. The details are in
+`tbd.eval.spend` and the "Budget" section of `tbd.eval.experiment`.
 
 A single command that runs a model up through the tiers is planned in bead
 tbd-kip.13. The rest of this guide covers the other configurations, mostly

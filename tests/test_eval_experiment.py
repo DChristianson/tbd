@@ -624,3 +624,123 @@ def test_a_task_entry_can_give_its_own_seed():
     jobs = experiment.expand(defn)
     assert [(j.variant, j.settings["seed"]) for j in jobs] == [("canonical", 43), ("blue", 7)]
     assert "--seed 43" in " ".join(jobs[0].argv("x", Path(".")))
+
+
+# ---------------------------------------------------------------- budget
+
+PAID = {"models": [{"provider": "anthropic", "model": "claude-haiku-5-5"}],
+        "tasks": [{"id": "t1", "variants": ["canonical", "blue"]}], "modes": ["one-shot"],
+        "samples": 2}
+
+
+def history_of(out, model, costs):
+    """A saved earlier experiment in which `model` recorded these attempt costs."""
+    d = out / "earlier" / "jobs" / "j"
+    d.mkdir(parents=True)
+    (d / "config.json").write_text(json.dumps({"model": model, "task": "t1"}))
+    (d / "attempts.jsonl").write_text("".join(json.dumps({"cost_usd": c}) + "\n" for c in costs))
+
+
+def test_a_paid_model_without_a_budget_is_refused(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **PAID)
+    fake = FakeCase0(exp_dir)
+    assert experiment.main([str(path), "--dry-run", "--out", str(out)], run_job=fake) == 0
+    assert "would not start: paid models (claude-haiku-5-5) need a cap" in capsys.readouterr().out
+    assert experiment.main([str(path), "--out", str(out)], run_job=fake,
+                           preflight=no_preflight) == 1
+    assert fake.calls == []
+    assert "not starting: paid models" in capsys.readouterr().out
+
+
+def test_an_estimate_over_the_cap_is_refused(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **PAID, budget_usd=1.0)
+    history_of(out, "claude-haiku-5-5", [0.2, 0.4])   # $0.30 an attempt
+    fake = FakeCase0(exp_dir)
+    # 2 jobs x 2 samples x 1 attempt = 4 attempts x $0.30 = $1.20 > $1.00
+    assert experiment.main([str(path), "--out", str(out)], run_job=fake,
+                           preflight=no_preflight) == 1
+    text = capsys.readouterr().out
+    assert "up to 4 attempts = $1.20 (t1: 4 x $0.3000, mean of 2 on t1)" in text
+    assert "not starting: the estimate ($1.20)" in text
+    assert fake.calls == []
+    # Raising the cap on the command line lets it start, and each job gets the cap.
+    argvs = []
+    fake = FakeCase0(exp_dir, on_call=lambda job_id: None)
+    real = fake.__call__
+    assert experiment.main([str(path), "--out", str(out), "--budget-usd", "2"],
+                           run_job=lambda argv, stop, label=None: (argvs.append(argv),
+                                                                   real(argv, stop, label))[1],
+                           preflight=no_preflight) == 0
+    assert all(a[a.index("--budget-usd") + 1] == "2.0" for a in argvs) and len(argvs) == 2
+
+
+def test_a_model_with_no_history_is_not_estimated_but_still_capped(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **PAID, budget_usd=1.0)
+    assert experiment.main([str(path), "--dry-run", "--out", str(out)]) == 0
+    text = capsys.readouterr().out
+    assert "no cost history: not estimated, the cap still stops it" in text
+    assert "would not start" not in text
+
+
+def test_no_job_starts_once_spending_reaches_the_cap(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **PAID, budget_usd=1.0)
+
+    def costly(job_id):   # the first job spends the whole budget
+        with open(exp_dir / "jobs" / job_id / "attempts.jsonl", "a") as f:
+            f.write(json.dumps({"cost_usd": 1.5, "metered": True}) + "\n")
+
+    fake = FakeCase0(exp_dir, on_call=costly)
+    assert experiment.main([str(path), "--out", str(out)], run_job=fake,
+                           preflight=no_preflight) == 1
+    assert len(fake.calls) == 1
+    text = capsys.readouterr().out
+    assert "stopping: budget: spent $1.50 of the $1.00 cap" in text
+    assert "- not run: claude-haiku-5-5-t1-blue" in text
+
+
+def test_a_job_stopped_by_its_budget_stops_the_run(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **PAID, budget_usd=5.0)
+    first = "claude-haiku-5-5-t1-canonical-none-one-shot"
+    fake = FakeCase0(exp_dir, statuses={first: "stopped"})
+    assert experiment.main([str(path), "--out", str(out)], run_job=fake,
+                           preflight=no_preflight) == 1
+    assert fake.calls == [first]
+    text = capsys.readouterr().out
+    assert f"- stopped: {first}" in text and "stopped at the budget" in text
+
+
+def test_budget_usd_must_be_positive():
+    with pytest.raises(experiment.DefinitionError, match="budget_usd"):
+        experiment.expand(defn(budget_usd=0))
+
+
+def test_a_task_with_no_history_is_estimated_from_the_costliest_well_measured_task(tmp_path):
+    out = tmp_path / "out"
+    for job, task, costs in [("a", "design1", [0.01] * 10), ("b", "t1", [0.05] * 5),
+                             ("c", "design3", [9.0])]:   # too few attempts to count
+        d = out / "earlier" / "jobs" / job
+        d.mkdir(parents=True)
+        (d / "config.json").write_text(json.dumps({"model": "claude-haiku-5-5", "task": task}))
+        (d / "attempts.jsonl").write_text("".join(json.dumps({"cost_usd": c}) + "\n"
+                                                  for c in costs))
+    jobs = experiment.expand(defn(**{**PAID, "tasks": [{"id": "t2", "variants": ["canonical"]}]}))
+    plan = experiment.cost_plan(jobs, out / "exp", 10.0)
+    assert plan.estimate_usd == pytest.approx(2 * 0.05)
+    assert "mean of 5 on t1" in plan.render()
+
+
+def test_a_job_that_fails_after_the_budget_stopped_the_run_is_still_failed(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **PAID, budget_usd=5.0, parallel=2)
+    first, second = ("claude-haiku-5-5-t1-canonical-none-one-shot",
+                     "claude-haiku-5-5-t1-blue-none-one-shot")
+    fake = FakeCase0(exp_dir, statuses={first: "stopped", second: "failed"})
+    experiment.main([str(path), "--out", str(out)], run_job=fake, preflight=no_preflight)
+    text = capsys.readouterr().out
+    assert f"- stopped: {first}" in text and f"- failed: {second}" in text
+
+
+def test_cost_metrics_skip_a_malformed_line(tmp_path):
+    (tmp_path / "attempts.jsonl").write_text(
+        json.dumps({"cost_usd": 0.5}) + "\n{not json\n" + json.dumps({"cost_usd": True}) + "\n")
+    m = case0.cost_metrics(tmp_path, passed=1)
+    assert m["cost_usd"] == 0.5 and m["cost_per_pass_usd"] == 0.5

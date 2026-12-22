@@ -27,6 +27,8 @@ The definition (docs/design/execution.md, "Experiment definition"):
                                    #   reasoning_effort;
                                    #   unset ones take case0's defaults
     parallel: 1                    # jobs at once (default 1; --parallel overrides)
+    budget_usd: 20                 # the most the experiment may spend; required for
+                                   #   paid models, see "Budget" below
     gate: [t1/canonical, t1/blue]  # optional, see "Gate" below
     gate_on: assemble              # or pass (default assemble), see "Gate"
 
@@ -61,6 +63,21 @@ definition's.
 Stopping. Ctrl-C or SIGTERM is passed to the running job, which marks itself
 "interrupted" (case0); the runner then starts no further jobs.
 
+Budget (tbd.eval.spend). Before any job starts, the runner prints a cost plan
+for the jobs still to run: for each paid model, the most attempts its jobs
+can make times the mean cost per attempt recorded in earlier experiments,
+and what the experiment folder has already spent. A paid model is one whose
+attempts record their cost: the Anthropic API, and OpenRouter. With a paid
+model the run needs `budget_usd` (or --budget-usd), and it doesn't start if
+the estimate plus what was spent is over it. A model with no cost history
+isn't estimated, but the cap still applies to it. While the run goes, every
+job checks the experiment's total spending before each attempt and stops,
+as "stopped", once it reaches the cap; the runner then starts no further
+jobs. Spending can pass the cap by at most the attempts already in flight,
+one per job running at once. Ollama is free per request, and RunPod or a
+self-hosted server is billed by GPU time, which no attempt records, so those
+aren't capped. --dry-run prints the plan too.
+
 At the end the grid report (tbd.eval.report) for the experiment is printed.
 """
 
@@ -83,7 +100,7 @@ from pathlib import Path
 
 import yaml
 
-from tbd.eval import case0, facts, report, tasks
+from tbd.eval import case0, facts, report, spend, tasks
 from tbd.curriculum import roster
 from tbd.paths import CURRICULUM, FACTS, ROOT, TASKS
 
@@ -106,7 +123,8 @@ ON_OFF = {"think", "fix_syntax"}
 # config.json keys added after jobs were already recorded: an older job's
 # config without the key ran with this value.
 CONFIG_DEFAULTS = {"fix_syntax": False, "reasoning_effort": None}
-TOP_KEYS = {"experiment", "models", "facts", "tasks", "modes", "parallel", "gate", "gate_on", *SETTINGS}
+TOP_KEYS = {"experiment", "models", "facts", "tasks", "modes", "parallel", "gate", "gate_on",
+            "budget_usd", *SETTINGS}
 MODEL_KEYS = {"provider", "model", *SETTINGS}
 TASK_KEYS = {"id", "variants", "seed"}
 # What a gate job must show for the jobs behind it to run (the definition's gate_on).
@@ -213,6 +231,7 @@ def expand(defn: dict, root: Path = TASKS, facts_root: Path = FACTS,
             raise DefinitionError(f"model {m['model']}: provider openai-compat needs base_url")
         models.append((provider, str(m["model"]), settings))
 
+    budget(defn)
     conditions = [str(c) for c in _list(defn, "facts")]
     for c in conditions:
         if c not in facts.CONDITIONS:
@@ -304,6 +323,111 @@ def gate_condition(defn: dict) -> str:
     if "gate_on" in defn and defn.get("gate") is None:
         raise DefinitionError("gate_on: only means something with a gate")
     return gate_on
+
+
+def budget(defn: dict) -> float | None:
+    """The definition's budget_usd, checked; None if it has none."""
+    b = defn.get("budget_usd")
+    if b is None:
+        return None
+    if isinstance(b, bool) or not isinstance(b, (int, float)) or b <= 0:
+        raise DefinitionError("budget_usd: a number of dollars above 0")
+    return float(b)
+
+
+# ---------------------------------------------------------------- cost plan
+
+@dataclass
+class CostPlan:
+    """What the jobs still to run may cost, per model, before any is started."""
+    rows: list[dict]          # model, metered, attempts (most), usd, basis
+    spent: spend.Spent        # already recorded in the experiment folder
+    budget_usd: float | None
+
+    @property
+    def metered(self) -> list[str]:
+        return [r["model"] for r in self.rows if r["metered"]]
+
+    @property
+    def estimate_usd(self) -> float:
+        """The known part: metered models with cost history."""
+        return sum(r["usd"] for r in self.rows if r["usd"] is not None)
+
+    def refusal(self) -> str | None:
+        """Why the run may not start, or None."""
+        if self.metered and self.budget_usd is None:
+            return ("paid models (" + ", ".join(self.metered) + ") need a cap: set budget_usd "
+                    "in the definition or pass --budget-usd")
+        if self.budget_usd is None:
+            return None
+        if self.spent.unknown:
+            return (f"{self.spent.unknown} paid attempt(s) in the folder recorded no cost, so "
+                    "the cap can't be enforced")
+        total = self.spent.usd + self.estimate_usd
+        if total > self.budget_usd:
+            return (f"the estimate (${self.estimate_usd:.2f}) plus what was already spent "
+                    f"(${self.spent.usd:.2f}) is over the ${self.budget_usd:.2f} cap")
+        return None
+
+    def render(self) -> str:
+        lines = ["[experiment] cost plan (most attempts: every sample uses every retry)"]
+        for r in self.rows:
+            if not r["metered"]:
+                what = "not metered (free, or billed by GPU time); not capped"
+            elif r["usd"] is None:
+                what = (f"up to {r['attempts']} attempts, no cost history: not estimated, "
+                        "the cap still stops it")
+            else:
+                what = f"up to {r['attempts']} attempts = ${r['usd']:.2f} ({'; '.join(r['basis'])})"
+            lines.append(f"  {r['model']}: {what}")
+        cap = "none" if self.budget_usd is None else f"${self.budget_usd:.2f}"
+        lines.append(f"  estimate ${self.estimate_usd:.2f}, already spent "
+                     f"${self.spent.usd:.2f}, cap {cap}")
+        return "\n".join(lines)
+
+
+# Attempts a task needs in a model's history before an estimate for another
+# task uses its cost (cost_plan).
+MIN_HISTORY = 5
+
+
+def cost_plan(jobs: list[Job], exp_dir: Path, budget_usd: float | None,
+              experiments: Path | None = None) -> CostPlan:
+    """The cost plan for `jobs` (the ones still to run). Each model's cost per
+    attempt is the mean recorded over every saved experiment in `experiments`
+    (default: exp_dir's parent)."""
+    per_model: dict[str, dict] = {}
+    counts: dict[tuple[str, str], int] = {}   # (model, task) -> most attempts
+    for job in jobs:
+        ns = case0.build_parser().parse_args(job.argv("x", Path(".")))
+        row = per_model.setdefault(job.model, {
+            "model": job.model, "metered": spend.metered(job.provider, ns.base_url),
+            "attempts": 0, "usd": None, "basis": []})
+        n = spend.attempts_upper(ns.samples, job.mode, ns.retries)
+        row["attempts"] += n
+        counts[job.model, job.task] = counts.get((job.model, job.task), 0) + n
+    metered = {m for m, r in per_model.items() if r["metered"]}
+    hist = spend.history(experiments or exp_dir.parent, metered) if metered else {}
+    for (model, task), n in counts.items():
+        h = hist.get(model)
+        if h is None:
+            continue
+        # The same task's cost per attempt where it has been run. Else, to err
+        # high, the model's most expensive task with at least MIN_HISTORY
+        # attempts, and only failing that its mean over every task.
+        if task in h["tasks"]:
+            (per, seen), where = h["tasks"][task], task
+        else:
+            enough = {t: v for t, v in h["tasks"].items() if v[1] >= MIN_HISTORY}
+            if enough:
+                where = max(enough, key=lambda t: enough[t][0])
+                (per, seen) = enough[where]
+            else:
+                (per, seen), where = h["all"], "all tasks"
+        r = per_model[model]
+        r["usd"] = (r["usd"] or 0.0) + per * n
+        r["basis"].append(f"{task}: {n} x ${per:.4f}, mean of {seen} on {where}")
+    return CostPlan(list(per_model.values()), spend.Ledger(exp_dir).spent(), budget_usd)
 
 
 def parallel_jobs(defn: dict) -> int:
@@ -513,11 +637,17 @@ def select(jobs: list[Job], patterns: list[str] | None) -> list[Job]:
 
 def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subprocess_job,
         preflight=ollama_check, stop: Stop | None = None, parallel: int = 1,
-        models=None) -> dict:
+        models=None, budget_usd: float | None = None, experiments: Path | None = None) -> dict:
     """Run the jobs not yet done, in order, up to `parallel` at once; a job behind
     gate jobs waits for them (gate_verdict). Returns {state: [(job_id, detail)]},
-    where state is done (skipped), ran, failed, incomplete, mismatch, gated or
-    not run (stopped, or its gate job didn't complete).
+    where state is done (skipped), ran, failed, incomplete, mismatch, gated,
+    stopped (by the budget) or not run (stopped, or its gate job didn't complete).
+
+    Budget: the cost plan for the jobs to run is printed first (cost_plan), and
+    the run doesn't start if it refuses. With `budget_usd`, each job is capped
+    at the experiment's total spending (case0 --budget-usd), and no job starts
+    once that reaches the cap. `experiments` is where cost history is read
+    (default: exp_dir's parent).
 
     `models`, if given, fetches Ollama models while the jobs run (the pod
     runner's podrunner.PodModels). models.acquire(model) is called before each
@@ -539,8 +669,20 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
         print(f"  {job.job_id:<{width}}  {mark}" + (f"  ({detail})" if detail else ""))
         if state != "new":
             outcome.setdefault(state, []).append((job.job_id, detail))
-    if dry_run or not todo:
+    if not todo:
         return outcome
+    plan = cost_plan(todo, exp_dir, budget_usd, experiments)
+    print(plan.render(), flush=True)
+    refusal = plan.refusal()
+    if dry_run:
+        if refusal:
+            print(f"[experiment] would not start: {refusal}", flush=True)
+        return outcome
+    if refusal:
+        print(f"[experiment] not starting: {refusal}", flush=True)
+        outcome["not run"] = [(j.job_id, refusal) for j in todo]
+        return outcome
+    ledger = spend.Ledger(exp_dir)
 
     ollama = sorted({j.model for j in todo if j.provider == "ollama"})
     if ollama and (problem := preflight([] if models else ollama)):
@@ -579,7 +721,14 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
             outcome.setdefault("ran", []).append((job.job_id, ""))
             if parallel > 1:
                 print(f"[experiment] finished: {job.job_id}", flush=True)
-        elif status == "interrupted" or stop:
+        elif status == "stopped":
+            reason = report.load_job(exp_dir / "jobs" / job.job_id)["metrics"].get("error")
+            outcome.setdefault("stopped", []).append((job.job_id, reason or "budget"))
+            stop.halted = stop.halted or reason or "budget"
+        elif status == "interrupted" or stop.signum is not None or (
+                stop.halted and not stop.halted.startswith("budget")):
+            # A job that fails on its own after the budget stopped the run is
+            # still a failure, not an interruption.
             outcome.setdefault("incomplete", []).append((job.job_id, "interrupted"))
             stop.halted = stop.halted or "a job was interrupted"
         else:
@@ -600,9 +749,19 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
                 if stop:   # stopped while acquire pulled the model
                     pending.insert(0, job)
                     break
+                if budget_usd is not None:
+                    try:
+                        spend.check(ledger, budget_usd)
+                    except spend.BudgetReached as e:
+                        print(f"[experiment] stopping: {e}", flush=True)
+                        stop.halted = str(e)
+                        pending.insert(0, job)
+                        break
                 started += 1
                 print(f"\n[experiment] job {started}/{len(todo)}: {job.job_id}", flush=True)
                 argv = job.argv(exp_dir.name, exp_dir.parent)
+                if budget_usd is not None:
+                    argv += ["--budget-usd", str(budget_usd)]
                 running[pool.submit(run_job, argv, stop, **(
                     {"label": job.job_id} if parallel > 1 else {}))] = job
             if not running:
@@ -619,7 +778,8 @@ def run(jobs: list[Job], exp_dir: Path, *, dry_run: bool = False, run_job=subpro
 
 def summary(outcome: dict, exp_dir: Path, definition: Path) -> str:
     lines = ["", "# Experiment run", ""]
-    for state in ("ran", "done", "gated", "failed", "incomplete", "mismatch", "not run"):
+    for state in ("ran", "done", "gated", "stopped", "failed", "incomplete", "mismatch",
+                  "not run"):
         for job_id, detail in outcome.get(state, []):
             lines.append(f"- {state}: {job_id}" + (f" ({detail})" if detail else ""))
     stuck = outcome.get("failed", []) + outcome.get("incomplete", []) + outcome.get("mismatch", [])
@@ -628,6 +788,11 @@ def summary(outcome: dict, exp_dir: Path, definition: Path) -> str:
                   "exist and runs are never overwritten. A \"running\" one may still be "
                   "running elsewhere. To redo them, run them under a new experiment "
                   "name, e.g. a copy of the definition restricted with --only."]
+    if outcome.get("stopped"):
+        lines += ["", f"{len(outcome['stopped'])} job(s) stopped at the budget. Their attempts "
+                  "are saved; like an interrupted job, a stopped one can't be resumed in "
+                  f"{exp_dir.name}. Jobs not started yet run if the definition's budget_usd is "
+                  "raised and it is run again."]
     if outcome.get("not run"):
         lines += ["", f"Not run yet; rerun to resume: python -m tbd.eval.experiment {definition}"]
     return "\n".join(lines) + "\n"
@@ -644,6 +809,9 @@ def main(argv: list[str] | None = None, run_job=subprocess_job, preflight=ollama
     p.add_argument("--parallel", type=int, metavar="N", default=None,
                    help="run up to N jobs at once (default: the definition's parallel, or 1)")
     p.add_argument("--out", type=Path, default=ROOT / "experiments")
+    p.add_argument("--budget-usd", type=float, default=None,
+                   help="the most the experiment may spend, in dollars (overrides the "
+                        "definition's budget_usd)")
     args = p.parse_args(argv)
     if args.parallel is not None and args.parallel < 1:
         p.error("--parallel: 1 or more")
@@ -657,9 +825,12 @@ def main(argv: list[str] | None = None, run_job=subprocess_job, preflight=ollama
         p.error(f"--only {args.only}: no job matches")
 
     parallel = args.parallel or parallel_jobs(defn)
+    if args.budget_usd is not None and args.budget_usd <= 0:
+        p.error("--budget-usd: a number of dollars above 0")
+    budget_usd = args.budget_usd if args.budget_usd is not None else budget(defn)
 
     if args.dry_run:
-        run(chosen, exp_dir, dry_run=True, parallel=parallel)
+        run(chosen, exp_dir, dry_run=True, parallel=parallel, budget_usd=budget_usd)
         return 0
 
     stop = Stop()
@@ -667,7 +838,7 @@ def main(argv: list[str] | None = None, run_job=subprocess_job, preflight=ollama
     try:
         record_definition(exp_dir, args.definition, jobs)
         outcome = run(chosen, exp_dir, run_job=run_job, preflight=preflight, stop=stop,
-                      parallel=parallel, models=models)
+                      parallel=parallel, models=models, budget_usd=budget_usd)
     finally:
         for s, handler in previous.items():
             signal.signal(s, handler)
@@ -677,7 +848,8 @@ def main(argv: list[str] | None = None, run_job=subprocess_job, preflight=ollama
         report.report_tables(report.build_cells(loaded)), [exp_dir.name]))
     if stop.signum is not None or stop.halted == "a job was interrupted":
         return 130
-    return 1 if any(outcome.get(s) for s in ("failed", "incomplete", "mismatch", "not run")) else 0
+    return 1 if any(outcome.get(s) for s in ("failed", "incomplete", "mismatch", "not run",
+                                             "stopped")) else 0
 
 
 if __name__ == "__main__":

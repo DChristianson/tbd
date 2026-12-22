@@ -165,7 +165,9 @@ def check_config(config: dict, pool: dict) -> dict:
         raise ConfigError(f"facts: one of {', '.join(facts.CONDITIONS)}")
     out = {"ideas": [i.strip() for i in ideas], "models": models, "samples": int(c["samples"]),
            "retries": int(c["retries"]), "fix_syntax": bool(c.get("fix_syntax", False)),
-           "facts": c.get("facts", "none"), "time_limit_s": float(c["time_limit_s"])}
+           "facts": c.get("facts", "none"), "time_limit_s": float(c["time_limit_s"]),
+           # The spending cap comes from the pool file only: a viewer can't raise it.
+           "budget_usd": pool["defaults"].get("budget_usd")}
     if c.get("ingredients") is not None:
         try:
             out["ingredients"] = design_report.check_ingredients(c["ingredients"], ideas)
@@ -206,6 +208,8 @@ def definition(run_id: str, config: dict, entries: list[dict]) -> dict:
             "fix_syntax": config["fix_syntax"]}
     if config["retries"]:
         defn["retries"] = config["retries"]
+    if config.get("budget_usd") is not None:
+        defn["budget_usd"] = config["budget_usd"]
     defn["parallel"] = len(entries) * len(defn["tasks"])
     return defn
 

@@ -59,7 +59,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from tbd.eval import facts, tasks
+from tbd.eval import facts, spend, tasks
 from tbd.eval.checks import grade_attempt
 from tbd.eval.grading import Grade, extract_code
 from tbd.eval.jobrecords import compute, console_log, run_code, toolchain
@@ -129,6 +129,8 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
     messages = [{"role": "user", "content": first_message(args)}]
     budget = 1 if args.mode == "one-shot" else 1 + args.retries
     for attempt_no in range(1, budget + 1):
+        if getattr(args, "budget_usd", None) is not None:
+            spend.check(args.ledger, args.budget_usd)   # raises BudgetReached
         t0 = time.monotonic()
         workdir = job_dir / f"sample-{sample:02d}" / f"attempt-{attempt_no}"
         try:
@@ -191,6 +193,8 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
             "provider": args.provider, "requested_model": args.model,
             "served_model": resp.get("served_model", args.model),
             "fallback_ran": resp.get("fallback_ran", False), "cost_usd": resp.get("cost_usd"),
+            # Whether this provider records each attempt's cost (tbd.eval.spend).
+            "metered": spend.metered(args.provider, getattr(args, "base_url", None)),
             # openai-compat: the provider's usage as reported (tokens, and cost on
             # OpenRouter) and the provider a gateway routed the request to.
             "usage": resp.get("usage"), "served_provider": resp.get("served_provider"),
@@ -329,6 +333,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="fact condition: which facts/ entries go in the first message")
     p.add_argument("--mode", choices=("one-shot", "tool-feedback"), default="one-shot")
     p.add_argument("--retries", type=int, default=3, help="tool-feedback retries after the first")
+    p.add_argument("--budget-usd", type=float, default=None,
+                   help="stop before any attempt once the whole experiment's recorded spending "
+                        "reaches this many dollars (tbd.eval.spend); the job ends 'stopped'")
     p.add_argument("--temperature", type=float, default=0.7)
     p.add_argument("--max-tokens", type=int, default=None,
                    help=f"output cap, including thinking (default: {ANTHROPIC_MAX_TOKENS} for "
@@ -433,6 +440,9 @@ def main(argv: list[str] | None = None) -> int:
     if job_dir.exists():
         p.error(f"{job_dir} already exists; runs are never overwritten. Use a new --experiment.")
     job_dir.mkdir(parents=True)
+    # Spending is counted over the whole experiment, so that jobs running side
+    # by side share one cap.
+    args.ledger = spend.Ledger(exp_dir)
 
     anthropic_run = args.provider == "anthropic"
     runpod_run = args.provider == "runpod"
@@ -441,6 +451,8 @@ def main(argv: list[str] | None = None) -> int:
     config = {
         "provider": args.provider,
         "model": args.model,
+        # The experiment's spending cap, if any (tbd.eval.spend).
+        "budget_usd": args.budget_usd,
         # The RunPod worker doesn't expose Ollama's model list, so no digest
         # there. An OpenAI-compatible server reports none; a self-hosted one's
         # runtime record may carry its weights hash.
@@ -516,6 +528,10 @@ def run_cell(args, exp_id: str, job_id: str, job_dir: Path) -> int:
                 write_metrics(job_dir, args, results, status, t0)
         error = no_reply(results)
         status = "failed" if error else "completed"
+    except spend.BudgetReached as e:
+        # Not a failure: the run did what its cap asked. The attempts made stay.
+        status, error = "stopped", str(e)
+        print(f"{exp_id}/{job_id}: stopped, {e}", flush=True)
     except KeyboardInterrupt:   # Ctrl-C, or SIGTERM via sigterm_as_interrupt
         status = "interrupted"
         raise
@@ -526,7 +542,13 @@ def run_cell(args, exp_id: str, job_id: str, job_dir: Path) -> int:
     finally:
         metrics = write_metrics(job_dir, args, results, status, t0, error)
         print(json.dumps(metrics, indent=2))
-    return 1 if status == "failed" else 0
+    return {"failed": 1, "stopped": STOPPED_EXIT}.get(status, 0)
+
+
+# case0's exit status for a job its budget stopped: distinct from a failure (1),
+# for a caller that doesn't read metrics.json. tbd.eval.experiment reads the
+# status in metrics.json instead.
+STOPPED_EXIT = 3
 
 
 def no_reply(results: list[dict]) -> str | None:
@@ -563,6 +585,31 @@ def sigterm_as_interrupt():
         signal.signal(signal.SIGTERM, previous)
 
 
+def cost_metrics(job_dir: Path, passed: int) -> dict:
+    """What the job's logged attempts cost, from attempts.jsonl so that a sample
+    cut short by the budget is counted too. cost_usd is None when no attempt
+    recorded a cost (an unmetered provider); cost_unknown_attempts counts
+    metered attempts without one."""
+    s = spend.Spent()
+    try:
+        lines = (job_dir / "attempts.jsonl").read_text().splitlines()
+    except OSError:
+        lines = []
+    priced = 0
+    for line in lines:
+        try:
+            rec = json.loads(line) if line.strip() else None
+        except json.JSONDecodeError:   # never let a bad line stop metrics.json
+            continue
+        if rec is not None:
+            s.add(rec)
+            cost = rec.get("cost_usd")
+            priced += isinstance(cost, (int, float)) and not isinstance(cost, bool)
+    cost = round(s.usd, 6) if priced else None
+    return {"cost_usd": cost, "cost_unknown_attempts": s.unknown,
+            "cost_per_pass_usd": round(cost / passed, 6) if cost is not None and passed else None}
+
+
 def write_metrics(job_dir: Path, args, results: list[dict], status: str, t0: float,
                   error: str | None = None) -> dict:
     done = len(results)
@@ -580,6 +627,7 @@ def write_metrics(job_dir: Path, args, results: list[dict], status: str, t0: flo
         "attempts_total": sum(r["attempts"] for r in results),
         "server_errors": sum(r.get("server_errors", 0) for r in results),
         "wall_s": round(time.monotonic() - t0, 1),
+        **cost_metrics(job_dir, passed),
         # Heartbeat: a "running" job whose updated_at stops moving, or whose pid is
         # gone, was killed without the chance to say so (tbd.eval.report.stale_reason).
         "pid": os.getpid(), "host": socket.gethostname(),
