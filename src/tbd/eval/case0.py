@@ -129,8 +129,17 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
     messages = [{"role": "user", "content": first_message(args)}]
     budget = 1 if args.mode == "one-shot" else 1 + args.retries
     for attempt_no in range(1, budget + 1):
+        ceiling = None
         if getattr(args, "budget_usd", None) is not None:
-            spend.check(args.ledger, args.budget_usd)   # raises BudgetReached
+            # Send the request only if its most possible cost fits in the cap,
+            # beside what is spent and what other jobs have in flight; then
+            # hold that amount until the attempt's real cost is logged.
+            ceiling = (spend.request_ceiling(args.price, messages, effective_max_tokens(args))
+                       if args.price else 0.0)
+            with spend.locked(args.ledger.exp_dir):
+                spend.check(args.ledger, args.budget_usd, ceiling, own=job_dir)  # BudgetReached
+                if ceiling:
+                    spend.reserve(job_dir, ceiling, args.timeout)
         t0 = time.monotonic()
         workdir = job_dir / f"sample-{sample:02d}" / f"attempt-{attempt_no}"
         try:
@@ -195,6 +204,9 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
             "fallback_ran": resp.get("fallback_ran", False), "cost_usd": resp.get("cost_usd"),
             # Whether this provider records each attempt's cost (tbd.eval.spend).
             "metered": spend.metered(args.provider, getattr(args, "base_url", None)),
+            # The most this request could cost (tbd.eval.spend), counted in its
+            # place if it recorded no cost; None when the run had no cap.
+            "cost_ceiling_usd": ceiling or None,
             # openai-compat: the provider's usage as reported (tokens, and cost on
             # OpenRouter) and the provider a gateway routed the request to.
             "usage": resp.get("usage"), "served_provider": resp.get("served_provider"),
@@ -202,6 +214,7 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
         (workdir / "attempt.json").write_text(json.dumps(record, indent=2))
         log.write(json.dumps(record) + "\n")
         log.flush()
+        spend.release(job_dir)   # the attempt's cost is in the log now
         print(f"  sample {sample} attempt {attempt_no}: {grade.category}"
               + (f" ({grade.detail[:100]})" if grade.detail else ""), flush=True)
         server_errors += grade.category == "server_error"
@@ -437,6 +450,14 @@ def main(argv: list[str] | None = None) -> int:
     exp_dir = args.out / exp_id
     job_id = f"{args.model.replace(':', '_').replace('/', '_')}-{args.task}-{args.variant}-{args.facts}-{args.mode}"
     job_dir = exp_dir / "jobs" / job_id
+    # A capped paid run guards each request by its most possible cost, which
+    # needs the model's price (tbd.eval.spend); check before any folder exists.
+    args.price = (spend.price_for(args.provider, args.model)
+                  if spend.metered(args.provider, getattr(args, "base_url", None)) else None)
+    if args.budget_usd is not None and args.price is None and spend.metered(
+            args.provider, getattr(args, "base_url", None)):
+        p.error(f"--budget-usd: no price for {args.model}; add one to its entry in "
+                "curriculum/models.toml")
     if job_dir.exists():
         p.error(f"{job_dir} already exists; runs are never overwritten. Use a new --experiment.")
     job_dir.mkdir(parents=True)
@@ -540,6 +561,7 @@ def run_cell(args, exp_id: str, job_id: str, job_dir: Path) -> int:
         error = f"{type(e).__name__}: {e}"
         raise
     finally:
+        spend.abandon(job_dir)   # a request cut short is counted at its most possible cost
         metrics = write_metrics(job_dir, args, results, status, t0, error)
         print(json.dumps(metrics, indent=2))
     return {"failed": 1, "stopped": STOPPED_EXIT}.get(status, 0)
@@ -603,8 +625,11 @@ def cost_metrics(job_dir: Path, passed: int) -> dict:
             continue
         if rec is not None:
             s.add(rec)
-            cost = rec.get("cost_usd")
-            priced += isinstance(cost, (int, float)) and not isinstance(cost, bool)
+            for key in ("cost_usd", "cost_ceiling_usd"):
+                v = rec.get(key)
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
+                    priced += 1
+                    break
     cost = round(s.usd, 6) if priced else None
     return {"cost_usd": cost, "cost_unknown_attempts": s.unknown,
             "cost_per_pass_usd": round(cost / passed, 6) if cost is not None and passed else None}

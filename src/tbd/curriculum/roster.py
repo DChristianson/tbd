@@ -48,6 +48,8 @@ class Model:
     # alternatives, such as the same model through OpenRouter.
     run: dict | None = None
     via: dict = field(default_factory=dict)
+    # Dollars per million (input, output) tokens; None for a free model.
+    price: tuple[float, float] | None = None
 
     def entry(self, via: str | None = None) -> dict:
         """The model entry to run this model with, by default or `via` a route."""
@@ -165,9 +167,22 @@ def _run(raw, runs_as: tuple[str, ...], where: str) -> dict:
     return dict(raw)
 
 
+def _price(raw, where: str) -> tuple[float, float]:
+    """A price table: dollars per million input and output tokens."""
+    if not isinstance(raw, dict) or set(raw) != {"input", "output"}:
+        raise CurriculumError(f"{where}: must be {{ input = <dollars>, output = <dollars> }}")
+    vals = []
+    for key in ("input", "output"):
+        v = raw[key]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v < 0:
+            raise CurriculumError(f"{where}: {key} must be a number >= 0")
+        vals.append(float(v))
+    return vals[0], vals[1]
+
+
 def _model(raw: dict, where: str) -> Model:
     _fields(raw, ("id", "name", "open_weights", "runs_as", "status", "tier", "since",
-                  "decided_by"), ("note", "run", "via"), where)
+                  "decided_by"), ("note", "run", "via", "price"), where)
     mid = _text(raw, "id", where)
     if not MODEL_ID.match(mid):
         raise CurriculumError(f"{where}: id {mid!r} must be lower case letters, digits, '.' and '-'")
@@ -181,8 +196,9 @@ def _model(raw: dict, where: str) -> Model:
     if not isinstance(via, dict):
         raise CurriculumError(f"{where}: via must be a table of run tables")
     via = {name: _run(v, runs_as, f"{where}: via.{name}") for name, v in via.items()}
+    price = _price(raw["price"], f"{where}: price") if "price" in raw else None
     return Model(id=mid, name=_text(raw, "name", where), open_weights=raw["open_weights"],
-                 runs_as=runs_as, status=raw["status"],
+                 runs_as=runs_as, status=raw["status"], price=price,
                  tier=_int(raw, "tier", where, TIERS), since=_date(raw, "since", where),
                  decided_by=_text(raw, "decided_by", where), note=raw.get("note", ""),
                  run=run, via=via)

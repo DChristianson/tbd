@@ -12,6 +12,12 @@
 # same model, such as OpenRouter. Both must use a model string from runs_as.
 # Experiment definitions and demo/pool.yaml refer to an entry here with
 # { roster: <id> } or { roster: <id>, via: <name> }, plus any overrides.
+#
+# price is what the model costs, in dollars per million input and output
+# tokens. A paid model needs one: before each request, the runner checks that
+# the request's most possible cost fits in the run's spending cap
+# (tbd.eval.spend). Prices are from OpenRouter's listing on 2026-12-22, which
+# for Claude matches Anthropic's own; one price serves every route.
 
 # ---------------------------------------------------------------- students
 
@@ -25,6 +31,7 @@ tier = 1
 since = 2026-11-15
 decided_by = "tbd-kip.4"
 run = { provider = "anthropic", model = "claude-opus-5-5" }
+price = { input = 4.0, output = 20.0 }
 via.openrouter = { provider = "openai-compat", model = "anthropic/claude-opus-5.5", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
@@ -37,6 +44,7 @@ tier = 1
 since = 2026-11-15
 decided_by = "tbd-kip.4"
 run = { provider = "anthropic", model = "claude-sonnet-5-5" }
+price = { input = 2.0, output = 10.0 }
 via.openrouter = { provider = "openai-compat", model = "anthropic/claude-sonnet-5.5", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
@@ -49,6 +57,7 @@ tier = 1
 since = 2026-11-15
 decided_by = "tbd-kip.4"
 run = { provider = "anthropic", model = "claude-haiku-5-5" }
+price = { input = 0.1, output = 0.5 }
 via.openrouter = { provider = "openai-compat", model = "anthropic/claude-haiku-5.5", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
@@ -130,6 +139,7 @@ since = 2026-12-22
 decided_by = "PR #122"
 note = "Released 2026-12-21."
 run = { provider = "anthropic", model = "claude-opus-5-6" }
+price = { input = 4.0, output = 20.0 }
 via.openrouter = { provider = "openai-compat", model = "anthropic/claude-opus-5.6", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
@@ -143,6 +153,7 @@ since = 2026-12-22
 decided_by = "PR #122"
 note = "Released 2026-12-21."
 run = { provider = "anthropic", model = "claude-sonnet-5-6" }
+price = { input = 2.0, output = 10.0 }
 via.openrouter = { provider = "openai-compat", model = "anthropic/claude-sonnet-5.6", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
@@ -156,6 +167,7 @@ since = 2026-12-22
 decided_by = "PR #122"
 note = "OpenAI's newest flagship (2026-12-11), described as built for agentic coding."
 run = { provider = "openai-compat", model = "openai/gpt-6.3-astra", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 8.0, output = 40.0 }
 
 [[model]]
 id = "gemini-4-carbon"
@@ -168,6 +180,7 @@ since = 2026-12-22
 decided_by = "PR #122"
 note = "Google's frontier Gemini 4 model for coding (2026-11-10)."
 run = { provider = "openai-compat", model = "google/gemini-4-carbon", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 4.0, output = 20.0 }
 
 [[model]]
 id = "gemini-4-neon"
@@ -180,6 +193,7 @@ since = 2026-12-22
 decided_by = "PR #122"
 note = "Google's fast, mid-priced Gemini 4 model built for coding (2026-11-18)."
 run = { provider = "openai-compat", model = "google/gemini-4-neon", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 3.0, output = 15.0 }
 
 [[model]]
 id = "claude-fable-5.2"
@@ -192,6 +206,7 @@ since = 2026-12-22
 decided_by = "tbd-kip.14"
 note = "In the drafted frontier comparison (experiments.d/t1-candidates-anthropic.yaml), not yet run."
 run = { provider = "anthropic", model = "claude-fable-5-2" }
+price = { input = 8.0, output = 40.0 }
 via.openrouter = { provider = "openai-compat", model = "anthropic/claude-fable-5.2", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 
 [[model]]
@@ -205,6 +220,7 @@ since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Metergraph: 9 of 9 Tier 1 problems."
 run = { provider = "openai-compat", model = "openai/gpt-6.2-sol", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 2.0, output = 10.0 }
 
 [[model]]
 id = "gpt-6.1-sol"
@@ -217,6 +233,7 @@ since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Metergraph: 9 of 9 Tier 1 problems."
 run = { provider = "openai-compat", model = "openai/gpt-6.1-sol", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 2.0, output = 10.0 }
 
 [[model]]
 id = "gpt-6.1-terra"
@@ -229,6 +246,7 @@ since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Metergraph: 9 of 9 Tier 1 problems."
 run = { provider = "openai-compat", model = "openai/gpt-6.1-terra", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 1.0, output = 5.0 }
 
 [[model]]
 id = "kimi-k2.7-code"
@@ -241,6 +259,7 @@ since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Metergraph: 8 of 9 Tier 1 problems."
 run = { provider = "openai-compat", model = "moonshotai/kimi-k2.7-code", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 0.63, output = 3.5 }
 
 [[model]]
 id = "kimi-k3.1-pro"
@@ -253,6 +272,7 @@ since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Has only full-game runs here."
 run = { provider = "openai-compat", model = "moonshotai/kimi-k3.1-pro", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 0.2298, output = 8.991 }
 
 [[model]]
 id = "gemini-4-argon"
@@ -265,6 +285,7 @@ since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Has only sprite and full-game runs here."
 run = { provider = "openai-compat", model = "google/gemini-4-argon", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 4.0, output = 20.0 }
 
 [[model]]
 id = "grok-4.7"
@@ -277,3 +298,4 @@ since = 2026-12-07
 decided_by = "tbd-kip.4"
 note = "Has only sprite and full-game runs here."
 run = { provider = "openai-compat", model = "x-ai/grok-4.7", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
+price = { input = 2.0, output = 6.0 }

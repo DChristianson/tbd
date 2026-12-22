@@ -652,34 +652,29 @@ def test_a_paid_model_without_a_budget_is_refused(tmp_path, capsys):
     assert "not starting: paid models" in capsys.readouterr().out
 
 
-def test_an_estimate_over_the_cap_is_refused(tmp_path, capsys):
+def test_the_cap_is_used_as_given_whatever_earlier_runs_cost(tmp_path, capsys):
     path, out, exp_dir = setup(tmp_path, **PAID, budget_usd=1.0)
-    history_of(out, "claude-haiku-5-5", [0.2, 0.4])   # $0.30 an attempt
+    history_of(out, "claude-haiku-5-5", [50.0, 50.0])   # costly history doesn't matter
+    argvs = []
     fake = FakeCase0(exp_dir)
-    # 2 jobs x 2 samples x 1 attempt = 4 attempts x $0.30 = $1.20 > $1.00
+    assert experiment.main([str(path), "--out", str(out)],
+                           run_job=lambda argv, stop, label=None: (argvs.append(argv),
+                                                                   fake(argv, stop, label))[1],
+                           preflight=no_preflight) == 0
+    assert len(argvs) == 2 and all(a[a.index("--budget-usd") + 1] == "1.0" for a in argvs)
+    text = capsys.readouterr().out
+    assert "budget: cap $1.00" in text
+    assert "claude-haiku-5-5: $0.1 / $0.5 per million tokens in / out" in text
+
+
+def test_a_paid_model_without_a_price_is_refused(tmp_path, capsys):
+    path, out, exp_dir = setup(tmp_path, **{**PAID, "models": [
+        {"provider": "anthropic", "model": "claude-unpriced-9"}]}, budget_usd=5.0)
+    fake = FakeCase0(exp_dir)
     assert experiment.main([str(path), "--out", str(out)], run_job=fake,
                            preflight=no_preflight) == 1
-    text = capsys.readouterr().out
-    assert "up to 4 attempts = $1.20 (t1: 4 x $0.3000, mean of 2 on t1)" in text
-    assert "not starting: the estimate ($1.20)" in text
     assert fake.calls == []
-    # Raising the cap on the command line lets it start, and each job gets the cap.
-    argvs = []
-    fake = FakeCase0(exp_dir, on_call=lambda job_id: None)
-    real = fake.__call__
-    assert experiment.main([str(path), "--out", str(out), "--budget-usd", "2"],
-                           run_job=lambda argv, stop, label=None: (argvs.append(argv),
-                                                                   real(argv, stop, label))[1],
-                           preflight=no_preflight) == 0
-    assert all(a[a.index("--budget-usd") + 1] == "2.0" for a in argvs) and len(argvs) == 2
-
-
-def test_a_model_with_no_history_is_not_estimated_but_still_capped(tmp_path, capsys):
-    path, out, exp_dir = setup(tmp_path, **PAID, budget_usd=1.0)
-    assert experiment.main([str(path), "--dry-run", "--out", str(out)]) == 0
-    text = capsys.readouterr().out
-    assert "no cost history: not estimated, the cap still stops it" in text
-    assert "would not start" not in text
+    assert "no price for claude-unpriced-9" in capsys.readouterr().out
 
 
 def test_no_job_starts_once_spending_reaches_the_cap(tmp_path, capsys):
@@ -712,21 +707,6 @@ def test_a_job_stopped_by_its_budget_stops_the_run(tmp_path, capsys):
 def test_budget_usd_must_be_positive():
     with pytest.raises(experiment.DefinitionError, match="budget_usd"):
         experiment.expand(defn(budget_usd=0))
-
-
-def test_a_task_with_no_history_is_estimated_from_the_costliest_well_measured_task(tmp_path):
-    out = tmp_path / "out"
-    for job, task, costs in [("a", "design1", [0.01] * 10), ("b", "t1", [0.05] * 5),
-                             ("c", "design3", [9.0])]:   # too few attempts to count
-        d = out / "earlier" / "jobs" / job
-        d.mkdir(parents=True)
-        (d / "config.json").write_text(json.dumps({"model": "claude-haiku-5-5", "task": task}))
-        (d / "attempts.jsonl").write_text("".join(json.dumps({"cost_usd": c}) + "\n"
-                                                  for c in costs))
-    jobs = experiment.expand(defn(**{**PAID, "tasks": [{"id": "t2", "variants": ["canonical"]}]}))
-    plan = experiment.cost_plan(jobs, out / "exp", 10.0)
-    assert plan.estimate_usd == pytest.approx(2 * 0.05)
-    assert "mean of 5 on t1" in plan.render()
 
 
 def test_a_job_that_fails_after_the_budget_stopped_the_run_is_still_failed(tmp_path, capsys):

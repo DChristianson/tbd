@@ -20,17 +20,24 @@ For a model from an API provider, no pod and no image are needed:
 3. Name the model in an experiment definition as `{ roster: <id> }`, and
    give the definition a spending cap, `budget_usd`. A paid model won't run
    without one. Check the jobs it expands to with `--dry-run`, which lists
-   them, prints the cost plan, and sends nothing. Then run a one-sample copy
+   them, prints the cap and each model's price, and sends nothing. Then run a one-sample copy
    of the definition first, so that one real request can be inspected before
    the full run: `python -m tbd.eval.experiment experiments.d/<file>.yaml`.
 
-The cost plan multiplies the most attempts the jobs can make by the cost per
-attempt recorded in earlier runs of the same model, on the same task where
-there is one. The run doesn't start if that, plus what the experiment has
-already spent, is over the cap. While it runs, every job checks the
-experiment's total before each attempt and stops at the cap, with its
-attempts saved and `metrics.json` saying why. The details are in
-`tbd.eval.spend` and the "Budget" section of `tbd.eval.experiment`.
+The run uses the cap as given. Before each request to a paid model, its job
+works out the most that request can cost: its prompt at the model's input
+price, plus every token of its `max_tokens` at the output price. It sends the
+request only if that fits in the cap, beside what the experiment has already
+spent and what other jobs' requests in flight can cost. Otherwise the job
+stops, with its attempts saved and `metrics.json` saying why, and no further
+jobs start. Prices are in each model's roster entry. A lower `max_tokens`
+lets more requests fit near the end of the cap.
+
+To choose a cap, `python -m tbd.eval.spend estimate experiments.d/<file>.yaml`
+reports what the jobs are likely to cost, from earlier runs of the same
+models on the same tasks, and the most they can cost. It is only a report;
+no run uses it. The details are in `tbd.eval.spend` and the "Budget" section
+of `tbd.eval.experiment`.
 
 A single command that runs a model up through the tiers is planned in bead
 tbd-kip.13. The rest of this guide covers the other configurations, mostly
