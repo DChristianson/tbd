@@ -464,3 +464,46 @@ def test_a_job_the_server_failed_throughout_fails_the_pod_run_and_is_flagged(tmp
     assert report.job_flags(job) == [
         "smoke/llama3.1-t1-canonical-none-one-shot: status failed",
         "smoke/llama3.1-t1-canonical-none-one-shot: 2 of 2 attempt(s) were server errors"]
+
+
+# ---------------------------------------------------------------- budget
+
+def test_a_tiny_cap_stops_the_job_after_the_attempt_that_crosses_it(tmp_path, monkeypatch):
+    """Each attempt costs $0.60 and fails, against a $1.00 cap: attempt 1 leaves
+    $0.60, attempt 2 crosses the cap, and the job stops before attempt 3."""
+    def fake_chat(args, messages, seed, workdir):
+        workdir.mkdir(parents=True, exist_ok=True)
+        return {"message": {"content": "```asm\n  processor 6502\n```"}, "done_reason": "stop",
+                "cost_usd": 0.6}
+
+    monkeypatch.setattr(case0, "chat", fake_chat)
+    monkeypatch.setattr(case0, "grade_attempt", lambda *a, **k: (
+        {"ok": True, "errors": [], "warnings": []}, Grade(False, "timing"), None))
+    argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    code = case0.main(argv + ["--mode", "tool-feedback", "--retries", "3",
+                              "--budget-usd", "1.0"])
+    assert code == case0.STOPPED_EXIT
+    job_dir = job_dir.with_name("stub-tier1-canonical-none-tool-feedback")
+    m = _metrics(job_dir)
+    assert m["status"] == "stopped"
+    assert "spent $1.20 of the $1.00 cap" in m["error"]
+    assert m["cost_usd"] == pytest.approx(1.2)
+    assert len(_attempts(job_dir)) == 2
+    assert json.loads((job_dir / "config.json").read_text())["budget_usd"] == 1.0
+
+
+def test_metrics_report_cost_per_passing_sample(tmp_path, monkeypatch):
+    def fake_chat(args, messages, seed, workdir):
+        workdir.mkdir(parents=True, exist_ok=True)
+        return {"message": {"content": "```asm\n  processor 6502\n```"}, "done_reason": "stop",
+                "cost_usd": 0.25}
+
+    monkeypatch.setattr(case0, "chat", fake_chat)
+    monkeypatch.setattr(case0, "grade_attempt", lambda *a, **k: (
+        {"ok": True, "errors": [], "warnings": []}, Grade(True, "pass"), None))
+    argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    assert case0.main(argv) == 0
+    m = _metrics(job_dir)
+    assert m["cost_usd"] == pytest.approx(0.5) and m["cost_per_pass_usd"] == pytest.approx(0.25)
+    assert m["cost_unknown_attempts"] == 0
+    assert all(a["metered"] is False for a in _attempts(job_dir))   # ollama

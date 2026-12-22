@@ -122,6 +122,16 @@ def test_config_is_checked(model_api):
             demo_runs.check_config(bad, pool)
 
 
+def test_the_pool_sets_each_run_s_spending_cap_and_a_viewer_can_t(model_api):
+    pool = make_pool(model_api, {"a": "http://127.0.0.1:1"})
+    pool["defaults"]["budget_usd"] = 10
+    config = demo_runs.check_config({"ideas": IDEAS, "models": ["Good"], "budget_usd": 1000},
+                                    pool)
+    assert config["budget_usd"] == 10
+    assert demo_runs.definition("r", config, [{"model": "good"}])["budget_usd"] == 10
+    assert demo_runs.load_pool(demo_runs.ROOT / "demo" / "pool.yaml")["defaults"]["budget_usd"]
+
+
 def test_a_run_becomes_variants_and_one_definition_for_each_agent(tmp_path, model_api):
     pool = make_pool(model_api, {"a": "http://127.0.0.1:1", "b": "http://127.0.0.1:2"})
     run = demo_runs.create_run({"ideas": IDEAS, "models": ["Good", "Broken"], "samples": 2,

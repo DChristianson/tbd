@@ -17,6 +17,7 @@ The models are hosted ones reached through OpenRouter (`demo/pool.yaml`): Sol 6.
 ## Before you start
 
 - **OpenRouter credit.** OpenRouter holds back, for every request in flight, the most that request could cost: its `max_tokens` at the model's output price. Nine games at once need less than the 27-game runs that hit HTTP 402 ("would exceed your available credits"), but check the balance anyway. Haiku's cap is 64,000 tokens.
+- **Spending cap.** Each run may spend at most `budget_usd` from `demo/pool.yaml` on each agent ($10; the costliest run so far spent $2.87). Once it is reached, no new request starts: a request already sent completes, but its game makes no further retries. A viewer's run settings can't change it.
 - **The key** is in `.env.openrouter` at the checkout's root, as `TBD_OPENROUTER_API_KEY`.
 - **For the debugger:** the setup on the Mac is done (`docker/debugger/setup-mac.sh`), and Docker Desktop is running.
 
