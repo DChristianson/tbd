@@ -75,7 +75,11 @@ never pools runs made with different facts.
 - `agent_discovered` facts come from the demo's debugging agent
   (`tbd.demo.debug`), which proposes a fact only with a fix that the demo
   server assembled and checked. A person accepts each one before it is
-  written here (tbd-ugo.13.4). `source_ref` is the debugging request's folder,
+  written here, with `python -m tbd.demo.review` (`list`, then `accept
+  <run>/<request>#<n> --license ...`), which writes `facts/agent.toml`.
+  Accepting changes this tracked folder, so commit the result. The review
+  tool's docstring explains the default confidence (0.7) and why the
+  reviewer states the licence. `source_ref` is the debugging request's folder,
   where the fix, its check and the agent's transcript are kept. `cites` lists
   what the agent cited, and `license` is the most restrictive licence among
   them. They are a kind of their own, kept out of `discovered` and `both`,

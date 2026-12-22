@@ -130,6 +130,12 @@ function buildOptions() {
   fill($("retries"), lim.retries, 0, d.retries == null ? 1 : d.retries);
   $("limit").value = Math.round((d.time_limit_s || 480) / 60);
   $("fix").checked = !!d.fix_syntax;
+  // The conditions the fact store has facts for (tbd.demo.server.fact_conditions).
+  // "agent" appears once a person accepts a fact the debugging agent found.
+  const NOTES = { none: "none", contributed: "contributed", discovered: "discovered",
+    both: "contributed and discovered", agent: "found by the debugging agent" };
+  $("facts").innerHTML = "";
+  for (const c of pool.facts || ["none", "contributed"]) $("facts").add(new Option(NOTES[c] || c, c));
   $("facts").value = d.facts || "none";
   $("samples").addEventListener("change", updateCount);
 }
