@@ -589,14 +589,18 @@ def test_stop_all_stops_every_running_agent(tmp_path, monkeypatch):
     stop.set()
     backend.stop_all()
     t.join(10)
+    # Each request writes its final status and then removes its claim, in its
+    # own thread, so wait for both: checking the claim as soon as the status
+    # reads "failed" can land between the two (seen in CI on 2026-12-22).
     for _ in range(100):
         states = [json.loads((d / "status.json").read_text())["state"]
                   for d in (run_dir / "debug").iterdir()]
-        if states == ["failed", "failed"]:
+        claimed = [(d / debug.CLAIM).exists() for d in (run_dir / "debug").iterdir()]
+        if states == ["failed", "failed"] and not any(claimed):
             break
         threading.Event().wait(0.05)
     assert states == ["failed", "failed"]
-    assert not any((d / debug.CLAIM).exists() for d in (run_dir / "debug").iterdir())
+    assert not any(claimed)
 
 
 # ---------------------------------------------------------------- the worker's heartbeat
