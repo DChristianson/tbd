@@ -194,3 +194,58 @@ def test_a_reservation_older_than_its_request_could_take_is_ignored(tmp_path):
         __import__("datetime").timezone.utc).isoformat()}
     (job / spend.INFLIGHT).write_text(json.dumps(fresh))
     assert spend.Ledger(tmp_path).spent().in_flight == 3.0   # another host: trusted while fresh
+
+
+def _history_job(out, job, model, task, mode, costs):
+    d = out / "earlier" / "jobs" / job
+    d.mkdir(parents=True)
+    (d / "config.json").write_text(json.dumps({"model": model, "task": task, "mode": mode}))
+    (d / "attempts.jsonl").write_text("".join(json.dumps({"sample": s, "cost_usd": c}) + "\n"
+                                              for s, c in enumerate(costs)))
+
+
+def _definition(tmp_path, models, tasks, mode="one-shot", **settings):
+    defn = tmp_path / "d.yaml"
+    defn.write_text(yaml.safe_dump({"experiment": "x", "models": models, "facts": ["none"],
+                                    "tasks": tasks, "modes": [mode], **settings}))
+    return defn
+
+
+def test_estimate_most_is_every_attempt_at_full_length(tmp_path):
+    """Tool-feedback with 2 retries: 3 attempts a sample, and retry k carries k
+    earlier full-length replies in its prompt."""
+    from tbd.eval import facts, tasks
+    defn = _definition(tmp_path, [{"provider": "anthropic", "model": "claude-haiku-5-5"}],
+                       [{"id": "tier1", "variants": ["canonical"]}], mode="tool-feedback",
+                       samples=4, retries=2, max_tokens=1000)
+    first = facts.with_facts(tasks.load("tier1", "canonical").prompt, [])
+    price = (0.1, 0.5)
+    want = 4 * sum(spend.request_ceiling(
+        price, [{"content": first}, {"content": "x" * (k * 1000 * spend.CHARS_PER_TOKEN)}], 1000)
+        for k in range(3))
+    text = spend.estimate(defn, tmp_path / "experiments")
+    assert f"at most ${want:.2f}" in text
+    assert want > 3 * 4 * 1000 * 0.5 / 1e6   # more than the output alone
+
+
+def test_estimate_borrows_the_costliest_well_measured_task_for_a_new_one(tmp_path):
+    out = tmp_path / "experiments"
+    _history_job(out, "a", "claude-haiku-5-5", "design1", "one-shot", [0.01] * 10)
+    _history_job(out, "b", "claude-haiku-5-5", "tier1", "one-shot", [0.05] * 5)
+    _history_job(out, "c", "claude-haiku-5-5", "design3", "one-shot", [9.0])   # too few samples
+    _history_job(out, "d", "claude-haiku-5-5", "tier3", "tool-feedback", [7.0] * 9)   # other mode
+    defn = _definition(tmp_path, [{"provider": "anthropic", "model": "claude-haiku-5-5"}],
+                       [{"id": "tier2", "variants": ["canonical"]}], samples=10)
+    assert "likely $0.50 (tier1: $0.0500 a sample, from 5)" in spend.estimate(defn, out)
+
+
+def test_estimate_says_when_there_is_no_history_or_no_price(tmp_path):
+    defn = _definition(tmp_path, [{"provider": "anthropic", "model": "claude-haiku-5-5"},
+                                  {"provider": "anthropic", "model": "claude-unpriced-9"},
+                                  {"provider": "ollama", "model": "llama3.1"}],
+                       [{"id": "tier1", "variants": ["canonical"]}], samples=3)
+    text = spend.estimate(defn, tmp_path / "experiments")
+    assert "claude-haiku-5-5: likely $0.00, plus 3 sample(s) with no history" in text
+    assert "claude-unpriced-9: likely $0.00, plus 3 sample(s) with no history; " \
+           "no price: a capped run won't start" in text
+    assert "llama3.1: not metered" in text
