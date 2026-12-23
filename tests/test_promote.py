@@ -210,3 +210,28 @@ def test_main_end_to_end(cur_dir, capsys):
     assert promote.main(["promote", "qwen3.6-27b", "--decided-by", "tbd-kip.99",
                          "--curriculum", str(cur_dir)]) == 1   # tier 2 has no runs
     assert "no runs on tier 2" in capsys.readouterr().err
+
+
+def test_recommend_lists_who_would_move_and_changes_nothing(cur_dir, capsys):
+    data = _standings("qwen3.6-27b", {1: True})
+    data["models"]["claude-fable-5.2"] = _standings("claude-fable-5.2", {1: True})["models"][
+        "claude-fable-5.2"]
+    data["models"]["claude-sonnet-5.5"] = _standings("claude-sonnet-5.5", {1: False})["models"][
+        "claude-sonnet-5.5"]
+    (cur_dir / "standings.json").write_text(json.dumps(data))
+    before = (cur_dir / "models.toml").read_text()
+    recs = promote.recommend(roster.load(cur_dir), data)
+    by = {r["model"]: r for r in recs}
+    assert set(by) == {"qwen3.6-27b", "claude-fable-5.2"}   # sonnet is below the bar
+    assert by["qwen3.6-27b"]["steps"] == ["promote"] and by["qwen3.6-27b"]["to_tier"] == 2
+    assert by["claude-fable-5.2"]["steps"] == ["admit", "promote"]
+    assert promote.main(["recommend", "--curriculum", str(cur_dir), "--json"]) == 0
+    assert {r["model"] for r in json.loads(capsys.readouterr().out)} == set(by)
+    assert (cur_dir / "models.toml").read_text() == before
+
+
+def test_recommend_takes_no_model_or_decision(cur_dir):
+    with pytest.raises(SystemExit):
+        promote.main(["recommend", "qwen3.6-27b"])
+    with pytest.raises(SystemExit):
+        promote.main(["promote", "qwen3.6-27b"])   # needs --decided-by

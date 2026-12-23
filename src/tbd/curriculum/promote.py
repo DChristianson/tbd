@@ -2,6 +2,7 @@
 
     python -m tbd.curriculum.promote promote <roster-id> --decided-by <bead or PR> [--pr]
     python -m tbd.curriculum.promote admit   <roster-id> --decided-by <bead or PR> [--pr]
+    python -m tbd.curriculum.promote recommend [--json]
 
 A person decides; this command makes the change. It exists so that every
 roster change is made the same way, from the committed standings, rather than
@@ -13,6 +14,10 @@ by hand or by an agent (curriculum/README.md, "Changing a model's status").
   nothing, when the bar isn't met on the current tier.
 - **admit** makes a candidate a student on its current tier. Admission has no
   numeric rule: the person's approval is the rule.
+- **recommend** runs promote's check over every student and candidate and
+  lists who would move, to which tier, with the numbers and the commands to
+  run. It changes nothing. A candidate is checked as if admitted and listed as
+  needing admission first.
 
 Either way exactly one entry changes, and only its status, tier, since and
 decided_by lines. The edited file is reloaded and compared with the original
@@ -263,20 +268,84 @@ def with_pr(action: str, model_id: str, decided_by: str, repo: Path = ROOT,
     return change
 
 
+# ---------------------------------------------------------------- recommending
+
+def recommend(cur: roster.Curriculum, data: dict) -> list[dict]:
+    """Every student and candidate the rule would move, with what to run.
+
+    The same check as `promote`, over the whole roster, changing nothing. A
+    candidate is checked as if it were admitted, and is listed as needing
+    admission first. The review loop (tbd-kip.10) turns this list into
+    decision beads."""
+    out = []
+    for m in cur.models:
+        if m.status not in ("student", "candidate") or m.id not in data.get("models", {}):
+            continue
+        try:
+            change = plan_promotion(dataclasses.replace(m, status="student"), data, cur.policy)
+        except PromoteError:
+            continue
+        steps = (["admit"] if m.status == "candidate" else []) + [change.action]
+        out.append({"model": m.id, "name": m.name, "status": m.status, "tier": m.tier,
+                    "to_tier": change.tier, "to_status": change.status, "steps": steps,
+                    "evidence": change.evidence,
+                    "commands": [f"python -m tbd.curriculum.promote {s} {m.id} "
+                                 "--decided-by <bead or PR> --pr" for s in
+                                 (["admit"] if m.status == "candidate" else []) + ["promote"]]})
+    return out
+
+
+def render_recommendations(recs: list[dict]) -> str:
+    if not recs:
+        return "No student or candidate meets the promotion bar on its current tier."
+    lines = []
+    for r in recs:
+        move = ("graduates" if r["to_status"] == "graduated"
+                else f"tier {r['tier']} → tier {r['to_tier']}")
+        first = "admit first, then " if "admit" in r["steps"] else ""
+        lines.append(f"{r['name']} ({r['model']}, {r['status']}): {first}{move}")
+        for e in r["evidence"]:
+            lines.append(f"  tier {e['tier']}: {e['label']}: {e['passed']} of "
+                         f"{e['challenges']} challenges (bar {e['promotion_needs']}), "
+                         f"{e['samples_passed']} of {e['samples']} samples")
+        lines += [f"  {c}" for c in r["commands"]]
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- command
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("action", choices=("promote", "admit"))
-    p.add_argument("model", help="the roster id, as in models.toml")
-    p.add_argument("--decided-by", required=True,
+    p.add_argument("action", choices=("promote", "admit", "recommend"))
+    p.add_argument("model", nargs="?", help="the roster id, as in models.toml "
+                   "(not with recommend)")
+    p.add_argument("--decided-by",
                    help="the bead or PR that records the person's decision")
     p.add_argument("--curriculum", type=Path, default=CURRICULUM,
-                   help="the folder to edit in place (not with --pr)")
+                   help="the folder to read, and to edit in place (not with --pr)")
     p.add_argument("--pr", action="store_true",
                    help="make the change on origin/main in a temporary worktree, push a "
                         "branch and open a PR; the current checkout is left as it is")
+    p.add_argument("--json", action="store_true", help="recommend: print JSON")
     args = p.parse_args(argv)
+    if args.action == "recommend":
+        if args.model or args.decided_by is not None or args.pr:
+            p.error("recommend takes no model, --decided-by or --pr: it changes nothing")
+        try:
+            cur = roster.load(args.curriculum)
+            data = json.loads((args.curriculum / "standings.json").read_text())
+            for m in cur.models:
+                if m.id in data.get("models", {}):
+                    check_standings(data, m)
+                    break
+            recs = recommend(cur, data)
+        except roster.CurriculumError as e:
+            print(f"error: {e}", file=sys.stderr)
+            return 1
+        print(json.dumps(recs, indent=1) if args.json else render_recommendations(recs))
+        return 0
+    if not args.model or args.decided_by is None:
+        p.error(f"{args.action} needs a model and --decided-by")
     if not DECIDED_BY.match(args.decided_by):
         print(f"error: --decided-by {args.decided_by!r} must be a bead id (tbd-kip.16) "
               "or a pull request (PR #128)", file=sys.stderr)

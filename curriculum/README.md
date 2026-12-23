@@ -148,6 +148,7 @@ made the same way every time:
 ```bash
 python -m tbd.curriculum.promote promote qwen3.6-27b --decided-by tbd-kip.42 --pr
 python -m tbd.curriculum.promote admit claude-fable-5.2 --decided-by "PR #130" --pr
+python -m tbd.curriculum.promote recommend
 ```
 
 `--decided-by` names the bead or PR where the person recorded the decision.
@@ -162,6 +163,13 @@ reason for a model's status.
 - **admit** makes a candidate a student. A candidate can't be promoted until
   it is admitted, because a candidate is waiting for a person to approve
   training it.
+- **recommend** runs the same check over every student and candidate, and
+  lists who would move and to which tier, with the numbers and the commands
+  to run. It changes nothing; the person decides from the list. A candidate is
+  checked as if admitted and listed as needing admission first. With `--pr`,
+  each change is made on origin/main, so run a candidate's `promote` after its
+  `admit` PR has merged. `--json` prints the list for the review loop
+  (`tbd-kip.10`), which is meant to file a decision bead for each entry.
 
 The command refuses standings whose list of tier challenges differs from
 `tasks/`; regenerate the standings first. It recomputes the bar from the
