@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-22",
+ "generated": "2026-12-23",
  "toolchain": {
   "dasm": "2.20.14.1",
   "racer_check": "052a45b2605d"
@@ -94,9 +94,104 @@
        "promotion_needs": 6
       }
      }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/bands": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/blue": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/pal": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 2,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/split-tb": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/sweep": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/sweep-bar": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 5,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 9,
+       "passed": 9,
+       "all_samples": 9,
+       "samples": 90,
+       "samples_passed": 90,
+       "canonical_passed": true,
+       "meets_promotion": true,
+       "promotion_needs": 6
+      }
+     }
     }
    ],
-   "highest_tier_met": 0
+   "highest_tier_met": 1
   },
   "claude-sonnet-5.5": {
    "conditions": [
@@ -167,9 +262,104 @@
        "promotion_needs": 6
       }
      }
+    },
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/bands": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 8,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/blue": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 9,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 6,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 6,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/pal": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 5,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 10,
+       "passed": 2,
+       "first_passed": 0,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/split-tb": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 5,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/sweep": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 6,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/sweep-bar": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 0,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 9,
+       "passed": 9,
+       "all_samples": 8,
+       "samples": 90,
+       "samples_passed": 82,
+       "canonical_passed": true,
+       "meets_promotion": true,
+       "promotion_needs": 6
+      }
+     }
     }
    ],
-   "highest_tier_met": 0
+   "highest_tier_met": 1
   },
   "qwen3.6-27b": {
    "conditions": [
@@ -1268,8 +1458,104 @@
    "highest_tier_met": 0
   },
   "claude-fable-5.2": {
-   "conditions": [],
-   "highest_tier_met": 0
+   "conditions": [
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/bands": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/blue": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/pal": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 8,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/split-tb": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/sweep": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      },
+      "tier1/sweep-bar": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 8,
+       "sources": [
+        "t1-candidates-anthropic"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 9,
+       "passed": 9,
+       "all_samples": 9,
+       "samples": 90,
+       "samples_passed": 90,
+       "canonical_passed": true,
+       "meets_promotion": true,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 1
   },
   "gpt-6.2-sol": {
    "conditions": [],
