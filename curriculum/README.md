@@ -19,7 +19,7 @@ The work that builds and runs the curriculum is tracked in the beads epic
 | `models.toml` | people, by PR; status and tier only through `python -m tbd.curriculum.promote` | The roster: every model we track, its status and its current tier |
 | `findings.toml` | the review loop, by PR | What a review learned from a training cycle, with evidence |
 | `external.toml` | people, by PR | Results that others measured, shown beside ours and never pooled with them |
-| `policy.toml` | people, by PR | The promotion bar, the stop rule, the budget caps and the scout's filters |
+| `policy.toml` | people, by PR | The promotion bar, the stop rule, the budget caps, the scout's filters and the settings of curriculum runs |
 | `standings.json`, `standings.md` | `python -m tbd.curriculum.standings` | Every roster model's scores, computed from saved runs. Never edit them by hand |
 
 The loaders in `src/tbd/curriculum/roster.py` validate all four hand-edited files, and
@@ -63,7 +63,9 @@ needs wherever it runs, such as `base_url` and `api_key_env` (the name of the
 variable that holds the key, never the key). `via.<name>` tables are other
 routes to the same model, such as `via.openrouter` for a Claude model whose
 `run` uses the Anthropic API. Settings that depend on the experiment, such as
-`max_tokens` or `samples`, belong in the definition rather than here.
+`max_tokens` or `samples`, belong in the definition rather than here. For
+curriculum runs they come from `policy.toml`'s `[plan]` (see "Writing a run
+definition" below).
 
 `price` is what a paid model costs, in dollars per million input and output
 tokens. A paid model is one whose requests are billed per token: the
@@ -188,6 +190,43 @@ There is no command for stopping a model yet. The stop rule counts training
 cycles without a gain, and no record of training cycles exists until the
 training planner and review loop are built (beads `tbd-kip.9` and
 `tbd-kip.10`).
+
+## Writing a run definition
+
+```bash
+python -m tbd.curriculum.plan claude-opus-5.5 --tier 2
+python -m tbd.curriculum.plan claude-haiku-5.5 --tier 1 --unpassed
+```
+
+The command writes two experiment definitions to `experiments.d/`: the run,
+`curriculum-<id>-tier<N>-<date>.yaml`, and a dry run beside it ending
+`-dry.yaml`, which sends one request to inspect before the run's samples are
+spent. Run them with `python -m tbd.eval.experiment` as usual.
+
+Every setting comes from this folder, not from whoever runs the command. That
+way, two definitions for the same model and tier are the same, so their scores
+can be compared. The training planner and the ladder (beads `tbd-kip.9` and
+`tbd-kip.13`) are meant to write their definitions with it.
+
+- From `models.toml`: the model's `run` table, or a `via` route with `--via`.
+- From `policy.toml`:
+  - `[training]` gives the samples and retries.
+  - `[plan]` gives the fact condition, the mode, the seed and the temperature.
+  - `[plan.provider.<provider>]` gives the settings for how the model is
+    served, such as `max_tokens`. `[plan.model.<id>]` overrides them for one
+    model.
+  - `[budget]`'s `per_run_usd` is the spending cap. `--budget-usd` changes the
+    cap and nothing else.
+
+`--unpassed` keeps only the tier's challenges that the model hasn't passed in
+every sample of a full run under this same condition, according to the
+committed `standings.json`. The condition includes the fact snapshot, so when a
+fact changes, every challenge runs again. That rerun is what measures whether
+the fact helped.
+
+The command checks each definition with the experiment runner's own parser
+before writing it, so it never writes one the runner would reject. It never
+overwrites an existing file.
 
 ## Publishing
 

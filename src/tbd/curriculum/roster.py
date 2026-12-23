@@ -247,6 +247,8 @@ POLICY = {
     "scout": {"max_output_usd_per_mtok": float, "min_context": int,
               "families_passed_tier1": bool},
     "standings": {"exclude_experiments": list},
+    "plan": {"facts": str, "mode": str, "seed": int, "temperature": float, "provider": dict,
+             "model": dict},
 }
 
 
@@ -263,6 +265,12 @@ def _policy(raw: dict) -> dict:
                 raise CurriculumError(f"{where} [{section}] {key} must be {kind.__name__}")
     if not 0 < raw["promotion"]["min_share"] <= 1:
         raise CurriculumError(f"{where} [promotion] min_share must be in (0, 1]")
+    for kind in ("provider", "model"):
+        for name, settings in raw["plan"][kind].items():
+            if not isinstance(settings, dict) or not all(
+                    isinstance(v, (str, int, float, bool)) for v in settings.values()):
+                raise CurriculumError(f"{where} [plan.{kind}.{name}] must be a table of "
+                                      "single values (experiment settings)")
     if raw["budget"]["per_run_usd"] > raw["budget"]["per_month_usd"]:
         raise CurriculumError(f"{where} [budget] per_run_usd can't exceed per_month_usd")
     return raw
@@ -300,6 +308,9 @@ def load(root: Path = CURRICULUM) -> Curriculum:
         unknown = [m for m in f.models if m not in ids]
         if unknown:
             raise CurriculumError(f"findings.toml {f.id}: models not in the roster: {unknown}")
+    unknown = sorted(set(policy["plan"]["model"]) - ids)
+    if unknown:
+        raise CurriculumError(f"policy.toml [plan.model]: not in the roster: {unknown}")
     for e in external:
         if e.model not in ids:
             raise CurriculumError(f"external.toml: model {e.model!r} is not in the roster")

@@ -42,6 +42,55 @@ min_context = 32768
 # when it has no public coding-benchmark score.
 families_passed_tier1 = true
 
+[plan]
+# The conditions every curriculum run uses (python -m tbd.curriculum.plan),
+# so that its scores compare with each other and with the runs already in the
+# standings. They match the runs of 2026-12: contributed notes, the tool's
+# feedback after a failure, one seed and one temperature. The samples and
+# retries come from [training].
+facts = "contributed"
+mode = "tool-feedback"
+seed = 42
+temperature = 0.7
+
+# Settings that depend on how a model is served, by its run table's provider.
+# Anthropic and OpenRouter: thinking counts against max_tokens, so the limit
+# is far above Ollama's (as in experiments.d/t1-candidates-anthropic.yaml).
+# Ollama and RunPod: as in experiments.d/t1-baseline-facts.yaml.
+[plan.provider.anthropic]
+max_tokens = 32000
+effort = "high"
+timeout = 1800
+
+[plan.provider.openai-compat]
+max_tokens = 32000
+timeout = 1800
+
+[plan.provider.ollama]
+num_ctx = 8192
+max_tokens = 4096
+timeout = 900
+
+[plan.provider.runpod]
+num_ctx = 8192
+max_tokens = 4096
+timeout = 900
+
+# Settings for one roster model, laid over its provider's. Two thinking
+# models ran their Tier 1 runs with a larger context and output limit
+# (experiments.d/t1-baseline-facts.yaml), and their next runs keep them.
+[plan.model."qwen3.6-27b"]
+num_ctx = 20480
+max_tokens = 16384
+timeout = 1800
+idle_timeout = 300
+
+[plan.model."glm-4.7-flash"]
+num_ctx = 20480
+max_tokens = 16384
+timeout = 1800
+idle_timeout = 300
+
 [standings]
 # Experiment folders the standings leave out (shell patterns). Dry runs check
 # a configuration with a sample or two; they aren't training.
