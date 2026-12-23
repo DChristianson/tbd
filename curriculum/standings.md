@@ -1,12 +1,12 @@
 # Standings
 
-Generated 2026-12-22 by `python -m tbd.curriculum.standings`; do not edit by hand. Every attempt is regraded under the checks in tasks/ today (racer-check 052a45b2605d). A challenge counts as passed when any of its samples passed. See curriculum/README.md.
+Generated 2026-12-23 by `python -m tbd.curriculum.standings`; do not edit by hand. Every attempt is regraded under the checks in tasks/ today (racer-check 052a45b2605d). A challenge counts as passed when any of its samples passed. See curriculum/README.md.
 
 | Model | Status | Tier | Best condition on its tier | Challenges passed | Samples passed | Meets promotion bar |
 |---|---|---|---|---|---|---|
-| Claude Opus 5.5 | student | 1 | first try, no notes | 1 / 9 | 5 / 5 | no |
+| Claude Opus 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
 | Claude Sonnet 5.5 | student | 1 | first try, no notes | 1 / 9 | 1 / 5 | no |
-| Claude Haiku 5.5 | student | 1 | first try, no notes | 1 / 9 | 6 / 10 | no |
+| Claude Haiku 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 82 / 90 | yes |
 | Qwen 3.6, 27B | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 30 / 90 | yes |
 | Qwen 3 Coder, 30B | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
 | Qwen 2.5 Coder, 14B | student | 1 | first try, no notes | 0 / 9 | 0 / 31 | no |
@@ -18,7 +18,7 @@ Generated 2026-12-22 by `python -m tbd.curriculum.standings`; do not edit by han
 | GPT-6.3 Astra | candidate | 1 | no runs yet | | | |
 | Gemini 4 Carbon | candidate | 1 | no runs yet | | | |
 | Gemini 4 Neon | candidate | 1 | no runs yet | | | |
-| Claude Fable 5.2 | candidate | 1 | no runs yet | | | |
+| Claude Fable 5.2 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
 | Sol 6.2 | candidate | 1 | no runs yet | | | |
 | Sol 6.1 | candidate | 1 | no runs yet | | | |
 | Terra 6.1 | candidate | 1 | no runs yet | | | |
@@ -34,6 +34,20 @@ Generated 2026-12-22 by `python -m tbd.curriculum.standings`; do not edit by han
 | Challenge | Samples passed | First attempt passed |
 |---|---|---|
 | tier1/canonical | 5 / 5 | 5 / 5 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 10 / 10 |
+| tier1/split-lr | 10 / 10 | 2 / 10 |
+| tier1/split-tb | 10 / 10 | 10 / 10 |
+| tier1/sweep | 10 / 10 | 10 / 10 |
+| tier1/sweep-bar | 10 / 10 | 5 / 10 |
 
 
 ## Claude Sonnet 5.5
@@ -52,6 +66,20 @@ Generated 2026-12-22 by `python -m tbd.curriculum.standings`; do not edit by han
 | Challenge | Samples passed | First attempt passed |
 |---|---|---|
 | tier1/canonical | 6 / 10 | 6 / 10 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 8 / 10 |
+| tier1/blue | 10 / 10 | 9 / 10 |
+| tier1/canonical | 10 / 10 | 6 / 10 |
+| tier1/cycle | 10 / 10 | 6 / 10 |
+| tier1/pal | 10 / 10 | 5 / 10 |
+| tier1/split-lr | 2 / 10 | 0 / 10 |
+| tier1/split-tb | 10 / 10 | 5 / 10 |
+| tier1/sweep | 10 / 10 | 6 / 10 |
+| tier1/sweep-bar | 10 / 10 | 0 / 10 |
 
 
 ## Qwen 3.6, 27B
@@ -254,3 +282,20 @@ Generated 2026-12-22 by `python -m tbd.curriculum.standings`; do not edit by han
 | Challenge | Samples passed | First attempt passed |
 |---|---|---|
 | tier1/canonical | 0 / 1 | 0 / 1 |
+
+
+## Claude Fable 5.2
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 10 / 10 |
+| tier1/split-lr | 10 / 10 | 8 / 10 |
+| tier1/split-tb | 10 / 10 | 10 / 10 |
+| tier1/sweep | 10 / 10 | 10 / 10 |
+| tier1/sweep-bar | 10 / 10 | 8 / 10 |
