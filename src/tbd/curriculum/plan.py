@@ -5,8 +5,8 @@
 
 Writes two files to experiments.d/: curriculum-<id>-tier<N>-<date>.yaml, the
 run, and the same name ending -dry.yaml, which sends one request (one sample
-of the tier's canonical challenge) to inspect before the run's samples are
-spent. Dry runs are left out of the standings (policy.toml [standings]).
+of the tier's canonical challenge, with no retries) to inspect before the
+run's samples are spent. Dry runs are left out of the standings (policy.toml [standings]).
 
 Every setting comes from the roster and the policy, never from the caller, so
 two definitions for the same model and tier are the same wherever they were
@@ -108,7 +108,7 @@ def definition(cur: roster.Curriculum, model_id: str, tier: int, *, via: str | N
             "samples": 1 if dry else p["training"]["samples"],
             "seed": p["plan"]["seed"],
             "temperature": p["plan"]["temperature"],
-            "retries": p["training"]["retries"],
+            "retries": 0 if dry else p["training"]["retries"],
             **served,
             "parallel": 1,
             "budget_usd": float(budget_usd if budget_usd is not None
@@ -157,6 +157,8 @@ def main(argv: list[str] | None = None) -> int:
     args = p.parse_args(argv)
     try:
         cur = roster.load(args.curriculum)
+        if args.tier not in standings.tier_challenges():
+            raise PlanError(f"tier {args.tier} has no challenges in tasks/")
         variants = None
         why = "Every challenge in the tier."
         if args.unpassed:

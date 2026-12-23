@@ -54,8 +54,10 @@ seed = 42
 temperature = 0.7
 
 # Settings that depend on how a model is served, by its run table's provider.
-# Anthropic and OpenRouter: thinking counts against max_tokens, so the limit
-# is far above Ollama's (as in experiments.d/t1-candidates-anthropic.yaml).
+# Anthropic: as in experiments.d/t1-candidates-anthropic.yaml; thinking
+# counts against max_tokens, so the limit is far above Ollama's. OpenRouter
+# (openai-compat) gets the same limit and timeout but no effort setting:
+# no OpenRouter run is in the standings yet, so nothing fixes one.
 # Ollama and RunPod: as in experiments.d/t1-baseline-facts.yaml.
 [plan.provider.anthropic]
 max_tokens = 32000

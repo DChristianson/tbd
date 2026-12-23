@@ -60,6 +60,8 @@ def test_dry_run_is_one_canonical_sample(cur):
                         variants=["split-lr"])
     assert d["experiment"].endswith("-dry")
     assert d["samples"] == 1 and d["tasks"] == [{"id": "tier1", "variants": ["canonical"]}]
+    assert d["retries"] == 0   # exactly one request
+    assert len(experiment.expand(d)) == 1
     assert standings.excluded(d["experiment"], cur.policy["standings"]["exclude_experiments"])
 
 
@@ -130,3 +132,8 @@ def test_policy_rejects_plan_settings_for_an_unknown_model(tmp_path):
                                    + '\n[plan.model."not-a-model"]\nmax_tokens = 1\n')
     with pytest.raises(roster.CurriculumError, match="not in the roster"):
         roster.load(d)
+
+
+def test_main_rejects_a_tier_without_challenges(capsys):
+    assert plan.main(["claude-haiku-5.5", "--tier", "9", "--unpassed"]) == 1
+    assert "no challenges" in capsys.readouterr().err

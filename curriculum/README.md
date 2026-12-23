@@ -200,10 +200,12 @@ python -m tbd.curriculum.plan claude-haiku-5.5 --tier 1 --unpassed
 
 The command writes two experiment definitions to `experiments.d/`: the run,
 `curriculum-<id>-tier<N>-<date>.yaml`, and a dry run beside it ending
-`-dry.yaml`, which sends one request to inspect before the run's samples are
-spent. Run them with `python -m tbd.eval.experiment` as usual.
+`-dry.yaml`, which sends exactly one request (one sample of the canonical
+challenge, with no retries) to inspect before the run's samples are spent. Run them with `python -m tbd.eval.experiment` as usual.
 
-Every setting comes from this folder, not from whoever runs the command. That
+Every setting comes from this folder, not from whoever runs the command; the
+caller chooses only the model, the tier, the route (`--via`), whether to
+narrow the challenges (`--unpassed`) and the cap. That
 way, two definitions for the same model and tier are the same, so their scores
 can be compared. The training planner and the ladder (beads `tbd-kip.9` and
 `tbd-kip.13`) are meant to write their definitions with it.
