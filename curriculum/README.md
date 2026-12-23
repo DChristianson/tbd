@@ -16,7 +16,7 @@ The work that builds and runs the curriculum is tracked in the beads epic
 
 | File | Edited by | What it holds |
 |---|---|---|
-| `models.toml` | people, by PR | The roster: every model we track, its status and its current tier |
+| `models.toml` | people, by PR; status and tier only through `python -m tbd.curriculum.promote` | The roster: every model we track, its status and its current tier |
 | `findings.toml` | the review loop, by PR | What a review learned from a training cycle, with evidence |
 | `external.toml` | people, by PR | Results that others measured, shown beside ours and never pooled with them |
 | `policy.toml` | people, by PR | The promotion bar, the stop rule, the budget caps and the scout's filters |
@@ -139,6 +139,55 @@ challenge and at least `min_share` of the tier's challenges. The page and
 
 Experiment folders that match `exclude_experiments` in `policy.toml` are left
 out. These are the dry runs, which check a configuration with a sample or two.
+
+## Changing a model's status
+
+A person decides when a model moves; a command makes the change, so that it is
+made the same way every time:
+
+```bash
+python -m tbd.curriculum.promote promote qwen3.6-27b --decided-by tbd-kip.42 --pr
+python -m tbd.curriculum.promote admit claude-fable-5.2 --decided-by "PR #130" --pr
+python -m tbd.curriculum.promote recommend
+```
+
+`--decided-by` names the bead or PR where the person recorded the decision.
+It becomes the entry's `decided_by`, so the roster always points at the
+reason for a model's status.
+
+- **promote** reads the committed `standings.json`. It moves a student up past
+  every consecutive tier, from its current one, where some condition meets the
+  promotion bar. A model that meets the bar on the last tier graduates. If the
+  bar isn't met on the current tier, the command changes nothing and prints
+  the best condition's numbers and what the bar needs.
+- **admit** makes a candidate a student. A candidate can't be promoted until
+  it is admitted, because a candidate is waiting for a person to approve
+  training it.
+- **recommend** runs the same check over every student and candidate, and
+  lists who would move and to which tier, with the numbers and the commands
+  to run. It changes nothing; the person decides from the list. A candidate is
+  checked as if admitted and listed as needing admission first. With `--pr`,
+  each change is made on origin/main, so run a candidate's `promote` after its
+  `admit` PR has merged. `--json` prints the list for the review loop
+  (`tbd-kip.10`), which is meant to file a decision bead for each entry.
+
+The command refuses standings whose list of tier challenges differs from
+`tasks/`; regenerate the standings first. It recomputes the bar from the
+standings' per-challenge results under today's `policy.toml`, so a change to
+the bar applies at once. It changes only the entry's `status`, `tier`, `since`
+and `decided_by` lines. Before writing, it reloads the edited file and checks
+that nothing else changed.
+
+Without `--pr` the command edits `models.toml` in place. With `--pr` it works
+on origin/main's files in a temporary worktree: it makes the change there,
+commits only `models.toml` on a new branch, pushes it and opens a PR whose
+body shows the numbers behind the change. The checkout it was run from is
+never touched, so a failed push leaves nothing to undo.
+
+There is no command for stopping a model yet. The stop rule counts training
+cycles without a gain, and no record of training cycles exists until the
+training planner and review loop are built (beads `tbd-kip.9` and
+`tbd-kip.10`).
 
 ## Publishing
 
