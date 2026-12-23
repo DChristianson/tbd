@@ -16,9 +16,14 @@ by hand or by an agent (curriculum/README.md, "Changing a model's status").
 
 Either way exactly one entry changes, and only its status, tier, since and
 decided_by lines. The edited file is reloaded and compared with the original
-before it is written, so a change to anything else is refused. With --pr the
-command also commits the file on a new branch, pushes it and opens a PR whose
-body gives the numbers behind the change.
+before it is written, so a change to anything else is refused. The bar is
+recomputed from standings.json's per-challenge results under today's
+policy.toml, so a changed bar applies without regenerating the standings.
+
+With --pr the command works on origin/main's files in a temporary worktree:
+it makes the change there, commits only models.toml on a new branch, pushes
+it and opens a PR whose body gives the numbers behind the change. The
+checkout it was run from is never touched.
 
 The stop decision (status stopped) is not here yet: its rule counts training
 cycles without a gain, and no saved record of cycles exists until the training
@@ -78,6 +83,18 @@ def check_standings(data: dict, model: roster.Model, root: Path = TASKS) -> None
         raise PromoteError(f"standings.json has no entry for {model.id}; regenerate it")
 
 
+def summaries(conds: list[dict], tier: int, data: dict, policy: dict) -> list[dict]:
+    """Each condition with its tier summary recomputed from its per-challenge
+    results under today's policy, so a changed bar applies at once."""
+    names = data["tiers"][str(tier)]
+    out = []
+    for c in conds:
+        if any(k.startswith(f"tier{tier}/") for k in c["challenges"]):
+            out.append({**c, "tiers": {str(tier): standings.tier_summary(
+                c["challenges"], tier, names, policy)}})
+    return out
+
+
 def _shortfall(conds: list[dict], tier: int) -> str:
     best = standings.best_condition(conds, tier)
     if best is None:
@@ -88,7 +105,7 @@ def _shortfall(conds: list[dict], tier: int) -> str:
             f"tier {tier} challenges, the bar needs {s['promotion_needs']}{canon}")
 
 
-def plan_promotion(model: roster.Model, data: dict) -> Change:
+def plan_promotion(model: roster.Model, data: dict, policy: dict) -> Change:
     if model.status != "student":
         hint = " (admit it first)" if model.status == "candidate" else ""
         raise PromoteError(f"{model.id} is a {model.status}; only a student can be promoted{hint}")
@@ -96,7 +113,8 @@ def plan_promotion(model: roster.Model, data: dict) -> Change:
     last = max(int(t) for t in data["tiers"])
     evidence, tier = [], model.tier
     while tier <= last:
-        meeting = [c for c in conds if c["tiers"].get(str(tier), {}).get("meets_promotion")]
+        meeting = [c for c in summaries(conds, tier, data, policy)
+                   if c["tiers"][str(tier)]["meets_promotion"]]
         best = standings.best_condition(meeting, tier)
         if best is None:
             break
@@ -104,7 +122,7 @@ def plan_promotion(model: roster.Model, data: dict) -> Change:
         tier += 1
     if not evidence:
         raise PromoteError(f"{model.id} doesn't meet the promotion bar on tier {model.tier}: "
-                           + _shortfall(conds, model.tier))
+                           + _shortfall(summaries(conds, model.tier, data, policy), model.tier))
     if tier > last:
         return Change(model, "graduate", "graduated", last, evidence)
     return Change(model, "promote", "student", tier, evidence)
@@ -186,8 +204,9 @@ def pr_body(change: Change, decided_by: str) -> str:
            f"This PR changes only {m.id}'s entry in `curriculum/models.toml`: "
            + ", ".join(f"{k} {a} → {b}" for k, a, b in (("status", m.status, change.status),
                                                          ("tier", m.tier, change.tier)) if a != b)
-           + ", with `since` and `decided_by` updated. It was made by `python -m tbd.curriculum.promote`, which "
-           "refuses any change the policy and standings don't support."]
+           + ", with `since` and `decided_by` updated. It was made by `python -m tbd.curriculum.promote`"
+           + (", which checked the bar against today's `policy.toml` and the per-challenge results "
+              "in `standings.json`." if change.evidence else ".")]
     if change.evidence:
         out += ["", "| Tier | Condition | Challenges passed | Bar needs | Canonical | Samples passed |",
                 "|---|---|---|---|---|---|"]
@@ -197,24 +216,51 @@ def pr_body(change: Change, decided_by: str) -> str:
     return "\n".join(out) + "\n\n🤖 Generated with [Claude Code](https://claude.com/claude-code)\n"
 
 
-def open_pr(change: Change, decided_by: str, run=subprocess.run, cwd: Path = ROOT) -> None:
-    """Commit models.toml on a new branch, push it and open a PR."""
-    branch = f"roster/{change.model.id}-{change.action}-tier{change.tier}"
+def branch_name(change: Change) -> str:
+    return f"roster/{change.model.id}-{change.action}-tier{change.tier}"
+
+
+def publish(change: Change, decided_by: str, wt: Path, run=subprocess.run) -> None:
+    """Commit models.toml in the worktree, push the branch and open a PR."""
     title = change.title()
-    body = pr_body(change, decided_by)
-    for cmd in (["git", "switch", "-c", branch],
-                ["git", "add", "curriculum/models.toml"],
-                ["git", "commit", "-m", f"{title}\n\nDecided by {decided_by}."],
-                ["git", "push", "-u", "origin", branch],
-                ["gh", "pr", "create", "--base", "main", "--head", branch,
-                 "--title", title, "--body", body]):
-        run(cmd, cwd=cwd, check=True)
+    for cmd in (["git", "commit", "-m", f"{title}\n\nDecided by {decided_by}.",
+                 "--", "curriculum/models.toml"],
+                ["git", "push", "-u", "origin", branch_name(change)],
+                ["gh", "pr", "create", "--base", "main", "--head", branch_name(change),
+                 "--title", title, "--body", pr_body(change, decided_by)]):
+        run(cmd, cwd=wt, check=True)
 
 
-def _dirty(path: Path, run=subprocess.run) -> bool:
-    out = run(["git", "status", "--porcelain", "--", str(path)], cwd=path.parent,
-              capture_output=True, text=True, check=True)
-    return bool(out.stdout.strip())
+def decide(action: str, model_id: str, curriculum: Path, tasks_root: Path) -> Change:
+    cur = roster.load(curriculum)
+    model = cur.by_id().get(model_id)
+    if model is None:
+        raise PromoteError(f"no model {model_id!r} in models.toml")
+    if action == "admit":
+        return plan_admission(model)
+    data = json.loads((curriculum / "standings.json").read_text())
+    check_standings(data, model, tasks_root)
+    return plan_promotion(model, data, cur.policy)
+
+
+def with_pr(action: str, model_id: str, decided_by: str, repo: Path = ROOT,
+            run=subprocess.run) -> Change:
+    """The change made on origin/main's files in a temporary worktree, then
+    committed, pushed and opened as a PR. The checkout the command was run
+    from is never touched, so a failure at any step leaves nothing to undo
+    there."""
+    run(["git", "fetch", "origin", "main"], cwd=repo, check=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        wt = Path(tmp) / "wt"
+        run(["git", "worktree", "add", "--detach", str(wt), "origin/main"], cwd=repo, check=True)
+        try:
+            change = decide(action, model_id, wt / "curriculum", wt / "tasks")
+            run(["git", "switch", "-c", branch_name(change)], cwd=wt, check=True)
+            apply(change, decided_by, wt / "curriculum")
+            publish(change, decided_by, wt, run)
+        finally:
+            run(["git", "worktree", "remove", "--force", str(wt)], cwd=repo, check=False)
+    return change
 
 
 # ---------------------------------------------------------------- command
@@ -225,31 +271,31 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("model", help="the roster id, as in models.toml")
     p.add_argument("--decided-by", required=True,
                    help="the bead or PR that records the person's decision")
-    p.add_argument("--curriculum", type=Path, default=CURRICULUM)
+    p.add_argument("--curriculum", type=Path, default=CURRICULUM,
+                   help="the folder to edit in place (not with --pr)")
     p.add_argument("--pr", action="store_true",
-                   help="commit on a new branch, push and open a PR")
+                   help="make the change on origin/main in a temporary worktree, push a "
+                        "branch and open a PR; the current checkout is left as it is")
     args = p.parse_args(argv)
+    if not DECIDED_BY.match(args.decided_by):
+        print(f"error: --decided-by {args.decided_by!r} must be a bead id (tbd-kip.16) "
+              "or a pull request (PR #128)", file=sys.stderr)
+        return 1
     try:
-        cur = roster.load(args.curriculum)
-        model = cur.by_id().get(args.model)
-        if model is None:
-            raise PromoteError(f"no model {args.model!r} in models.toml")
-        if args.action == "admit":
-            change = plan_admission(model)
+        if args.pr:
+            change = with_pr(args.action, args.model, args.decided_by)
         else:
-            data = json.loads((args.curriculum / "standings.json").read_text())
-            check_standings(data, model)
-            change = plan_promotion(model, data)
-        if args.pr and _dirty(args.curriculum / "models.toml"):
-            raise PromoteError("models.toml has uncommitted changes; the PR must hold only this one")
-        apply(change, args.decided_by, args.curriculum)
+            change = decide(args.action, args.model, args.curriculum, TASKS)
+            apply(change, args.decided_by, args.curriculum)
     except roster.CurriculumError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    except subprocess.CalledProcessError as e:
+        print(f"error: {' '.join(e.cmd[:3])} failed (exit {e.returncode}); the checkout you "
+              "ran this from is unchanged", file=sys.stderr)
+        return 1
     print(change.title())
     print(pr_body(change, args.decided_by))
-    if args.pr:
-        open_pr(change, args.decided_by, cwd=args.curriculum.parent)
     return 0
 
 

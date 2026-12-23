@@ -163,12 +163,18 @@ reason for a model's status.
   it is admitted, because a candidate is waiting for a person to approve
   training it.
 
-The command refuses standings computed for other tier challenges than
-`tasks/` holds now, so regenerate the standings first. It changes only the
-entry's `status`, `tier`, `since` and `decided_by` lines. Before writing, it
-reloads the edited file and checks that nothing else changed. With `--pr` it
-commits `models.toml` on a new branch, pushes it and opens a PR whose body
-shows the numbers behind the change.
+The command refuses standings whose list of tier challenges differs from
+`tasks/`; regenerate the standings first. It recomputes the bar from the
+standings' per-challenge results under today's `policy.toml`, so a change to
+the bar applies at once. It changes only the entry's `status`, `tier`, `since`
+and `decided_by` lines. Before writing, it reloads the edited file and checks
+that nothing else changed.
+
+Without `--pr` the command edits `models.toml` in place. With `--pr` it works
+on origin/main's files in a temporary worktree: it makes the change there,
+commits only `models.toml` on a new branch, pushes it and opens a PR whose
+body shows the numbers behind the change. The checkout it was run from is
+never touched, so a failed push leaves nothing to undo.
 
 There is no command for stopping a model yet. The stop rule counts training
 cycles without a gain, and no record of training cycles exists until the

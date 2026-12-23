@@ -4,6 +4,7 @@ only when the standings and policy support it. No tools and no network."""
 import difflib
 import json
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -15,18 +16,21 @@ TIERS = {str(t): v for t, v in sorted(standings.tier_challenges(TASKS).items())}
 LAST = max(int(t) for t in TIERS)
 
 
-def _summary(tier: int, meets: bool) -> dict:
-    n = len(TIERS[str(tier)])
-    passed = n if meets else 1
-    return {"challenges": n, "tried": n, "passed": passed, "all_samples": passed,
-            "samples": 10 * n, "samples_passed": 10 * passed, "canonical_passed": True,
-            "meets_promotion": meets, "promotion_needs": n - n // 3}
+def _cells(tier: int, meets: bool) -> dict:
+    """Per-challenge results: all passed, or only the canonical one."""
+    return {f"tier{tier}/{v}": {"samples": 10, "passed": 10 if meets or v == "canonical" else 0,
+                                "first_passed": 0, "sources": []}
+            for v in TIERS[str(tier)]}
 
 
 def _standings(model_id: str, meets: dict[int, bool]) -> dict:
-    cond = {"label": "retries (4 attempts), contributed notes abc",
-            "tiers": {str(t): _summary(t, ok) for t, ok in meets.items()}}
+    cond = {"label": "retries (4 attempts), contributed notes abc", "challenges": {}}
+    for t, ok in meets.items():
+        cond["challenges"].update(_cells(t, ok))
     return {"tiers": TIERS, "models": {model_id: {"conditions": [cond]}}}
+
+
+POLICY = roster.load().policy
 
 
 @pytest.fixture
@@ -49,7 +53,7 @@ def _changed_lines(before: str, after: str) -> list[str]:
 def test_promotes_one_tier_and_changes_only_four_lines(cur_dir):
     before = (cur_dir / "models.toml").read_text()
     change = promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"),
-                                    _standings("qwen3.6-27b", {1: True, 2: False}))
+                                    _standings("qwen3.6-27b", {1: True, 2: False}), POLICY)
     assert (change.action, change.status, change.tier) == ("promote", "student", 2)
     after = promote.apply(change, "tbd-kip.99", cur_dir, today="2027-01-02")
     assert sorted(_changed_lines(before, after)) == sorted([
@@ -61,14 +65,14 @@ def test_promotes_one_tier_and_changes_only_four_lines(cur_dir):
 
 def test_promotes_past_every_consecutive_tier_met(cur_dir):
     change = promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"),
-                                    _standings("qwen3.6-27b", {1: True, 2: True, 4: True}))
+                                    _standings("qwen3.6-27b", {1: True, 2: True, 4: True}), POLICY)
     assert change.tier == 3   # tier 3 isn't met, so tier 4 doesn't count
     assert [e["tier"] for e in change.evidence] == [1, 2]
 
 
 def test_graduates_on_the_last_tier(cur_dir):
     change = promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"),
-                                    _standings("qwen3.6-27b", {t: True for t in range(1, LAST + 1)}))
+                                    _standings("qwen3.6-27b", {t: True for t in range(1, LAST + 1)}), POLICY)
     assert (change.action, change.status, change.tier) == ("graduate", "graduated", LAST)
 
 
@@ -76,16 +80,16 @@ def test_refuses_below_the_bar_and_says_why(cur_dir):
     before = (cur_dir / "models.toml").read_text()
     with pytest.raises(promote.PromoteError, match=r"passed 1 of 9 tier 1 challenges, the bar needs 6"):
         promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"),
-                               _standings("qwen3.6-27b", {1: False}))
+                               _standings("qwen3.6-27b", {1: False}), POLICY)
     with pytest.raises(promote.PromoteError, match="no runs on tier 1"):
-        promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"), _standings("qwen3.6-27b", {}))
+        promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"), _standings("qwen3.6-27b", {}), POLICY)
     assert (cur_dir / "models.toml").read_text() == before
 
 
 def test_a_candidate_is_admitted_not_promoted(cur_dir):
     fable = _model(cur_dir, "claude-fable-5.2")
     with pytest.raises(promote.PromoteError, match="admit it first"):
-        promote.plan_promotion(fable, _standings(fable.id, {1: True}))
+        promote.plan_promotion(fable, _standings(fable.id, {1: True}), POLICY)
     change = promote.plan_admission(fable)
     promote.apply(change, "PR #200", cur_dir, today="2027-01-02")
     m = _model(cur_dir, fable.id)
@@ -105,10 +109,12 @@ def test_refuses_stale_standings(cur_dir):
 
 
 @pytest.mark.parametrize("ref", ["", "kip 16", "#128", "PR 128", "tbd-kip.16; rm"])
-def test_decided_by_must_name_a_bead_or_pr(cur_dir, ref):
+def test_decided_by_must_name_a_bead_or_pr(cur_dir, ref, capsys):
     change = promote.plan_admission(_model(cur_dir, "claude-fable-5.2"))
     with pytest.raises(promote.PromoteError, match="decided-by"):
         promote.apply(change, ref, cur_dir)
+    assert promote.main(["admit", "claude-fable-5.2", "--decided-by", ref,
+                         "--curriculum", str(cur_dir)]) == 1
 
 
 def test_edit_keeps_comments_and_other_entries():
@@ -134,16 +140,65 @@ def test_apply_refuses_an_edit_that_would_change_more(cur_dir, monkeypatch):
     assert (cur_dir / "models.toml").read_text() == before
 
 
-def test_open_pr_commits_only_the_roster(cur_dir):
-    change = promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"),
-                                    _standings("qwen3.6-27b", {1: True}))
+def test_bar_follows_todays_policy(cur_dir):
+    data = _standings("qwen3.6-27b", {1: True})
+    strict = {**POLICY, "promotion": {**POLICY["promotion"], "min_share": 1.0}}
+    data["models"]["qwen3.6-27b"]["conditions"][0]["challenges"]["tier1/blue"]["passed"] = 0
+    promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"), data, POLICY)
+    with pytest.raises(promote.PromoteError, match="the bar needs 9"):
+        promote.plan_promotion(_model(cur_dir, "qwen3.6-27b"), data, strict)
+
+
+def test_pr_is_made_in_a_worktree_from_main(tmp_path):
+    before = (CURRICULUM / "models.toml").read_text()
     calls = []
-    promote.open_pr(change, "tbd-kip.99", run=lambda cmd, **kw: calls.append(cmd), cwd=cur_dir)
-    assert calls[0] == ["git", "switch", "-c", "roster/qwen3.6-27b-promote-tier2"]
-    assert calls[1] == ["git", "add", "curriculum/models.toml"]
-    assert calls[4][:2] == ["gh", "pr"]
-    body = calls[4][calls[4].index("--body") + 1]
-    assert "| 1 | retries (4 attempts), contributed notes abc | 9 / 9 | 6 | passed |" in body
+
+    def run(cmd, cwd=None, check=False):
+        calls.append(cmd)
+        if cmd[:3] == ["git", "worktree", "add"]:
+            wt = Path(cmd[4])
+            shutil.copytree(CURRICULUM, wt / "curriculum")
+            (wt / "tasks").symlink_to(TASKS)
+            (wt / "curriculum" / "standings.json").write_text(
+                json.dumps(_standings("qwen3.6-27b", {1: True})))
+        if cmd[:2] == ["git", "push"]:
+            wt = Path([c for c in calls if c[:3] == ["git", "worktree", "add"]][0][4])
+            assert 'tier = 2' in (wt / "curriculum" / "models.toml").read_text()
+
+    change = promote.with_pr("promote", "qwen3.6-27b", "tbd-kip.99", repo=tmp_path, run=run)
+    assert change.tier == 2
+    names = [c[:3] for c in calls]
+    assert names[:2] == [["git", "fetch", "origin"], ["git", "worktree", "add"]]
+    assert calls[1][-1] == "origin/main"
+    assert ["git", "switch", "-c"] in names
+    commit = next(c for c in calls if c[:2] == ["git", "commit"])
+    assert commit[-2:] == ["--", "curriculum/models.toml"]
+    body = next(c for c in calls if c[:2] == ["gh", "pr"])
+    assert "| 1 | retries (4 attempts), contributed notes abc | 9 / 9 | 6 | passed |" in \
+        body[body.index("--body") + 1]
+    assert names[-1] == ["git", "worktree", "remove"]
+    assert (CURRICULUM / "models.toml").read_text() == before
+
+
+def test_a_failed_push_still_removes_the_worktree(tmp_path, capsys, monkeypatch):
+    calls = []
+
+    def run(cmd, cwd=None, check=False):
+        calls.append(cmd)
+        if cmd[:3] == ["git", "worktree", "add"]:
+            wt = Path(cmd[4])
+            shutil.copytree(CURRICULUM, wt / "curriculum")
+            (wt / "tasks").symlink_to(TASKS)
+            (wt / "curriculum" / "standings.json").write_text(
+                json.dumps(_standings("qwen3.6-27b", {1: True})))
+        if cmd[:2] == ["git", "push"]:
+            raise subprocess.CalledProcessError(1, cmd)
+
+    real = promote.with_pr
+    monkeypatch.setattr(promote, "with_pr", lambda *a: real(*a, repo=tmp_path, run=run))
+    assert promote.main(["promote", "qwen3.6-27b", "--decided-by", "tbd-kip.99", "--pr"]) == 1
+    assert "git push -u failed" in capsys.readouterr().err
+    assert calls[-1][:3] == ["git", "worktree", "remove"]
 
 
 def test_main_end_to_end(cur_dir, capsys):
