@@ -97,6 +97,24 @@ discarded after a retry.
   of self-discovered, reusable skills; closely analogous architecture.
 - **Reflexion** (Shinn et al., 2023) — turning failed attempts into structured
   self-critique that conditions the next attempt.
+- **A Self-Improving Coding Agent** (Robeyns et al., 2025,
+  [arXiv:2504.15228](https://arxiv.org/abs/2504.15228)) — an agent with basic
+  coding tools edits its own code, guided by reflection rather than training,
+  and improves on a subset of SWE-Bench Verified. Relevant to treating the
+  harness itself as something to vary and improve.
+- **AssumptionMiner** (Wu, 2026, [arXiv:2607.22898](https://arxiv.org/abs/2607.22898))
+  — surfaces the implicit assumptions behind generated code, lets a developer
+  revise them, and regenerates only the affected code. Relevant to telling a
+  misread spec apart from a knowledge gap when reviewing failures.
+- **SLIM** (Shen et al., [arXiv:2605.10923](https://arxiv.org/abs/2605.10923);
+  code at [ejhshen/SLIM](https://github.com/ejhshen/SLIM), MIT) — keeps, drops or
+  expands an agent's external skills by how much each improves validation
+  performance. A model for retiring facts that don't help, as well as adding them.
+- **verl** ([verl-project/verl](https://github.com/verl-project/verl), Apache-2.0;
+  paper: HybridFlow, [arXiv:2409.19256](https://arxiv.org/abs/2409.19256)) — a
+  reinforcement-learning post-training library (PPO, GRPO) for LLMs. A candidate
+  for later RL fine-tuning of an open-weight model, with the grader's verdict as
+  the reward.
 - Robot-scientist literature (King et al., "Adam"/"Eve") — automated hypothesis
   generation + experimentation as a general pattern for the discovery layer.
 - Local model tooling: **Ollama**, **llama.cpp**, **Unsloth** (for optional later
