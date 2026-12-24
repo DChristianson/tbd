@@ -147,10 +147,10 @@ id = "claude-sonnet-5.6"
 name = "Claude Sonnet 5.6"
 open_weights = false
 runs_as = ["claude-sonnet-5-6", "anthropic/claude-sonnet-5.6"]
-status = "candidate"
+status = "student"
 tier = 1
-since = 2026-12-22
-decided_by = "PR #122"
+since = 2026-12-24
+decided_by = "tbd-kip.13"
 note = "Released 2026-12-21."
 run = { provider = "anthropic", model = "claude-sonnet-5-6" }
 price = { input = 2.0, output = 10.0 }
