@@ -5,9 +5,10 @@
     python -m tbd.curriculum.ladder approve <gate>
     python -m tbd.curriculum.ladder reject <gate> --reason "..."
 
-The ladder holds no state of its own. Each time it's invoked, it reads the
-roster, the saved runs, the standings computed from them and its own log of
-gates and decisions. It works out each model's next step, does the steps a
+The ladder keeps nothing in memory between invocations. Each time it's
+invoked, it reads what's on disk: the roster, the saved runs, the standings
+computed from them, and its own append-only log of the models on the ladder,
+the gates, your decisions and the PRs it opened. It works out each model's next step, does the steps a
 machine can do, files a gate for each step that needs a person, and exits.
 Stopping it at any point, even mid-run, loses nothing: every run is an
 ordinary experiment folder, which the runner resumes.
@@ -18,11 +19,12 @@ not at its roster tier. For that tier:
     no definition         write the run and dry-run definitions (tbd.curriculum.plan)
     dry run not sent      send the one dry request
     dry run back          file a spending gate, and wait for you
-    gate approved         run the tier, or resume it (only with --wait)
+    gate approved         run the tier, or start its remaining jobs (only with --wait)
     run finished          regenerate the standings, open or update the standings
                           PR, and check the bar
     bar met               open the promotion or admission PR (tbd.curriculum.promote),
                           and go on to the next tier
+    dry request, no reply wait for you: `ladder retry <model>` writes a new one
     bar not met, last tier, cap reached, gate rejected: the model's ladder stops
 
 Gates (curriculum/README.md, "The ladder"):
@@ -32,8 +34,10 @@ Gates (curriculum/README.md, "The ladder"):
    bead does not approve it: `ladder approve <gate>` prints the whole gate and
    asks you to type its confirmation phrase. The approval is recorded on the
    bead and in experiments/_ladder/log.jsonl, bound to a fingerprint of the
-   run's definition. If the definition changes, the approval no longer counts
-   and a new gate is filed.
+   run's definition (which holds the run's cap). If the definition changes,
+   the approval no longer counts and a new gate is filed. The run may spend
+   its definition's cap or what is left of the model's --cap, whichever is
+   less, so lowering --cap after approving lowers what the run may spend.
 2. Roster and standings changes are pull requests; merging one is the
    approval. The ladder never edits the roster on main.
 
@@ -142,6 +146,9 @@ class Beads:
                         "--labels", "human,curriculum,ladder-gate", "--title", title,
                         "--description", description, "--silent")
 
+    def describe(self, gate: str, description: str) -> None:
+        self._bd("update", gate, "--description", description)
+
     def decide(self, gate: str, text: str) -> None:
         self._bd("comments", "add", gate, text)
         self._bd("close", gate, "--reason", text)
@@ -153,8 +160,9 @@ class World:
     root: Path = ROOT                       # a checkout: curriculum/, tasks/, experiments.d/
     experiments: Path = EXPERIMENTS
     beads: Beads = field(default_factory=Beads)
-    # Runs an experiment definition to the end (or its cap); returns the exit code.
-    run_experiment: Callable[[Path], int] | None = None
+    # Runs an experiment definition to the end, or to the cap given (None: the
+    # definition's own); returns the exit code.
+    run_experiment: Callable[[Path, float | None], int] | None = None
     # The standings over every saved run, as tbd.curriculum.standings builds them.
     build_standings: Callable[[], dict] | None = None
     # Opens or updates the standings PR; returns its URL, or None when unchanged.
@@ -172,9 +180,12 @@ class World:
         return self.root / "experiments.d"
 
 
-def run_experiment(world: World, definition: Path) -> int:
-    return subprocess.run([sys.executable, "-m", "tbd.eval.experiment", str(definition),
-                           "--out", str(world.experiments)], cwd=world.root).returncode
+def run_experiment(world: World, definition: Path, budget_usd: float | None = None) -> int:
+    cmd = [sys.executable, "-m", "tbd.eval.experiment", str(definition),
+           "--out", str(world.experiments)]
+    if budget_usd is not None:
+        cmd += ["--budget-usd", str(budget_usd)]
+    return subprocess.run(cmd, cwd=world.root).returncode
 
 
 def build_standings(world: World, root: Path | None = None) -> dict:
@@ -235,7 +246,7 @@ The ladder pushes later results to this same branch while the PR is open.
 
 def default_world() -> World:
     w = World()
-    w.run_experiment = lambda d: run_experiment(w, d)
+    w.run_experiment = lambda d, b: run_experiment(w, d, b)
     w.build_standings = lambda: build_standings(w)
     w.standings_pr = lambda: open_standings_pr(w)
     w.roster_pr = lambda action, mid: promote.with_pr(action, mid, LADDER_BEAD, repo=w.root)
@@ -258,30 +269,58 @@ def first_unmet(data: dict, model_id: str, policy: dict) -> int | None:
     return None
 
 
-def experiment_status(exp_dir: Path) -> str:
-    """not-started, running (unfinished), or finished: every job completed,
-    or stopped at the cap."""
+def experiment_status(exp_dir: Path, budget_usd: float | None = None) -> str:
+    """Where a run stands, in the runner's terms (tbd.eval.experiment.job_state):
+
+    not-started  no jobs.json yet
+    running      a job is running, maybe in another process
+    resumable    some jobs haven't started, and the cap has room: run it again
+    finished     every job completed
+    capped       the cap is reached: no more jobs will start
+    ended        nothing left to start, but some jobs failed or were
+                 interrupted; the runner never reruns a job whose folder
+                 exists, so what was saved is all this run will have
+    """
     jobs_file = exp_dir / "jobs.json"
     if not jobs_file.exists():
         return "not-started"
+    new = stuck = stopped = running = 0
     for job in json.loads(jobs_file.read_text()):
-        m = exp_dir / "jobs" / job["job_id"] / "metrics.json"
-        try:
-            status = json.loads(m.read_text()).get("status")
-        except (OSError, json.JSONDecodeError):
-            return "unfinished"
-        if status not in FINISHED:
-            return "unfinished"
-    return "finished"
-
-
-def hit_cap(exp_dir: Path) -> bool:
-    for m in exp_dir.glob("jobs/*/metrics.json"):
-        try:
-            if json.loads(m.read_text()).get("status") == "stopped":
-                return True
-        except (OSError, json.JSONDecodeError):
+        job_dir = exp_dir / "jobs" / job["job_id"]
+        if not job_dir.exists():
+            new += 1
             continue
+        try:
+            status = json.loads((job_dir / "metrics.json").read_text()).get("status")
+        except (OSError, json.JSONDecodeError):
+            status = None
+        if status == "completed":
+            continue
+        if status == "running":
+            running += 1
+        elif status == "stopped":
+            stopped += 1
+        else:
+            stuck += 1
+    if running:
+        return "running"
+    if new:
+        if stopped or (budget_usd is not None and _cap_reached(exp_dir, budget_usd)):
+            return "capped"
+        return "resumable"
+    if stopped:
+        return "capped"
+    return "ended" if stuck else "finished"
+
+
+TERMINAL = ("finished", "capped", "ended")
+
+
+def _cap_reached(exp_dir: Path, budget_usd: float) -> bool:
+    try:
+        spend.check(spend.Ledger(exp_dir), budget_usd)
+    except spend.BudgetReached:
+        return True
     return False
 
 
@@ -323,15 +362,28 @@ class Ladder:
 
     def definitions_for(self, model_id: str, tier: int) -> tuple[Path | None, Path | None]:
         runs = sorted(p for p in self.world.definitions.glob(f"curriculum-{model_id}-tier{tier}-*.yaml")
-                      if not p.name.endswith("-dry.yaml"))
+                      if "-dry" not in p.name)
         if not runs:
             return None, None
         run = runs[-1]
-        dry = run.with_name(run.name.replace(".yaml", "-dry.yaml"))
-        return run, dry if dry.exists() else None
+        stem = run.name.removesuffix(".yaml")
+        drys = [p for p in self.world.definitions.glob(f"{stem}-dry*.yaml")]
+        drys.sort(key=lambda p: (len(p.name), p.name))
+        return run, drys[-1] if drys else None
 
     def exp_dir(self, definition: Path) -> Path:
         return self.world.experiments / yaml.safe_load(definition.read_text())["experiment"]
+
+    def state(self, definition: Path) -> str:
+        budget = yaml.safe_load(definition.read_text()).get("budget_usd")
+        return experiment_status(self.exp_dir(definition), budget)
+
+    def run_budget(self, pos: Position) -> float:
+        """What the approved run may spend now: its definition's cap, or what
+        is left of the model's ladder cap, whichever is smaller. Lowering
+        --cap after approval therefore lowers it; raising it never raises it."""
+        defn = yaml.safe_load(pos.run_file.read_text())["budget_usd"]
+        return round(max(0.0, min(defn, pos.cap - pos.spent)), 2)
 
     def spent(self, model_id: str) -> float:
         total = 0.0
@@ -365,11 +417,16 @@ class Ladder:
             pos.state, pos.stopped = "met every tier", True
             return pos
         pos.run_file, pos.dry_file = self.definitions_for(model_id, pos.tier)
-        if pos.run_file and experiment_status(self.exp_dir(pos.run_file)) == "finished":
-            capped = hit_cap(self.exp_dir(pos.run_file))
-            pos.state = (f"stopped: its tier {pos.tier} run reached its cap before finishing"
-                         if capped else f"stopped: its tier {pos.tier} run didn't meet the bar")
+        run_state = self.state(pos.run_file) if pos.run_file else "not-started"
+        if run_state in TERMINAL:
+            why = {"finished": "finished",
+                   "capped": "reached its cap before finishing",
+                   "ended": "ended with jobs that failed and can't be resumed"}[run_state]
+            pos.state = f"stopped: its tier {pos.tier} run {why}, and the bar isn't met"
             pos.stopped = True
+            return pos
+        if run_state == "running":
+            pos.state = "running (maybe in another process)"
             return pos
         if pos.spent >= cap:
             pos.state, pos.stopped = f"stopped: spent ${pos.spent:.2f} of its ${cap:.2f} cap", True
@@ -377,8 +434,18 @@ class Ladder:
         if pos.run_file is None or pos.dry_file is None:
             pos.state = "write the definitions"
             return pos
-        if experiment_status(self.exp_dir(pos.dry_file)) != "finished":
+        dry_state = self.state(pos.dry_file)
+        if dry_state in ("not-started", "resumable"):
             pos.state = "send the dry request"
+            return pos
+        if dry_state == "running":
+            pos.state = "running (maybe in another process)"
+            return pos
+        if not dry_reply(self.exp_dir(pos.dry_file)):
+            pos.state = (f"waiting on you: the dry request got no reply "
+                         f"(see experiments/{self.exp_dir(pos.dry_file).name}); "
+                         f"python -m tbd.curriculum.ladder retry {model_id} sends a new one")
+            pos.waiting_on_you = True
             return pos
         pos.gate = self.gate_for(fingerprint(pos.run_file))
         if pos.gate is None:
@@ -389,8 +456,7 @@ class Ladder:
             pos.state, pos.stopped = (f"stopped: gate {pos.gate['gate']} rejected "
                                       f"({pos.gate['decision'].get('reason', '')})"), True
         else:
-            done = experiment_status(self.exp_dir(pos.run_file))
-            pos.state = ("run the tier (approved)" if done == "not-started"
+            pos.state = ("run the tier (approved)" if run_state == "not-started"
                          else "resume the tier (approved)")
         return pos
 
@@ -412,8 +478,12 @@ class Ladder:
                  f"  The full tier {pos.tier} run: {n} challenges x {defn['samples']} samples, "
                  f"up to {defn['retries'] + 1} attempts each, through {entry['provider']} "
                  f"as {entry['model']}.",
-                 f"  It stops at ${defn['budget_usd']:.2f}: each request is checked against "
-                 "what is left before it is sent.",
+                 f"  It stops at ${defn['budget_usd']:.2f}, or at what is left of this model's "
+                 "ladder cap if that is less: each request is checked against what is left "
+                 "before it is sent.",
+                 "  Settings: " + ", ".join(f"{k} {defn[k]}" for k in (
+                     "facts", "modes", "samples", "retries", "seed", "temperature", "max_tokens",
+                     "effort", "num_ctx", "timeout") if k in defn),
                  f"  Most one reply can cost: "
                  + (f"about ${reply_max:.2f} ({defn['max_tokens']} output tokens)" if reply_max
                     else "unknown (no price in models.toml)"),
@@ -447,28 +517,31 @@ class Ladder:
             return True
         if pos.state == "send the dry request":
             w.say(f"{mid}: sending the dry request for tier {pos.tier}")
-            w.run_experiment(pos.dry_file)
+            w.run_experiment(pos.dry_file, None)
             return True
         if pos.state == "file the spending gate":
             fp = fingerprint(pos.run_file)
             budget = yaml.safe_load(pos.run_file.read_text())["budget_usd"]
             title = f"Ladder gate: run tier {pos.tier} for {pos.model.id}, up to ${budget:.2f}"
             gate_id = w.beads.create(title, self.gate_text(pos))
+            w.beads.describe(gate_id, self.gate_text(pos, gate_id))
             self.log.add(event="gate", gate=gate_id, model=mid, tier=pos.tier, fingerprint=fp,
                          definition=pos.run_file.name, budget_usd=budget)
             w.say(f"{mid}: filed gate {gate_id} ({title}); see it with "
                   f"python -m tbd.curriculum.ladder approve {gate_id}")
             return True
         if pos.state.endswith("(approved)") and wait:
-            w.say(f"{mid}: running tier {pos.tier} ({pos.run_file.name})")
-            code = w.run_experiment(pos.run_file)
+            budget = self.run_budget(pos)
+            w.say(f"{mid}: running tier {pos.tier} ({pos.run_file.name}), up to ${budget:.2f}")
+            code = w.run_experiment(pos.run_file, budget)
             self.log.add(event="run", model=mid, tier=pos.tier, definition=pos.run_file.name,
-                         exit=code)
-            if experiment_status(self.exp_dir(pos.run_file)) == "finished":
+                         exit=code, budget_usd=budget)
+            state = self.state(pos.run_file)
+            if state in TERMINAL:
                 self.after_runs()
             else:
-                w.say(f"{mid}: tier {pos.tier} run ended unfinished (exit {code}); "
-                      "ladder next --wait resumes it")
+                w.say(f"{mid}: tier {pos.tier} run is {state} (exit {code}); "
+                      "ladder next --wait picks it up again")
             return True
         return False
 
@@ -478,7 +551,7 @@ class Ladder:
         for e in self.log.events():
             if e.get("event") == "gate":
                 d = self.world.definitions / e["definition"]
-                if d.exists() and experiment_status(self.exp_dir(d)) == "finished":
+                if d.exists() and self.state(d) in TERMINAL:
                     out.add(e["definition"])
         return out
 
@@ -529,6 +602,12 @@ class Ladder:
                 continue
             try:
                 change = w.roster_pr(action, mid)
+            except promote.PromoteError as e:
+                # promote --pr reads main's standings, which have the new
+                # results only once the standings PR has merged.
+                w.say(f"{mid}: the {action} PR waits until main's standings support it "
+                      f"(merge the standings PR first): {e}")
+                continue
             except (subprocess.CalledProcessError, roster.CurriculumError) as e:
                 w.say(f"{mid}: {action} PR not opened: {e}")
                 continue
@@ -552,6 +631,31 @@ class Ladder:
             if not did:
                 return self.positions()
             self.refresh()
+
+
+def retry_dry(ladder: Ladder, model_id: str) -> str:
+    """A new dry definition for the model's current tier, when the last dry
+    request got no reply: the old one's folder is never rerun."""
+    cap = ladder.log.enrolled().get(model_id)
+    if cap is None:
+        raise LadderError(f"{model_id} isn't on the ladder")
+    pos = ladder.position(model_id, cap)
+    if not pos.state.startswith("waiting on you: the dry request got no reply"):
+        raise LadderError(f"{model_id}: nothing to retry ({pos.state})")
+    old = yaml.safe_load(pos.dry_file.read_text())
+    stem = pos.run_file.name.removesuffix(".yaml")
+    n = 2
+    while (ladder.world.definitions / f"{stem}-dry-{n}.yaml").exists():
+        n += 1
+    new = {**old, "experiment": f"{stem}-dry-{n}"}
+    path, = plan.write([(new, plan.header(new, pos.model, pos.tier,
+                                          "A new dry request; the last one got no reply."))],
+                       ladder.world.definitions, ladder.world.curriculum)
+    return f"wrote {path.name}; ladder next sends it"
+
+
+def dry_reply(exp_dir: Path) -> bool:
+    return any(exp_dir.glob("jobs/*/sample-*/attempt-*/response.md"))
 
 
 def confirmation(model_id: str, tier: int, budget: float) -> str:
@@ -625,7 +729,9 @@ def render_status(ladder: Ladder, positions: list[Position]) -> str:
     if waiting:
         rows += ["", "Waiting on you:"]
         rows += [f"  gate {p.gate['gate']}: run tier {p.tier} for {p.model.id}: "
-                 f"python -m tbd.curriculum.ladder approve {p.gate['gate']}" for p in waiting]
+                 f"python -m tbd.curriculum.ladder approve {p.gate['gate']}" if p.gate
+                 else f"  {p.model.id}: {p.state.removeprefix('waiting on you: ')}"
+                 for p in waiting]
     prs = [e for e in ladder.log.events()
            if e.get("event") == "pr" or (e.get("event") == "standings" and e.get("url"))]
     if prs:
@@ -649,6 +755,8 @@ def main(argv: list[str] | None = None, world: World | None = None,
     n.add_argument("--wait", action="store_true", help="also run the approved tiers")
     a = sub.add_parser("approve", help="read a spending gate and approve it")
     a.add_argument("gate")
+    t = sub.add_parser("retry", help="send a new dry request when the last got no reply")
+    t.add_argument("model")
     r = sub.add_parser("reject", help="turn down a spending gate")
     r.add_argument("gate")
     r.add_argument("--reason", required=True)
@@ -659,8 +767,10 @@ def main(argv: list[str] | None = None, world: World | None = None,
         if args.cmd == "status":
             world.say(render_status(ladder, ladder.positions()))
             return 0
-        with ladder.log.locked():
-            if args.cmd == "next":
+        if args.cmd == "next":
+            # One ladder at a time; deciding a gate doesn't need the lock, so
+            # you can approve one while `next --wait` runs.
+            with ladder.log.locked():
                 if args.models and args.cap is None:
                     raise LadderError("putting a model on the ladder needs --cap <dollars>")
                 for mid in args.models:
@@ -668,9 +778,12 @@ def main(argv: list[str] | None = None, world: World | None = None,
                         raise LadderError(f"no model {mid!r} in models.toml")
                     ladder.log.add(event="enrol", model=mid, cap=args.cap)
                 world.say(render_status(ladder, ladder.next(args.wait)))
-            else:
-                world.say(decide(ladder, args.gate, args.cmd == "approve",
-                                 getattr(args, "reason", ""), ask))
+        elif args.cmd == "retry":
+            with ladder.log.locked():
+                world.say(retry_dry(ladder, args.model))
+        else:
+            world.say(decide(ladder, args.gate, args.cmd == "approve",
+                             getattr(args, "reason", ""), ask))
     except roster.CurriculumError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
