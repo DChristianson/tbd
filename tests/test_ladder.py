@@ -1,0 +1,280 @@
+"""The ladder (tbd.curriculum.ladder): a restartable workflow with a gate for
+every paid run. The runner, the standings, the gate store and the PRs are
+fakes: nothing is sent, graded or pushed."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+import yaml
+
+from tbd.curriculum import ladder, promote, roster, standings
+from tbd.paths import CURRICULUM, TASKS
+
+TIERS = {str(t): v for t, v in sorted(standings.tier_challenges(TASKS).items())}
+
+
+class FakeBeads:
+    def __init__(self):
+        self.created, self.decided = [], []
+
+    def create(self, title, description):
+        gid = f"g-{len(self.created) + 1}"
+        self.created.append((gid, title, description))
+        return gid
+
+    def decide(self, gate, text):
+        self.decided.append((gate, text))
+
+
+class Fake:
+    """A world whose runs finish at once and whose results we choose."""
+
+    def __init__(self, tmp: Path, passes: dict[str, set[int]]):
+        self.root = tmp / "repo"
+        shutil.copytree(CURRICULUM, self.root / "curriculum")
+        (self.root / "tasks").symlink_to(TASKS)
+        (self.root / "experiments.d").mkdir()
+        self.experiments = tmp / "experiments"
+        self.experiments.mkdir()
+        self.passes = passes           # {model: tiers its tier runs pass}
+        self.met = {m: set() for m in passes}   # tiers met in the standings so far
+        self.runs, self.prs, self.said = [], [], []
+        self.fail_runs = False
+        self.beads = FakeBeads()
+        self.world = ladder.World(root=self.root, experiments=self.experiments, beads=self.beads,
+                                  run_experiment=self.run, build_standings=self.build,
+                                  standings_pr=self.standings_pr, roster_pr=self.roster_pr,
+                                  say=self.said.append)
+
+    def run(self, definition: Path) -> int:
+        self.runs.append(definition.name)
+        if self.fail_runs:
+            return 1
+        d = yaml.safe_load(definition.read_text())
+        exp = self.experiments / d["experiment"]
+        job = "job-0"
+        att = exp / "jobs" / job / "sample-00" / "attempt-1"
+        att.mkdir(parents=True, exist_ok=True)
+        (att / "response.md").write_text("ORG $F000\n  sei\n")
+        (exp / "jobs" / job / "attempts.jsonl").write_text(
+            json.dumps({"sample": 0, "attempt_no": 1, "grade": {"category": "pass"},
+                        "cost_usd": 0.5}) + "\n")
+        (exp / "jobs" / job / "metrics.json").write_text(json.dumps({"status": "completed"}))
+        (exp / "jobs.json").write_text(json.dumps([{"job_id": job}]))
+        if not definition.name.endswith("-dry.yaml"):
+            model = d["models"][0]["roster"]
+            tier = int(d["tasks"][0]["id"].removeprefix("tier"))
+            if tier in self.passes[model]:
+                self.met[model].add(tier)
+        return 0
+
+    def build(self) -> dict:
+        models = {}
+        for m, tiers in self.met.items():
+            cells = {}
+            for t in tiers:
+                cells.update({f"tier{t}/{v}": {"samples": 10, "passed": 10} for v in TIERS[str(t)]})
+            models[m] = {"conditions": [{"label": "retries (4 attempts), contributed notes x",
+                                         "challenges": cells}]}
+        return {"tiers": TIERS, "models": models}
+
+    def standings_pr(self):
+        self.prs.append(("standings",))
+        return "https://example/pr/1"
+
+    def roster_pr(self, action, mid):
+        self.prs.append((action, mid))
+        m = roster.load(self.root / "curriculum").by_id()[mid]
+        return promote.Change(m, action, "student", m.tier + (action == "promote"), [])
+
+    def main(self, *argv, ask=lambda _: ""):
+        return ladder.main(list(argv), world=self.world, ask=ask)
+
+    def ladder(self):
+        return ladder.Ladder(self.world)
+
+    def log(self, kind=None):
+        return [e for e in ladder.Log(self.experiments).events()
+                if kind is None or e["event"] == kind]
+
+
+def phrase_of(fake: Fake, gate: str) -> str:
+    g = fake.ladder().gates()[gate]
+    return ladder.confirmation(g["model"], g["tier"], g["budget_usd"])
+
+
+def test_a_model_climbs_with_a_gate_before_each_paid_run(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    assert f.main("next", "qwen3.6-27b", "--cap", "50") == 0
+    # Definitions written, dry request sent, gate filed; nothing paid beyond the dry run.
+    assert [r for r in f.runs] == [f"curriculum-qwen3.6-27b-tier1-{ladder.now()[:10]}-dry.yaml"]
+    gid, title, text = f.beads.created[0]
+    assert title.startswith("Ladder gate: run tier 1 for qwen3.6-27b, up to $20.00")
+    assert "Closing this bead does not approve it." in text
+    assert "Grader: pass" in text and "| ORG $F000" in text
+    assert "waiting on you" in f.said[-1]
+
+    # A wrong phrase leaves the gate open; the right one approves it.
+    assert f.main("approve", gid, ask=lambda _: "yes") == 0
+    assert not f.log("approve") and "left open" in f.said[-1]
+    assert f.main("approve", gid, ask=lambda _: phrase_of(f, gid)) == 0
+    assert f.beads.decided == [(gid, f"approved: {phrase_of(f, gid)}")]
+
+    # Without --wait the approved run doesn't start; with it, it runs, the
+    # standings PR and the promotion PR follow, and tier 2 waits at a new gate.
+    f.main("next")
+    assert len(f.runs) == 1
+    f.main("next", "--wait")
+    assert f.runs[1].startswith("curriculum-qwen3.6-27b-tier1-") and \
+        not f.runs[1].endswith("-dry.yaml")
+    assert ("standings",) in f.prs and ("promote", "qwen3.6-27b") in f.prs
+    assert f.runs[2].startswith("curriculum-qwen3.6-27b-tier2-") and f.runs[2].endswith("-dry.yaml")
+    assert len(f.beads.created) == 2 and "tier 2" in f.beads.created[1][1]
+
+
+def test_a_model_that_already_meets_tier_1_starts_at_tier_2(tmp_path):
+    f = Fake(tmp_path, {"claude-opus-5.5": set(), "claude-fable-5.2": set()})
+    f.met = {"claude-opus-5.5": {1}, "claude-fable-5.2": {1}}
+    f.main("next", "claude-opus-5.5", "claude-fable-5.2", "--cap", "40")
+    assert ("promote", "claude-opus-5.5") in f.prs      # a student: promotion PR
+    assert ("admit", "claude-fable-5.2") in f.prs       # a candidate: admission first
+    assert all("-tier2-" in r for r in f.runs)
+    f.main("next")
+    assert f.prs.count(("promote", "claude-opus-5.5")) == 1   # never twice
+
+
+def test_closing_the_bead_is_not_an_approval(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    f.beads.decided.append(("g-1", "closed by hand"))   # what bd close would do
+    f.main("next", "--wait")
+    assert len(f.runs) == 1   # only the dry run
+
+
+def test_a_changed_definition_voids_the_gate(tmp_path, capsys):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    run = next(p for p in (f.root / "experiments.d").iterdir() if not p.name.endswith("-dry.yaml"))
+    run.write_text(run.read_text().replace("samples: 10", "samples: 20"))
+    assert f.main("approve", "g-1", ask=lambda _: phrase_of(f, "g-1")) == 1
+    assert "has since changed" in capsys.readouterr().err
+    f.main("next")
+    assert len(f.beads.created) == 2   # a new gate for the new definition
+
+
+def test_reject_stops_the_model(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    assert f.main("reject", "g-1", "--reason", "reply looked wrong") == 0
+    f.main("next", "--wait")
+    assert len(f.runs) == 1 and "rejected (reply looked wrong)" in f.said[-1]
+
+
+def test_bar_not_met_stops_the_model(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": set()})
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    f.main("approve", "g-1", ask=lambda _: phrase_of(f, "g-1"))
+    f.main("next", "--wait")
+    assert "didn't meet the bar" in f.said[-1]
+    assert ("promote", "qwen3.6-27b") not in f.prs and ("standings",) in f.prs
+
+
+def test_a_failing_run_is_tried_once_per_invocation(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.fail_runs = True
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    assert len(f.runs) == 1 and "send the dry request" in f.said[-1]
+
+
+def test_cap_stops_the_model_and_limits_the_next_tier(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.main("next", "qwen3.6-27b", "--cap", "20.5")
+    f.main("approve", "g-1", ask=lambda _: phrase_of(f, "g-1"))
+    f.main("next", "--wait")
+    # Spent $1.00 (dry and run); tier 2's run gets what's left, $19.50, not $20.
+    tier2 = next(p for p in (f.root / "experiments.d").glob("*tier2*") if "-dry" not in p.name)
+    assert yaml.safe_load(tier2.read_text())["budget_usd"] == 19.5
+    f.main("next", "qwen3.6-27b", "--cap", "1")
+    assert "stopped: spent $1.50 of its $1.00 cap" in f.said[-1]
+
+
+def test_a_finished_run_gets_its_standings_pr_on_the_next_invocation(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    f.main("approve", "g-1", ask=lambda _: phrase_of(f, "g-1"))
+    run = next(p for p in (f.root / "experiments.d").iterdir() if not p.name.endswith("-dry.yaml"))
+    f.run(run)                      # finished, but the ladder was killed before the PR
+    f.main("next")
+    assert ("standings",) in f.prs
+
+
+def test_status_lists_gates_waiting_on_you(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    assert f.main("status") == 0 and "No model is on the ladder" in f.said[-1]
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    f.main("status")
+    assert "ladder approve g-1" in f.said[-1]
+
+
+def test_enrolling_needs_a_cap_and_a_roster_model(tmp_path, capsys):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    assert f.main("next", "qwen3.6-27b") == 1
+    assert f.main("next", "nope", "--cap", "5") == 1
+    assert "needs --cap" in capsys.readouterr().err
+
+
+def test_one_ladder_at_a_time(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    log = ladder.Log(f.experiments)
+    with log.locked():
+        with pytest.raises(ladder.LadderError, match="another ladder"):
+            with ladder.Log(f.experiments).locked():
+                pass
+
+
+def test_experiment_status(tmp_path):
+    exp = tmp_path / "e"
+    assert ladder.experiment_status(exp) == "not-started"
+    (exp / "jobs" / "a").mkdir(parents=True)
+    (exp / "jobs.json").write_text(json.dumps([{"job_id": "a"}]))
+    assert ladder.experiment_status(exp) == "unfinished"
+    (exp / "jobs" / "a" / "metrics.json").write_text(json.dumps({"status": "interrupted"}))
+    assert ladder.experiment_status(exp) == "unfinished"
+    (exp / "jobs" / "a" / "metrics.json").write_text(json.dumps({"status": "stopped"}))
+    assert ladder.experiment_status(exp) == "finished" and ladder.hit_cap(exp)
+
+
+def test_standings_pr_is_made_from_main_and_reuses_an_open_pr(tmp_path, monkeypatch):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    data = f.build()
+    monkeypatch.setattr(ladder, "build_standings", lambda world, root=None: data)
+    monkeypatch.setattr(standings, "render_markdown", lambda d, cur: "# Standings\n")
+    calls, open_url = [], {"value": ""}
+
+    class Out:
+        def __init__(self, stdout=""):
+            self.stdout = stdout
+
+    def run(cmd, cwd=None, check=False, capture_output=False, text=False):
+        calls.append(cmd)
+        if cmd[:3] == ["git", "worktree", "add"]:
+            shutil.copytree(CURRICULUM, Path(cmd[4]) / "curriculum")
+        if cmd[:3] == ["git", "status", "--porcelain"]:
+            return Out(" M curriculum/standings.json")
+        if cmd[:3] == ["gh", "pr", "list"]:
+            return Out(open_url["value"])
+        if cmd[:3] == ["gh", "pr", "create"]:
+            return Out("https://example/pr/9")
+        return Out()
+
+    assert ladder.open_standings_pr(f.world, run=run) == "https://example/pr/9"
+    assert calls[1][-1] == "origin/main"
+    commit = next(c for c in calls if c[:2] == ["git", "commit"])
+    assert commit[-3:] == ["--", "curriculum/standings.json", "curriculum/standings.md"]
+    assert calls[-1][:3] == ["git", "worktree", "remove"]
+    calls.clear()
+    open_url["value"] = "https://example/pr/9"
+    assert ladder.open_standings_pr(f.world, run=run) == "https://example/pr/9"
+    assert not any(c[:3] == ["gh", "pr", "create"] for c in calls)   # pushed to the open PR

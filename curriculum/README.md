@@ -20,7 +20,7 @@ The work that builds and runs the curriculum is tracked in the beads epic
 | `findings.toml` | the review loop, by PR | What a review learned from a training cycle, with evidence |
 | `external.toml` | people, by PR | Results that others measured, shown beside ours and never pooled with them |
 | `policy.toml` | people, by PR | The promotion bar, the stop rule, the budget caps, the scout's filters and the settings of curriculum runs |
-| `standings.json`, `standings.md` | `python -m tbd.curriculum.standings` | Every roster model's scores, computed from saved runs. Never edit them by hand |
+| `standings.json`, `standings.md` | `python -m tbd.curriculum.standings`, or the ladder through a PR | Every roster model's scores, computed from saved runs. Never edit them by hand |
 
 The loaders in `src/tbd/curriculum/roster.py` validate all four hand-edited files, and
 `tests/test_curriculum.py` runs them on every PR, so a bad edit fails a test
@@ -229,6 +229,88 @@ the fact helped.
 The command checks each definition with the experiment runner's own parser
 before writing it, so it never writes one the runner would reject. It never
 overwrites an existing file.
+
+## The ladder
+
+```bash
+python -m tbd.curriculum.ladder next gpt-6.2-sol gemini-4-neon --cap 40   # put models on the ladder
+python -m tbd.curriculum.ladder status                                     # where everything stands
+python -m tbd.curriculum.ladder approve <gate>                             # read a gate and approve it
+python -m tbd.curriculum.ladder next --wait                                # run what you approved
+```
+
+The ladder takes models up the technical tiers. It holds no state of its own.
+Each time it's invoked, it reads the current state, works out each model's next
+step, does the steps a machine can do, files a gate for each step that needs a
+person, and exits. You can stop it at any point, even mid-run, and the next
+invocation picks up from what's on disk.
+
+Each model's position follows from what's already saved:
+
+| State, worked out from files and gates | Next step | Who |
+|---|---|---|
+| No definition for its tier | Write the tier's run and dry-run definitions | machine |
+| Dry run not sent | Send the one dry request | machine |
+| Dry run back | File a spending gate | **you** |
+| Gate approved, run not finished | Start the run, or resume it (only with `--wait`) | machine |
+| Run finished | Regenerate the standings, open or update the standings PR, check the bar | machine |
+| Bar met | Open the promotion PR, then go on to the next tier | machine; merging the PR is **you** |
+| Bar not met, last tier, or cap reached | The model's ladder stops | machine |
+
+The ladder starts each model at the lowest tier it hasn't yet met in the
+standings, not at its roster tier. A model that already meets tier 1 starts at
+tier 2, and the ladder opens its promotion PR, or its admission PR if it is a
+candidate.
+
+`next` does the machine steps until each model waits on you or on an approved
+run, then exits. `next --wait` also runs the approved tiers, one after another,
+and keeps going until every model waits on you. Killing it loses nothing,
+because the runner resumes an unfinished run.
+
+### Gates
+
+Each gate is its own entity, and approving one can't be mistaken for something
+else. There are two kinds.
+
+**1. Spending gates approve a paid run.** A spending gate says: run tier N for
+model X, up to $C. The ladder files one when a model's dry request is back.
+
+- It's stored as a bead with the `human` label, so `bd human list` shows every
+  open one.
+- You don't close it with `bd close`, because that's too easy to do by
+  accident, and "closed" could also mean "dropped". You approve it with
+  `python -m tbd.curriculum.ladder approve <gate>`.
+- That command prints the whole gate: the model, route and tier; the dry
+  request and its reply, with the grader's verdict; the settings, the cap, and
+  the most one reply can cost; and exactly what runs once it's approved.
+- You then type the gate's confirmation phrase, such as
+  `run gpt-6.3-astra tier 1 $20`.
+- `ladder reject <gate> --reason ...` turns it down.
+- The gate is bound to a fingerprint of the definition and cap. If either
+  changes after it's filed, the approval is refused and a new gate is filed.
+- Each approval or rejection is recorded on the bead and in
+  `experiments/_ladder/log.jsonl`.
+
+**2. Roster and standings changes are pull requests.** Merging the PR is the
+approval. A PR is already a separate entity with a written description, and
+the promote command already writes that description with the numbers.
+
+- **Standings:** after each finished tier run, the ladder regenerates the
+  standings and opens a standings PR, or updates the one already open.
+  Merging it publishes the leaderboard.
+- **Promotions:** when a model meets the bar, the ladder runs `promote --pr`
+  itself, or `admit` for a candidate. Merging that PR is your decision. The
+  ladder keeps climbing for measurement either way; only the roster waits for
+  you. The PR's `decided_by` names `tbd-kip.13`, the bead that records this
+  rule, because the decision itself is the merge.
+
+### Caps
+
+Each tier's run is capped by `policy.toml`'s `per_run_usd`, and the runner
+checks every request against what is left before sending it. `--cap` sets the
+most a model may spend across all its tiers, dry runs included. A tier's run
+gets whichever is smaller: the per-run cap, or what is left of the model's
+total. Running `next <model> --cap <dollars>` again changes a model's total.
 
 ## Publishing
 
