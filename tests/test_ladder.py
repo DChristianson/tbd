@@ -260,8 +260,14 @@ def test_experiment_status_follows_the_runner(tmp_path):
 
     status("completed")
     assert ladder.experiment_status(exp, 5.0) == "resumable"     # b never started
-    status("running")
+    import os
+    import socket
+    (exp / "jobs" / "a" / "metrics.json").write_text(json.dumps(
+        {"status": "running", "pid": os.getpid(), "host": socket.gethostname(),
+         "updated_at": ladder.now()}))
     assert ladder.experiment_status(exp, 5.0) == "running"
+    status("running")            # no heartbeat or pid: its process is gone
+    assert ladder.experiment_status(exp, 5.0) == "resumable"
     status("stopped")
     assert ladder.experiment_status(exp, 5.0) == "capped"        # b won't start now
     (exp / "jobs" / "b").mkdir()
@@ -356,3 +362,67 @@ def test_standings_pr_is_made_from_main_and_reuses_an_open_pr(tmp_path, monkeypa
     open_url["value"] = "https://example/pr/9"
     assert ladder.open_standings_pr(f.world, run=run) == "https://example/pr/9"
     assert not any(c[:3] == ["gh", "pr", "create"] for c in calls)   # pushed to the open PR
+
+
+def test_a_route_change_voids_an_approval(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    f.main("approve", "g-1", ask=lambda _: phrase_of(f, "g-1"))
+    toml = f.root / "curriculum" / "models.toml"
+    toml.write_text(toml.read_text().replace(
+        'run = { provider = "ollama", model = "qwen3.6:27b" }',
+        'run = { provider = "runpod", model = "qwen3.6:27b" }'))
+    f.main("next", "--wait")
+    assert len(f.runs) == 1 and len(f.beads.created) == 2   # a new gate, no run
+
+
+def test_a_resumed_run_keeps_what_it_already_spent(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.main("next", "qwen3.6-27b", "--cap", "30")
+    lad = f.ladder()
+    pos = lad.position("qwen3.6-27b", 30)
+    run = pos.run_file
+    exp = lad.exp_dir(run)
+    (exp / "jobs" / "j").mkdir(parents=True)
+    (exp / "jobs" / "j" / "attempts.jsonl").write_text(json.dumps({"cost_usd": 16.0}) + "\n")
+    pos = lad.position("qwen3.6-27b", 30)
+    # $16.50 spent of $30 ($0.50 dry); the run may still reach its $20, not $13.50.
+    assert lad.run_budget(pos, run) == 20.0
+
+
+def test_dry_requests_respect_the_cap(tmp_path):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.fail_runs = True
+    f.main("next", "qwen3.6-27b", "--cap", "40")
+    f.fail_runs = False
+    f.main("next", "qwen3.6-27b", "--cap", "0.25")
+    assert f.budgets[-1] == 0.25
+
+
+def test_cap_without_models_is_an_error(tmp_path, capsys):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    assert f.main("next", "--cap", "5") == 1
+    assert "applies to the models named" in capsys.readouterr().err
+
+
+def test_a_torn_log_line_doesnt_swallow_the_next_event(tmp_path):
+    log = ladder.Log(tmp_path)
+    log.add(event="enrol", model="a", cap=1)
+    with open(log.path, "a") as fh:
+        fh.write('{"event": "enr')          # a crash mid-write
+    log.add(event="enrol", model="b", cap=2)
+    assert log.enrolled() == {"a": 1.0, "b": 2.0}
+
+
+def test_the_first_decision_stands(tmp_path, capsys):
+    f = Fake(tmp_path, {"qwen3.6-27b": {1}})
+    f.main("next", "qwen3.6-27b", "--cap", "50")
+    phrase = phrase_of(f, "g-1")
+
+    def ask(_):
+        f.main("reject", "g-1", "--reason", "decided elsewhere")   # while you read it
+        return phrase
+
+    assert f.main("approve", "g-1", ask=ask) == 1
+    assert "decided while you were reading it" in capsys.readouterr().err
+    assert not f.log("approve")

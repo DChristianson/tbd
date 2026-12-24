@@ -35,9 +35,11 @@ Gates (curriculum/README.md, "The ladder"):
    asks you to type its confirmation phrase. The approval is recorded on the
    bead and in experiments/_ladder/log.jsonl, bound to a fingerprint of the
    run's definition (which holds the run's cap). If the definition changes,
-   the approval no longer counts and a new gate is filed. The run may spend
-   its definition's cap or what is left of the model's --cap, whichever is
-   less, so lowering --cap after approving lowers what the run may spend.
+   the approval no longer counts and a new gate is filed. The fingerprint also
+   covers what the definition's roster reference resolves to (route, settings
+   and price), so a change to the model's entry in models.toml voids it too.
+   A run never spends more than its definition's cap, and never more than is
+   left of the model's --cap; lowering --cap after approving lowers it.
 2. Roster and standings changes are pull requests; merging one is the
    approval. The ladder never edits the roster on main.
 
@@ -98,11 +100,24 @@ class Log:
                 continue
         return out
 
+    @contextmanager
+    def appending(self):
+        """Hold the log's own lock: decisions check and append under it, so two
+        decisions on one gate can't both land."""
+        self.dir.mkdir(parents=True, exist_ok=True)
+        with open(self.dir / ".log.lock", "w") as f:
+            fcntl.flock(f, fcntl.LOCK_EX)
+            yield
+
     def add(self, **event) -> dict:
         self.dir.mkdir(parents=True, exist_ok=True)
         event = {"at": now(), **event}
-        with open(self.path, "a") as f:
-            f.write(json.dumps(event, sort_keys=True) + "\n")
+        with open(self.path, "ab") as f:
+            # A crash can leave a line without its newline; start on a fresh
+            # line so this event isn't joined to it and lost.
+            if f.tell() and self.path.read_bytes()[-1:] != b"\n":
+                f.write(b"\n")
+            f.write((json.dumps(event, sort_keys=True) + "\n").encode())
         return event
 
     @contextmanager
@@ -296,7 +311,7 @@ def experiment_status(exp_dir: Path, budget_usd: float | None = None) -> str:
             status = None
         if status == "completed":
             continue
-        if status == "running":
+        if status == "running" and not _stale(job_dir):
             running += 1
         elif status == "stopped":
             stopped += 1
@@ -316,6 +331,27 @@ def experiment_status(exp_dir: Path, budget_usd: float | None = None) -> str:
 TERMINAL = ("finished", "capped", "ended")
 
 
+def _stale(job_dir: Path) -> bool:
+    """A job that says it's running but whose process is gone (killed, or the
+    machine stopped), by the runner's own test (tbd.eval.report.stale_reason)."""
+    import os
+    import socket
+    from tbd.eval import report
+
+    def alive(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    loaded = report.load_job(job_dir)
+    return bool(report.stale_reason(loaded["metrics"], loaded["config"],
+                                    datetime.now(timezone.utc), socket.gethostname(), alive))
+
+
 def _cap_reached(exp_dir: Path, budget_usd: float) -> bool:
     try:
         spend.check(spend.Ledger(exp_dir), budget_usd)
@@ -324,8 +360,15 @@ def _cap_reached(exp_dir: Path, budget_usd: float) -> bool:
     return False
 
 
-def fingerprint(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()[:16]
+def fingerprint(path: Path, cur: roster.Curriculum, curriculum: Path) -> str:
+    """The run's definition, and what its roster reference resolves to (route,
+    settings and price), so a change to either voids an approval."""
+    defn = yaml.safe_load(path.read_text())
+    entries = [roster.resolve_entry(m, cur) for m in defn["models"]]
+    prices = [spend.price_for(e.get("provider", ""), e["model"], curriculum) for e in entries]
+    blob = path.read_bytes() + json.dumps([entries, prices], sort_keys=True,
+                                          default=str).encode()
+    return hashlib.sha256(blob).hexdigest()[:16]
 
 
 @dataclass
@@ -374,16 +417,22 @@ class Ladder:
     def exp_dir(self, definition: Path) -> Path:
         return self.world.experiments / yaml.safe_load(definition.read_text())["experiment"]
 
+    def fp(self, definition: Path) -> str:
+        return fingerprint(definition, self.cur, self.world.curriculum)
+
     def state(self, definition: Path) -> str:
         budget = yaml.safe_load(definition.read_text()).get("budget_usd")
         return experiment_status(self.exp_dir(definition), budget)
 
-    def run_budget(self, pos: Position) -> float:
-        """What the approved run may spend now: its definition's cap, or what
-        is left of the model's ladder cap, whichever is smaller. Lowering
-        --cap after approval therefore lowers it; raising it never raises it."""
-        defn = yaml.safe_load(pos.run_file.read_text())["budget_usd"]
-        return round(max(0.0, min(defn, pos.cap - pos.spent)), 2)
+    def run_budget(self, pos: Position, definition: Path) -> float:
+        """The cap to give the runner for this experiment: never above its
+        definition's cap (the one you approved), and never more than what is
+        left of the model's ladder cap. The runner counts the experiment's own
+        earlier spending against the cap it's given, so that is added back."""
+        defn = yaml.safe_load(definition.read_text())["budget_usd"]
+        exp = self.exp_dir(definition)
+        own = spend.Ledger(exp).spent().usd if exp.exists() else 0.0
+        return round(max(0.0, min(defn, own + pos.cap - pos.spent)), 2)
 
     def spent(self, model_id: str) -> float:
         total = 0.0
@@ -400,7 +449,7 @@ class Ladder:
             if e.get("event") == "gate":
                 out[e["gate"]] = dict(e)
             elif e.get("event") in ("approve", "reject") and e.get("gate") in out:
-                out[e["gate"]]["decision"] = e
+                out[e["gate"]].setdefault("decision", e)   # the first decision stands
         return out
 
     def gate_for(self, fp: str) -> dict | None:
@@ -447,7 +496,7 @@ class Ladder:
                          f"python -m tbd.curriculum.ladder retry {model_id} sends a new one")
             pos.waiting_on_you = True
             return pos
-        pos.gate = self.gate_for(fingerprint(pos.run_file))
+        pos.gate = self.gate_for(self.fp(pos.run_file))
         if pos.gate is None:
             pos.state = "file the spending gate"
         elif "decision" not in pos.gate:
@@ -488,7 +537,7 @@ class Ladder:
                  + (f"about ${reply_max:.2f} ({defn['max_tokens']} output tokens)" if reply_max
                     else "unknown (no price in models.toml)"),
                  f"  Definition: experiments.d/{pos.run_file.name} "
-                 f"(fingerprint {fingerprint(pos.run_file)})",
+                 f"(fingerprint {self.fp(pos.run_file)})",
                  f"  This model has spent ${pos.spent:.2f} of its ${pos.cap:.2f} ladder cap so far.",
                  "", "The dry request:"]
         lines += dry_summary(dry_exp)
@@ -517,10 +566,10 @@ class Ladder:
             return True
         if pos.state == "send the dry request":
             w.say(f"{mid}: sending the dry request for tier {pos.tier}")
-            w.run_experiment(pos.dry_file, None)
+            w.run_experiment(pos.dry_file, self.run_budget(pos, pos.dry_file))
             return True
         if pos.state == "file the spending gate":
-            fp = fingerprint(pos.run_file)
+            fp = self.fp(pos.run_file)
             budget = yaml.safe_load(pos.run_file.read_text())["budget_usd"]
             title = f"Ladder gate: run tier {pos.tier} for {pos.model.id}, up to ${budget:.2f}"
             gate_id = w.beads.create(title, self.gate_text(pos))
@@ -531,7 +580,7 @@ class Ladder:
                   f"python -m tbd.curriculum.ladder approve {gate_id}")
             return True
         if pos.state.endswith("(approved)") and wait:
-            budget = self.run_budget(pos)
+            budget = self.run_budget(pos, pos.run_file)
             w.say(f"{mid}: running tier {pos.tier} ({pos.run_file.name}), up to ${budget:.2f}")
             code = w.run_experiment(pos.run_file, budget)
             self.log.add(event="run", model=mid, tier=pos.tier, definition=pos.run_file.name,
@@ -697,12 +746,15 @@ def decide(ladder: Ladder, gate_id: str, approve: bool, reason: str = "",
         raise LadderError(f"{gate_id} was already decided: {gate['decision']['event']}")
     cap = ladder.log.enrolled().get(gate["model"], 0.0)
     pos = ladder.position(gate["model"], cap)
-    if pos.run_file is None or fingerprint(pos.run_file) != gate["fingerprint"]:
+    if pos.run_file is None or ladder.fp(pos.run_file) != gate["fingerprint"]:
         raise LadderError(f"{gate_id} was filed for a definition that has since changed; "
                           "run python -m tbd.curriculum.ladder next to file a new gate")
     if not approve:
-        ladder.log.add(event="reject", gate=gate_id, model=gate["model"], tier=gate["tier"],
-                       reason=reason)
+        with ladder.log.appending():
+            if "decision" in ladder.gates()[gate_id]:
+                raise LadderError(f"{gate_id} was already decided")
+            ladder.log.add(event="reject", gate=gate_id, model=gate["model"], tier=gate["tier"],
+                           reason=reason)
         ladder.world.beads.decide(gate_id, f"rejected: {reason}")
         return f"rejected {gate_id}"
     ladder.world.say(ladder.gate_text(pos, gate_id))
@@ -710,8 +762,12 @@ def decide(ladder: Ladder, gate_id: str, approve: bool, reason: str = "",
     typed = ask(f"\nType '{phrase}' to approve, anything else to leave it open: ").strip()
     if typed != phrase:
         return f"{gate_id} left open"
-    ladder.log.add(event="approve", gate=gate_id, model=gate["model"], tier=gate["tier"],
-                   fingerprint=gate["fingerprint"], phrase=phrase)
+    with ladder.log.appending():
+        if "decision" in ladder.gates()[gate_id]:   # decided elsewhere while you read it
+            raise LadderError(f"{gate_id} was decided while you were reading it: "
+                              f"{ladder.gates()[gate_id]['decision']['event']}")
+        ladder.log.add(event="approve", gate=gate_id, model=gate["model"], tier=gate["tier"],
+                       fingerprint=gate["fingerprint"], phrase=phrase)
     ladder.world.beads.decide(gate_id, f"approved: {phrase}")
     return f"approved {gate_id}: python -m tbd.curriculum.ladder next --wait runs it"
 
@@ -773,6 +829,9 @@ def main(argv: list[str] | None = None, world: World | None = None,
             with ladder.log.locked():
                 if args.models and args.cap is None:
                     raise LadderError("putting a model on the ladder needs --cap <dollars>")
+                if args.cap is not None and not args.models:
+                    raise LadderError("--cap applies to the models named with it: "
+                                      "ladder next <roster-id> ... --cap <dollars>")
                 for mid in args.models:
                     if mid not in ladder.cur.by_id():
                         raise LadderError(f"no model {mid!r} in models.toml")

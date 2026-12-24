@@ -269,10 +269,11 @@ candidate.
 
 `next` does the machine steps until each model waits on you or on an approved
 run, then exits. `next --wait` also runs the approved tiers, one after another,
-and keeps going until every model waits on you. Killing it loses nothing: the
-next `--wait` starts the jobs the run hasn't started yet. A job that failed or
-was interrupted is never rerun, because the runner never overwrites a job's
-folder. A run whose remaining jobs all failed ends with what it saved, and that
+and keeps going until every model waits on you. Killing it loses nothing
+already saved: the next `--wait` starts the jobs the run hadn't started. The job
+that was running when it was killed keeps what it saved, and like any job that
+failed or was interrupted, it is never rerun, because the runner never
+overwrites a job's folder. A run whose remaining jobs all failed ends with what it saved, and that
 counts towards the standings like any other run.
 
 ### Gates
@@ -297,8 +298,11 @@ model X, up to $C. The ladder files one when a model's dry request is back.
 - `ladder reject <gate> --reason ...` turns it down.
 - The gate is bound to a fingerprint of the run's definition, which holds the
   run's cap. If the definition changes after it's filed, the approval is
-  refused and a new gate is filed. Lowering a model's `--cap` after you approve
-  lowers what the run may spend; raising it never raises it.
+  refused and a new gate is filed. The fingerprint also covers the model's
+  route, settings and price in `models.toml`, so changing those voids the
+  approval too. A run never spends more than the cap you approved, and never
+  more than is left of the model's `--cap`, so lowering `--cap` after you
+  approve lowers what the run may spend.
 - Each approval or rejection is recorded on the bead and in
   `experiments/_ladder/log.jsonl`.
 
