@@ -187,10 +187,10 @@ id = "gemini-4-neon"
 name = "Gemini 4 Neon"
 open_weights = false
 runs_as = ["google/gemini-4-neon"]
-status = "candidate"
+status = "student"
 tier = 1
-since = 2026-12-22
-decided_by = "PR #122"
+since = 2026-12-24
+decided_by = "tbd-kip.13"
 note = "Google's fast, mid-priced Gemini 4 model built for coding (2026-11-18)."
 run = { provider = "openai-compat", model = "google/gemini-4-neon", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 price = { input = 3.0, output = 15.0 }
