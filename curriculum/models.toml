@@ -27,9 +27,9 @@ name = "Claude Opus 5.5"
 open_weights = false
 runs_as = ["claude-opus-5-5", "anthropic/claude-opus-5.5"]
 status = "student"
-tier = 1
-since = 2026-11-15
-decided_by = "tbd-kip.4"
+tier = 2
+since = 2026-12-24
+decided_by = "tbd-kip.13"
 run = { provider = "anthropic", model = "claude-opus-5-5" }
 price = { input = 4.0, output = 20.0 }
 via.openrouter = { provider = "openai-compat", model = "anthropic/claude-opus-5.5", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
