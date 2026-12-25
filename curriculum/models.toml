@@ -292,10 +292,10 @@ id = "grok-4.7"
 name = "Grok 4.7"
 open_weights = false
 runs_as = ["x-ai/grok-4.7"]
-status = "candidate"
+status = "student"
 tier = 1
-since = 2026-12-07
-decided_by = "tbd-kip.4"
+since = 2026-12-25
+decided_by = "tbd-kip.13"
 note = "Has only sprite and full-game runs here."
 run = { provider = "openai-compat", model = "x-ai/grok-4.7", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 price = { input = 2.0, output = 6.0 }
