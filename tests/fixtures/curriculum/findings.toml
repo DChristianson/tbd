@@ -1,0 +1,11 @@
+# What reviews learned from training cycles (curriculum/README.md).
+# The review loop (bead tbd-kip.10) adds entries; each cites saved attempts.
+#
+# [[finding]]
+# id = "N001"                       # N + digits, never reused
+# models = ["qwen3.6-27b"]          # roster ids
+# tier = 1
+# kind = "failure"                  # failure | success
+# pattern = "One sentence on what the programs did."
+# evidence = ["t1-baseline-facts/20261201T2205Z-dc992a/qwen3.6_27b-t1-pal-contributed-tool-feedback/sample-03/attempt-2"]
+# outcome = "open"                  # open | fact:F019 | bead:tbd-xxx | dropped: <reason>

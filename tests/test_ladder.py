@@ -10,7 +10,9 @@ import pytest
 import yaml
 
 from tbd.curriculum import ladder, promote, roster, standings
-from tbd.paths import CURRICULUM, TASKS
+from tbd.paths import TASKS
+
+FIXTURE = Path(__file__).parent / "fixtures" / "curriculum"   # frozen: see its README
 
 TIERS = {str(t): v for t, v in sorted(standings.tier_challenges(TASKS).items())}
 
@@ -37,7 +39,7 @@ class Fake:
 
     def __init__(self, tmp: Path, passes: dict[str, set[int]]):
         self.root = tmp / "repo"
-        shutil.copytree(CURRICULUM, self.root / "curriculum")
+        shutil.copytree(FIXTURE, self.root / "curriculum")
         (self.root / "tasks").symlink_to(TASKS)
         (self.root / "experiments.d").mkdir()
         self.experiments = tmp / "experiments"
@@ -344,7 +346,7 @@ def test_standings_pr_is_made_from_main_and_reuses_an_open_pr(tmp_path, monkeypa
     def run(cmd, cwd=None, check=False, capture_output=False, text=False):
         calls.append(cmd)
         if cmd[:3] == ["git", "worktree", "add"]:
-            shutil.copytree(CURRICULUM, Path(cmd[4]) / "curriculum")
+            shutil.copytree(FIXTURE, Path(cmd[4]) / "curriculum")
         if cmd[:3] == ["git", "status", "--porcelain"]:
             return Out(" M curriculum/standings.json")
         if cmd[:3] == ["gh", "pr", "list"]:

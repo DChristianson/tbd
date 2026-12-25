@@ -11,7 +11,9 @@ import yaml
 
 from tbd.curriculum import plan, roster, standings
 from tbd.eval import experiment
-from tbd.paths import CURRICULUM, TASKS
+from tbd.paths import TASKS
+
+FIXTURE = Path(__file__).parent / "fixtures" / "curriculum"   # frozen: see its README
 
 TIER1 = standings.tier_challenges(TASKS)[1]
 DAY = "2027-01-02"
@@ -19,7 +21,7 @@ DAY = "2027-01-02"
 
 @pytest.fixture
 def cur():
-    return roster.load()
+    return roster.load(FIXTURE)
 
 
 def _standings(model_id: str, cells: dict[str, tuple[int, int]], cond: dict) -> dict:
@@ -52,7 +54,7 @@ def test_model_settings_are_laid_over_the_provider(cur):
 
 def test_same_model_and_tier_give_the_same_definition(cur):
     assert plan.definition(cur, "claude-haiku-5.5", 1, day=DAY) == \
-        plan.definition(roster.load(), "claude-haiku-5.5", 1, day=DAY)
+        plan.definition(roster.load(FIXTURE), "claude-haiku-5.5", 1, day=DAY)
 
 
 def test_dry_run_is_one_canonical_sample(cur):
@@ -115,7 +117,7 @@ def test_main_writes_both_files_and_never_overwrites(tmp_path, capsys):
 
 def test_main_unpassed_with_nothing_left(tmp_path, capsys):
     d = tmp_path / "curriculum"
-    shutil.copytree(CURRICULUM, d)
+    shutil.copytree(FIXTURE, d)
     cur = roster.load(d)
     data = _standings("claude-haiku-5.5", {v: (10, 10) for v in TIER1}, plan.condition(cur.policy))
     (d / "standings.json").write_text(json.dumps(data))
@@ -127,7 +129,7 @@ def test_main_unpassed_with_nothing_left(tmp_path, capsys):
 
 def test_policy_rejects_plan_settings_for_an_unknown_model(tmp_path):
     d = tmp_path / "curriculum"
-    shutil.copytree(CURRICULUM, d)
+    shutil.copytree(FIXTURE, d)
     (d / "policy.toml").write_text((d / "policy.toml").read_text()
                                    + '\n[plan.model."not-a-model"]\nmax_tokens = 1\n')
     with pytest.raises(roster.CurriculumError, match="not in the roster"):

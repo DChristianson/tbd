@@ -12,6 +12,8 @@ import pytest
 from tbd.curriculum import promote, roster, standings
 from tbd.paths import CURRICULUM, TASKS
 
+FIXTURE = Path(__file__).parent / "fixtures" / "curriculum"   # frozen: see its README
+
 TIERS = {str(t): v for t, v in sorted(standings.tier_challenges(TASKS).items())}
 LAST = max(int(t) for t in TIERS)
 
@@ -30,13 +32,13 @@ def _standings(model_id: str, meets: dict[int, bool]) -> dict:
     return {"tiers": TIERS, "models": {model_id: {"conditions": [cond]}}}
 
 
-POLICY = roster.load().policy
+POLICY = roster.load(FIXTURE).policy
 
 
 @pytest.fixture
 def cur_dir(tmp_path) -> Path:
     d = tmp_path / "curriculum"
-    shutil.copytree(CURRICULUM, d)
+    shutil.copytree(FIXTURE, d)
     return d
 
 
@@ -157,7 +159,7 @@ def test_pr_is_made_in_a_worktree_from_main(tmp_path):
         calls.append(cmd)
         if cmd[:3] == ["git", "worktree", "add"]:
             wt = Path(cmd[4])
-            shutil.copytree(CURRICULUM, wt / "curriculum")
+            shutil.copytree(FIXTURE, wt / "curriculum")
             (wt / "tasks").symlink_to(TASKS)
             (wt / "curriculum" / "standings.json").write_text(
                 json.dumps(_standings("qwen3.6-27b", {1: True})))
@@ -187,7 +189,7 @@ def test_a_failed_push_still_removes_the_worktree(tmp_path, capsys, monkeypatch)
         calls.append(cmd)
         if cmd[:3] == ["git", "worktree", "add"]:
             wt = Path(cmd[4])
-            shutil.copytree(CURRICULUM, wt / "curriculum")
+            shutil.copytree(FIXTURE, wt / "curriculum")
             (wt / "tasks").symlink_to(TASKS)
             (wt / "curriculum" / "standings.json").write_text(
                 json.dumps(_standings("qwen3.6-27b", {1: True})))

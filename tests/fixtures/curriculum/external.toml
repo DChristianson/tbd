@@ -1,0 +1,62 @@
+# Results that someone else measured (curriculum/README.md). They are shown
+# beside ours and never pooled with them: the setup, sample counts and
+# grading differ.
+
+# Metergraph's report of 1 Dec 2026 (docs/results.md, "Independent
+# results"): nine Tier 1 problems, one sample each of up to three attempts.
+
+[[result]]
+model = "gpt-6.2-sol"
+source = "Metergraph"
+date = 2026-12-01
+tier = 1
+challenges_passed = 9
+challenges = 9
+samples_per_challenge = 1
+attempts_per_sample = 3
+cost_usd = 0.19
+
+[[result]]
+model = "gpt-6.1-sol"
+source = "Metergraph"
+date = 2026-12-01
+tier = 1
+challenges_passed = 9
+challenges = 9
+samples_per_challenge = 1
+attempts_per_sample = 3
+cost_usd = 0.34
+
+[[result]]
+model = "gpt-6.1-terra"
+source = "Metergraph"
+date = 2026-12-01
+tier = 1
+challenges_passed = 9
+challenges = 9
+samples_per_challenge = 1
+attempts_per_sample = 3
+cost_usd = 0.23
+note = "After one problem's wording was clarified."
+
+[[result]]
+model = "claude-haiku-5.5"
+source = "Metergraph"
+date = 2026-12-01
+tier = 1
+challenges_passed = 8
+challenges = 9
+samples_per_challenge = 1
+attempts_per_sample = 3
+cost_usd = 0.15
+
+[[result]]
+model = "kimi-k2.7-code"
+source = "Metergraph"
+date = 2026-12-01
+tier = 1
+challenges_passed = 8
+challenges = 9
+samples_per_challenge = 1
+attempts_per_sample = 3
+cost_usd = 1.11
