@@ -266,10 +266,10 @@ id = "kimi-k3.1-pro"
 name = "Kimi K3.1 Pro"
 open_weights = false
 runs_as = ["moonshotai/kimi-k3.1-pro"]
-status = "candidate"
+status = "student"
 tier = 1
-since = 2026-12-07
-decided_by = "tbd-kip.4"
+since = 2026-12-25
+decided_by = "tbd-kip.13"
 note = "Has only full-game runs here."
 run = { provider = "openai-compat", model = "moonshotai/kimi-k3.1-pro", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 price = { input = 0.2298, output = 8.991 }
