@@ -40,9 +40,9 @@ name = "Claude Sonnet 5.5"
 open_weights = false
 runs_as = ["claude-sonnet-5-5", "anthropic/claude-sonnet-5.5"]
 status = "student"
-tier = 1
-since = 2026-11-15
-decided_by = "tbd-kip.4"
+tier = 2
+since = 2026-12-25
+decided_by = "tbd-kip.13"
 run = { provider = "anthropic", model = "claude-sonnet-5-5" }
 price = { input = 2.0, output = 10.0 }
 via.openrouter = { provider = "openai-compat", model = "anthropic/claude-sonnet-5.5", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
