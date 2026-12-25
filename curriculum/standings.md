@@ -1,11 +1,11 @@
 # Standings
 
-Generated 2026-12-23 by `python -m tbd.curriculum.standings`; do not edit by hand. Every attempt is regraded under the checks in tasks/ today (racer-check 052a45b2605d). A challenge counts as passed when any of its samples passed. See curriculum/README.md.
+Generated 2026-12-25 by `python -m tbd.curriculum.standings`; do not edit by hand. Every attempt is regraded under the checks in tasks/ today (racer-check 052a45b2605d). A challenge counts as passed when any of its samples passed. See curriculum/README.md.
 
 | Model | Status | Tier | Best condition on its tier | Challenges passed | Samples passed | Meets promotion bar |
 |---|---|---|---|---|---|---|
 | Claude Opus 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
-| Claude Sonnet 5.5 | student | 1 | first try, no notes | 1 / 9 | 1 / 5 | no |
+| Claude Sonnet 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 88 / 90 | yes |
 | Claude Haiku 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 82 / 90 | yes |
 | Qwen 3.6, 27B | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 30 / 90 | yes |
 | Qwen 3 Coder, 30B | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
@@ -13,18 +13,18 @@ Generated 2026-12-23 by `python -m tbd.curriculum.standings`; do not edit by han
 | Qwen 2.5 Coder, 7B | student | 1 | first try, no notes | 0 / 9 | 0 / 13 | no |
 | GLM 4.7 Flash | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
 | Llama 3.1, 8B | student | 1 | first try, no notes | 0 / 9 | 0 / 20 | no |
-| Claude Opus 5.6 | candidate | 1 | no runs yet | | | |
-| Claude Sonnet 5.6 | candidate | 1 | no runs yet | | | |
-| GPT-6.3 Astra | candidate | 1 | no runs yet | | | |
-| Gemini 4 Carbon | candidate | 1 | no runs yet | | | |
-| Gemini 4 Neon | candidate | 1 | no runs yet | | | |
+| Claude Opus 5.6 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| Claude Sonnet 5.6 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| GPT-6.3 Astra | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| Gemini 4 Carbon | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 8 / 9 | 71 / 71 | yes |
+| Gemini 4 Neon | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 59 / 59 | yes |
 | Claude Fable 5.2 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
-| Sol 6.2 | candidate | 1 | no runs yet | | | |
+| Sol 6.2 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
 | Sol 6.1 | candidate | 1 | no runs yet | | | |
 | Terra 6.1 | candidate | 1 | no runs yet | | | |
 | Kimi K2.7 Code | candidate | 1 | no runs yet | | | |
 | Kimi K3.1 Pro | candidate | 1 | no runs yet | | | |
-| Gemini 4 Argon | candidate | 1 | no runs yet | | | |
+| Gemini 4 Argon | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 87 / 90 | yes |
 | Grok 4.7 | candidate | 1 | no runs yet | | | |
 
 ## Claude Opus 5.5
@@ -48,6 +48,12 @@ Generated 2026-12-23 by `python -m tbd.curriculum.standings`; do not edit by han
 | tier1/split-tb | 10 / 10 | 10 / 10 |
 | tier1/sweep | 10 / 10 | 10 / 10 |
 | tier1/sweep-bar | 10 / 10 | 5 / 10 |
+| tier2/canonical | 10 / 10 | 10 / 10 |
+| tier2/flag | 10 / 10 | 8 / 10 |
+| tier2/gate | 10 / 10 | 10 / 10 |
+| tier2/stripes | 10 / 10 | 10 / 10 |
+| tier2/tiles | 10 / 10 | 7 / 10 |
+| tier2/two-words | 1 / 1 | 1 / 1 |
 
 
 ## Claude Sonnet 5.5
@@ -57,6 +63,20 @@ Generated 2026-12-23 by `python -m tbd.curriculum.standings`; do not edit by han
 | Challenge | Samples passed | First attempt passed |
 |---|---|---|
 | tier1/canonical | 1 / 5 | 1 / 5 |
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 6 / 10 |
+| tier1/blue | 10 / 10 | 9 / 10 |
+| tier1/canonical | 10 / 10 | 9 / 10 |
+| tier1/cycle | 10 / 10 | 6 / 10 |
+| tier1/pal | 10 / 10 | 9 / 10 |
+| tier1/split-lr | 8 / 10 | 0 / 10 |
+| tier1/split-tb | 10 / 10 | 6 / 10 |
+| tier1/sweep | 10 / 10 | 8 / 10 |
+| tier1/sweep-bar | 10 / 10 | 0 / 10 |
 
 
 ## Claude Haiku 5.5
@@ -80,6 +100,13 @@ Generated 2026-12-23 by `python -m tbd.curriculum.standings`; do not edit by han
 | tier1/split-tb | 10 / 10 | 5 / 10 |
 | tier1/sweep | 10 / 10 | 6 / 10 |
 | tier1/sweep-bar | 10 / 10 | 0 / 10 |
+| tier2/canonical | 9 / 10 | 0 / 10 |
+| tier2/flag | 5 / 10 | 0 / 10 |
+| tier2/gate | 9 / 10 | 1 / 10 |
+| tier2/stripes | 7 / 10 | 0 / 10 |
+| tier2/tiles | 10 / 10 | 5 / 10 |
+| tier2/two-words | 8 / 10 | 0 / 10 |
+| tier2/word | 10 / 10 | 0 / 10 |
 
 
 ## Qwen 3.6, 27B
@@ -284,6 +311,87 @@ Generated 2026-12-23 by `python -m tbd.curriculum.standings`; do not edit by han
 | tier1/canonical | 0 / 1 | 0 / 1 |
 
 
+## Claude Opus 5.6
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 10 / 10 |
+| tier1/split-lr | 10 / 10 | 5 / 10 |
+| tier1/split-tb | 10 / 10 | 10 / 10 |
+| tier1/sweep | 10 / 10 | 10 / 10 |
+| tier1/sweep-bar | 10 / 10 | 7 / 10 |
+
+
+## Claude Sonnet 5.6
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 10 / 10 |
+| tier1/split-lr | 10 / 10 | 10 / 10 |
+| tier1/split-tb | 10 / 10 | 10 / 10 |
+| tier1/sweep | 10 / 10 | 10 / 10 |
+| tier1/sweep-bar | 10 / 10 | 8 / 10 |
+
+
+## GPT-6.3 Astra
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 10 / 10 |
+| tier1/split-lr | 10 / 10 | 10 / 10 |
+| tier1/split-tb | 10 / 10 | 10 / 10 |
+| tier1/sweep | 10 / 10 | 10 / 10 |
+| tier1/sweep-bar | 10 / 10 | 9 / 10 |
+
+
+## Gemini 4 Carbon
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 10 / 10 |
+| tier1/split-lr | 10 / 10 | 0 / 10 |
+| tier1/split-tb | 10 / 10 | 10 / 10 |
+| tier1/sweep | 1 / 1 | 1 / 1 |
+
+
+## Gemini 4 Neon
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 10 / 10 |
+| tier1/split-lr | 9 / 9 | 0 / 9 |
+
+
 ## Claude Fable 5.2
 
 **retries (4 attempts), contributed notes 50aceac3e0f8**
@@ -299,3 +407,42 @@ Generated 2026-12-23 by `python -m tbd.curriculum.standings`; do not edit by han
 | tier1/split-tb | 10 / 10 | 10 / 10 |
 | tier1/sweep | 10 / 10 | 10 / 10 |
 | tier1/sweep-bar | 10 / 10 | 8 / 10 |
+| tier2/canonical | 10 / 10 | 10 / 10 |
+| tier2/flag | 10 / 10 | 9 / 10 |
+| tier2/gate | 10 / 10 | 10 / 10 |
+| tier2/stripes | 10 / 10 | 10 / 10 |
+| tier2/tiles | 2 / 2 | 2 / 2 |
+
+
+## Sol 6.2
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 7 / 10 |
+| tier1/split-lr | 10 / 10 | 7 / 10 |
+| tier1/split-tb | 10 / 10 | 10 / 10 |
+| tier1/sweep | 10 / 10 | 10 / 10 |
+| tier1/sweep-bar | 10 / 10 | 9 / 10 |
+
+
+## Gemini 4 Argon
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 0 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 5 / 10 |
+| tier1/pal | 10 / 10 | 7 / 10 |
+| tier1/split-lr | 8 / 10 | 0 / 10 |
+| tier1/split-tb | 10 / 10 | 7 / 10 |
+| tier1/sweep | 10 / 10 | 4 / 10 |
+| tier1/sweep-bar | 9 / 10 | 0 / 10 |
