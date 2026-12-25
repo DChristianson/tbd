@@ -1,0 +1,24 @@
+# Tier 2 for Claude Haiku 5.5 (claude-haiku-5.5). Written by the ladder.
+# Written by python -m tbd.curriculum.plan from curriculum/models.toml and
+# curriculum/policy.toml; change those rather than this file.
+#
+#   python -m tbd.eval.experiment experiments.d/curriculum-claude-haiku-5.5-tier2-2026-12-24.yaml --dry-run
+experiment: curriculum-claude-haiku-5.5-tier2-2026-12-24
+models:
+- roster: claude-haiku-5.5
+facts:
+- contributed
+tasks:
+- id: tier2
+  variants: all
+modes:
+- tool-feedback
+samples: 10
+seed: 42
+temperature: 0.7
+retries: 3
+max_tokens: 32000
+effort: high
+timeout: 1800
+parallel: 1
+budget_usd: 10.0

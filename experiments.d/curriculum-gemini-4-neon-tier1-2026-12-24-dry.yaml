@@ -1,0 +1,24 @@
+# Tier 1 for Gemini 4 Neon (gemini-4-neon). One request to inspect before the run.
+# Written by python -m tbd.curriculum.plan from curriculum/models.toml and
+# curriculum/policy.toml; change those rather than this file.
+#
+#   python -m tbd.eval.experiment experiments.d/curriculum-gemini-4-neon-tier1-2026-12-24-dry.yaml --dry-run
+experiment: curriculum-gemini-4-neon-tier1-2026-12-24-dry
+models:
+- roster: gemini-4-neon
+facts:
+- contributed
+tasks:
+- id: tier1
+  variants:
+  - canonical
+modes:
+- tool-feedback
+samples: 1
+seed: 42
+temperature: 0.7
+retries: 0
+max_tokens: 32000
+timeout: 1800
+parallel: 1
+budget_usd: 10.0

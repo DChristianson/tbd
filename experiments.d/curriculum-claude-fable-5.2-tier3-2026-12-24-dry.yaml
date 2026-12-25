@@ -1,0 +1,25 @@
+# Tier 3 for Claude Fable 5.2 (claude-fable-5.2). One request to inspect before the run.
+# Written by python -m tbd.curriculum.plan from curriculum/models.toml and
+# curriculum/policy.toml; change those rather than this file.
+#
+#   python -m tbd.eval.experiment experiments.d/curriculum-claude-fable-5.2-tier3-2026-12-24-dry.yaml --dry-run
+experiment: curriculum-claude-fable-5.2-tier3-2026-12-24-dry
+models:
+- roster: claude-fable-5.2
+facts:
+- contributed
+tasks:
+- id: tier3
+  variants:
+  - canonical
+modes:
+- tool-feedback
+samples: 1
+seed: 42
+temperature: 0.7
+retries: 0
+max_tokens: 32000
+effort: high
+timeout: 1800
+parallel: 1
+budget_usd: 1.25
