@@ -4,27 +4,27 @@ Generated 2026-12-25 by `python -m tbd.curriculum.standings`; do not edit by han
 
 | Model | Status | Tier | Best condition on its tier | Challenges passed | Samples passed | Meets promotion bar |
 |---|---|---|---|---|---|---|
-| Claude Opus 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| Claude Opus 5.5 | student | 2 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 7 | 51 / 51 | yes |
 | Claude Sonnet 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 88 / 90 | yes |
-| Claude Haiku 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 82 / 90 | yes |
+| Claude Haiku 5.5 | student | 2 | retries (4 attempts), contributed notes 50aceac3e0f8 | 7 / 7 | 58 / 70 | yes |
 | Qwen 3.6, 27B | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 30 / 90 | yes |
 | Qwen 3 Coder, 30B | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
 | Qwen 2.5 Coder, 14B | student | 1 | first try, no notes | 0 / 9 | 0 / 31 | no |
 | Qwen 2.5 Coder, 7B | student | 1 | first try, no notes | 0 / 9 | 0 / 13 | no |
 | GLM 4.7 Flash | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
 | Llama 3.1, 8B | student | 1 | first try, no notes | 0 / 9 | 0 / 20 | no |
-| Claude Opus 5.6 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
-| Claude Sonnet 5.6 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
-| GPT-6.3 Astra | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
-| Gemini 4 Carbon | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 8 / 9 | 71 / 71 | yes |
-| Gemini 4 Neon | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 59 / 59 | yes |
-| Claude Fable 5.2 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
-| Sol 6.2 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| Claude Opus 5.6 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| Claude Sonnet 5.6 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| GPT-6.3 Astra | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| Gemini 4 Carbon | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 8 / 9 | 71 / 71 | yes |
+| Gemini 4 Neon | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 59 / 59 | yes |
+| Claude Fable 5.2 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
+| Sol 6.2 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 90 / 90 | yes |
 | Sol 6.1 | candidate | 1 | no runs yet | | | |
 | Terra 6.1 | candidate | 1 | no runs yet | | | |
 | Kimi K2.7 Code | candidate | 1 | no runs yet | | | |
-| Kimi K3.1 Pro | candidate | 1 | no runs yet | | | |
-| Gemini 4 Argon | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 87 / 90 | yes |
+| Kimi K3.1 Pro | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 80 / 84 | yes |
+| Gemini 4 Argon | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 87 / 90 | yes |
 | Grok 4.7 | candidate | 1 | no runs yet | | | |
 
 ## Claude Opus 5.5
@@ -429,6 +429,23 @@ Generated 2026-12-25 by `python -m tbd.curriculum.standings`; do not edit by han
 | tier1/split-tb | 10 / 10 | 10 / 10 |
 | tier1/sweep | 10 / 10 | 10 / 10 |
 | tier1/sweep-bar | 10 / 10 | 9 / 10 |
+
+
+## Kimi K3.1 Pro
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 10 / 10 | 10 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 10 / 10 | 10 / 10 |
+| tier1/cycle | 10 / 10 | 10 / 10 |
+| tier1/pal | 10 / 10 | 6 / 10 |
+| tier1/split-lr | 6 / 10 | 0 / 10 |
+| tier1/split-tb | 10 / 10 | 10 / 10 |
+| tier1/sweep | 10 / 10 | 10 / 10 |
+| tier1/sweep-bar | 4 / 4 | 4 / 4 |
 
 
 ## Gemini 4 Argon

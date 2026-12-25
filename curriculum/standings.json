@@ -2390,8 +2390,104 @@
    "highest_tier_met": 0
   },
   "kimi-k3.1-pro": {
-   "conditions": [],
-   "highest_tier_met": 0
+   "conditions": [
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/bands": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      },
+      "tier1/blue": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      },
+      "tier1/pal": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 6,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 10,
+       "passed": 6,
+       "first_passed": 0,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      },
+      "tier1/split-tb": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      },
+      "tier1/sweep": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      },
+      "tier1/sweep-bar": {
+       "samples": 4,
+       "passed": 4,
+       "first_passed": 4,
+       "sources": [
+        "curriculum-kimi-k3.1-pro-tier1-2026-12-24"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 9,
+       "passed": 9,
+       "all_samples": 8,
+       "samples": 84,
+       "samples_passed": 80,
+       "canonical_passed": true,
+       "meets_promotion": true,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 1
   },
   "gemini-4-argon": {
    "conditions": [
