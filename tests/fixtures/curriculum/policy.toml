@@ -1,0 +1,99 @@
+# The numbers people decide for the curriculum (curriculum/README.md).
+# Agents and scripts read them; only a reviewed PR changes them.
+# Accepted on 2026-12-07 (bead tbd-kip.1).
+
+[promotion]
+# A tier's canonical challenge is the one its others build on, so a model
+# that can't pass it isn't ready for the next tier, whatever else it passes.
+canonical_required = true
+# Two thirds of a tier's challenges, each passed by any of its samples. A tier
+# does not need 100%: some challenges test one narrow skill, and holding a
+# model back for one of them would stall it on detail.
+min_share = 0.667
+
+[training]
+# Ten samples per challenge, as in every run so far, so that new scores can
+# be compared with old ones sample for sample.
+samples = 10
+# Three retries with the error fed back (four attempts in all), as in the
+# notes-and-retries runs so far.
+retries = 3
+
+[stop]
+# A model stops training at a tier after this many training cycles in which a
+# new fact or harness change was in place and its tier score did not rise.
+# One cycle can be noise; two in a row means the model isn't responding.
+cycles_without_gain = 2
+
+[budget]
+# The most one unattended run may spend. A run whose estimate is higher is
+# refused, and a run that reaches it stops.
+per_run_usd = 20.0
+# The most all unattended runs may spend in one calendar month.
+per_month_usd = 100.0
+
+[scout]
+# Price per million output tokens. Frontier models that pass Tier 1 cost well
+# under this, and a full tier of retries costs a few dollars at this price.
+max_output_usd_per_mtok = 15.0
+# The prompt, notes and four attempts with their errors need about 20k tokens.
+min_context = 32768
+# Also consider a model whose family already has a model that passed Tier 1,
+# when it has no public coding-benchmark score.
+families_passed_tier1 = true
+
+[plan]
+# The conditions every curriculum run uses (python -m tbd.curriculum.plan),
+# so that its scores compare with each other and with the runs already in the
+# standings. They match the runs of 2026-12: contributed notes, the tool's
+# feedback after a failure, one seed and one temperature. The samples and
+# retries come from [training].
+facts = "contributed"
+mode = "tool-feedback"
+seed = 42
+temperature = 0.7
+
+# Settings that depend on how a model is served, by its run table's provider.
+# Anthropic: as in experiments.d/t1-candidates-anthropic.yaml; thinking
+# counts against max_tokens, so the limit is far above Ollama's. OpenRouter
+# (openai-compat) gets the same limit and timeout but no effort setting:
+# no OpenRouter run is in the standings yet, so nothing fixes one.
+# Ollama and RunPod: as in experiments.d/t1-baseline-facts.yaml.
+[plan.provider.anthropic]
+max_tokens = 32000
+effort = "high"
+timeout = 1800
+
+[plan.provider.openai-compat]
+max_tokens = 32000
+timeout = 1800
+
+[plan.provider.ollama]
+num_ctx = 8192
+max_tokens = 4096
+timeout = 900
+
+[plan.provider.runpod]
+num_ctx = 8192
+max_tokens = 4096
+timeout = 900
+
+# Settings for one roster model, laid over its provider's. Two thinking
+# models ran their Tier 1 runs with a larger context and output limit
+# (experiments.d/t1-baseline-facts.yaml), and their next runs keep them.
+[plan.model."qwen3.6-27b"]
+num_ctx = 20480
+max_tokens = 16384
+timeout = 1800
+idle_timeout = 300
+
+[plan.model."glm-4.7-flash"]
+num_ctx = 20480
+max_tokens = 16384
+timeout = 1800
+idle_timeout = 300
+
+[standings]
+# Experiment folders the standings leave out (shell patterns). Dry runs check
+# a configuration with a sample or two; they aren't training.
+exclude_experiments = ["*-dry", "*-dry-*", "*-dry[0-9]", "should-not-exist"]
