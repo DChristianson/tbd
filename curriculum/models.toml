@@ -279,10 +279,10 @@ id = "gemini-4-argon"
 name = "Gemini 4 Argon"
 open_weights = false
 runs_as = ["google/gemini-4-argon"]
-status = "candidate"
+status = "student"
 tier = 1
-since = 2026-12-07
-decided_by = "tbd-kip.4"
+since = 2026-12-25
+decided_by = "tbd-kip.13"
 note = "Has only sprite and full-game runs here."
 run = { provider = "openai-compat", model = "google/gemini-4-argon", base_url = "https://openrouter.ai/api/v1", api_key_env = "TBD_OPENROUTER_API_KEY" }
 price = { input = 4.0, output = 20.0 }
