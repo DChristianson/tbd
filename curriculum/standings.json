@@ -2590,8 +2590,80 @@
    "highest_tier_met": 1
   },
   "grok-4.7": {
-   "conditions": [],
-   "highest_tier_met": 0
+   "conditions": [
+    {
+     "mode": "tool-feedback",
+     "budget": 4,
+     "facts": "contributed",
+     "fact_snapshot": "50aceac3e0f8",
+     "fix_syntax": false,
+     "label": "retries (4 attempts), contributed notes 50aceac3e0f8",
+     "challenges": {
+      "tier1/bands": {
+       "samples": 10,
+       "passed": 9,
+       "first_passed": 7,
+       "sources": [
+        "curriculum-grok-4.7-tier1-2026-12-24"
+       ]
+      },
+      "tier1/blue": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 10,
+       "sources": [
+        "curriculum-grok-4.7-tier1-2026-12-24"
+       ]
+      },
+      "tier1/canonical": {
+       "samples": 10,
+       "passed": 7,
+       "first_passed": 7,
+       "sources": [
+        "curriculum-grok-4.7-tier1-2026-12-24"
+       ]
+      },
+      "tier1/cycle": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 3,
+       "sources": [
+        "curriculum-grok-4.7-tier1-2026-12-24"
+       ]
+      },
+      "tier1/pal": {
+       "samples": 10,
+       "passed": 10,
+       "first_passed": 9,
+       "sources": [
+        "curriculum-grok-4.7-tier1-2026-12-24"
+       ]
+      },
+      "tier1/split-lr": {
+       "samples": 8,
+       "passed": 4,
+       "first_passed": 0,
+       "sources": [
+        "curriculum-grok-4.7-tier1-2026-12-24"
+       ]
+      }
+     },
+     "tiers": {
+      "1": {
+       "challenges": 9,
+       "tried": 6,
+       "passed": 6,
+       "all_samples": 3,
+       "samples": 58,
+       "samples_passed": 50,
+       "canonical_passed": true,
+       "meets_promotion": true,
+       "promotion_needs": 6
+      }
+     }
+    }
+   ],
+   "highest_tier_met": 1
   }
  },
  "skipped_tasks": {

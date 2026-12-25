@@ -4,9 +4,9 @@ Generated 2026-12-25 by `python -m tbd.curriculum.standings`; do not edit by han
 
 | Model | Status | Tier | Best condition on its tier | Challenges passed | Samples passed | Meets promotion bar |
 |---|---|---|---|---|---|---|
-| Claude Opus 5.5 | student | 2 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 7 | 51 / 51 | yes |
-| Claude Sonnet 5.5 | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 88 / 90 | yes |
-| Claude Haiku 5.5 | student | 2 | retries (4 attempts), contributed notes 50aceac3e0f8 | 7 / 7 | 58 / 70 | yes |
+| Claude Opus 5.5 | student | 3 | no runs yet | | | |
+| Claude Sonnet 5.5 | student | 2 | no runs yet | | | |
+| Claude Haiku 5.5 | student | 3 | no runs yet | | | |
 | Qwen 3.6, 27B | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 30 / 90 | yes |
 | Qwen 3 Coder, 30B | student | 1 | first try, no notes | 0 / 9 | 0 / 10 | no |
 | Qwen 2.5 Coder, 14B | student | 1 | first try, no notes | 0 / 9 | 0 / 31 | no |
@@ -23,9 +23,9 @@ Generated 2026-12-25 by `python -m tbd.curriculum.standings`; do not edit by han
 | Sol 6.1 | candidate | 1 | no runs yet | | | |
 | Terra 6.1 | candidate | 1 | no runs yet | | | |
 | Kimi K2.7 Code | candidate | 1 | no runs yet | | | |
-| Kimi K3.1 Pro | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 80 / 84 | yes |
+| Kimi K3.1 Pro | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 80 / 84 | yes |
 | Gemini 4 Argon | student | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 9 / 9 | 87 / 90 | yes |
-| Grok 4.7 | candidate | 1 | no runs yet | | | |
+| Grok 4.7 | candidate | 1 | retries (4 attempts), contributed notes 50aceac3e0f8 | 6 / 9 | 50 / 58 | yes |
 
 ## Claude Opus 5.5
 
@@ -463,3 +463,17 @@ Generated 2026-12-25 by `python -m tbd.curriculum.standings`; do not edit by han
 | tier1/split-tb | 10 / 10 | 7 / 10 |
 | tier1/sweep | 10 / 10 | 4 / 10 |
 | tier1/sweep-bar | 9 / 10 | 0 / 10 |
+
+
+## Grok 4.7
+
+**retries (4 attempts), contributed notes 50aceac3e0f8**
+
+| Challenge | Samples passed | First attempt passed |
+|---|---|---|
+| tier1/bands | 9 / 10 | 7 / 10 |
+| tier1/blue | 10 / 10 | 10 / 10 |
+| tier1/canonical | 7 / 10 | 7 / 10 |
+| tier1/cycle | 10 / 10 | 3 / 10 |
+| tier1/pal | 10 / 10 | 9 / 10 |
+| tier1/split-lr | 4 / 8 | 0 / 8 |
