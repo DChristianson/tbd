@@ -53,7 +53,11 @@ experiments/{experiment_id}/          # --experiment, default case0-{UTC stamp}
         sample-NN/attempt-N/
             request.json, response.json   # exact request body; raw reply
             response.md, thinking.md      # reply text; thinking, if any
-            stream.jsonl                  # streamed chunks as received
+            stream.jsonl.gz               # streamed chunks as received; plain
+                                          #   stream.jsonl while the attempt runs,
+                                          #   if it was cut off or compression failed,
+                                          #   and in runs saved before 2026-12-27
+                                          #   until compacted (tbd.eval.compact)
             prog.asm, vcs.h, macro.h      # extracted program, headers beside it
             assemble.json, build/prog.bin # DASM result; the ROM if it assembled
             prog.orig.asm, assemble.orig.json  # fix_syntax on, when the fixer
@@ -66,7 +70,7 @@ experiments/{experiment_id}/          # --experiment, default case0-{UTC stamp}
             regrade-{stamp}/              # added later by tbd.eval.regrade
 ```
 
-Files after `stream.jsonl` exist only as far as the attempt got: no code
+Files after the stream exist only as far as the attempt got: no code
 means no `prog.asm`; an assemble error means no ROM or check results.
 
 **config.json**: `provider`, `model`, `model_digest` (Ollama; null for the

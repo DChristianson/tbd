@@ -144,7 +144,7 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   racer-check check file, categorize. `models.py` / `claude_client.py` — the
   model clients. `tasks.py` / `checks.py` — task specs and running their
   checks. `case0.py` — the eval CLI (`--task`, `--variant`). `regrade.py` — re-grade
-  saved attempts.
+  saved attempts. `compact.py` — gzip each finished attempt's stream.jsonl.
 - `src/tbd/curriculum/` — the model curriculum (curriculum/README.md):
   `roster.py` loads and validates `curriculum/*.toml` (roster, findings,
   outside results, policy); `standings.py` regrades every saved technical
