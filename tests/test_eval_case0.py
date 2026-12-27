@@ -1,5 +1,6 @@
 """Case 0 eval script: code extraction and Task 1's grading (no model needed)."""
 
+import gzip
 import json
 import os
 import signal
@@ -392,6 +393,29 @@ def test_a_later_pass_keeps_the_first_attempt_category(tmp_path, monkeypatch):
     assert m["first_attempt_categories"] == {"pass": 1, "output_mismatch": 1}
     assert m["pass_at_1_first_attempt"] == 0.5
     assert m["near_misses"] == 1
+
+
+def test_each_attempt_s_stream_is_compressed_when_it_ends(tmp_path, monkeypatch):
+    stream = b'{"chunk": 1}\n{"chunk": 2}\n'
+
+    def fake_chat(args, messages, seed, workdir):
+        workdir.mkdir(parents=True, exist_ok=True)
+        (workdir / "stream.jsonl").write_bytes(stream)
+        return {"message": {"content": "```asm\n  processor 6502\n```"}, "done_reason": "stop"}
+
+    def fake_grade(spec, code, workdir, random_seeds=None, fix_syntax=False):
+        return {"ok": True, "errors": [], "warnings": []}, Grade(True, "pass"), None
+
+    monkeypatch.setattr(case0, "chat", fake_chat)
+    monkeypatch.setattr(case0, "grade_attempt", fake_grade)
+    argv, job_dir = _lifecycle(tmp_path, monkeypatch, case0.run_job)
+    assert case0.main(argv + ["--mode", "tool-feedback"]) == 0
+    attempts = list(job_dir.with_name("stub-tier1-canonical-none-tool-feedback")
+                    .glob("sample-*/attempt-*"))
+    assert attempts
+    for a in attempts:
+        assert not (a / "stream.jsonl").exists()
+        assert gzip.decompress((a / "stream.jsonl.gz").read_bytes()) == stream
 
 
 # ---------------------------------------------------------------- server errors

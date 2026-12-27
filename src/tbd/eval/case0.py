@@ -30,7 +30,8 @@ The contract in full: docs/design/execution.md, "Execution contract".
             response.json      Ollama's raw reply (content, thinking, timings, done_reason)
             response.md        the reply text
             thinking.md        the model's thinking, if any
-            stream.jsonl       streamed chunks as received
+            stream.jsonl.gz    streamed chunks as received, gzipped when the attempt ends
+                               (stream.jsonl while it runs, and in runs saved before 2026-12-27)
             design.json        design variants: the parsed NAME, NOTE and ROWS
             design.png         design variants: the sprite, when the reply passed
             game.json          full-game variants: the reply's name, manual and character rows
@@ -59,7 +60,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from tbd.eval import facts, spend, tasks
+from tbd.eval import compact, facts, spend, tasks
 from tbd.eval.checks import grade_attempt
 from tbd.eval.grading import Grade, extract_code
 from tbd.eval.jobrecords import compute, console_log, run_code, toolchain
@@ -215,6 +216,10 @@ def run_job(args, sample: int, job_dir: Path, log, on_attempt=None) -> dict:
         log.write(json.dumps(record) + "\n")
         log.flush()
         spend.release(job_dir)   # the attempt's cost is in the log now
+        try:   # nothing reads the stream once the attempt has ended (tbd.eval.compact)
+            compact.compress_stream(workdir)
+        except (compact.CompactError, OSError) as e:
+            print(f"  stream.jsonl left uncompressed: {e}", flush=True)
         print(f"  sample {sample} attempt {attempt_no}: {grade.category}"
               + (f" ({grade.detail[:100]})" if grade.detail else ""), flush=True)
         server_errors += grade.category == "server_error"

@@ -77,7 +77,8 @@ experiments/<experiment>/jobs/<model>-tier1-canonical-none-<mode>/
     attempts.jsonl       one record per attempt
     sample-NN/attempt-N/
         request.json     exact request sent
-        stream.jsonl     every streamed chunk as it arrived
+        stream.jsonl.gz  every streamed chunk as it arrived, gzipped when the attempt ends
+                         (python -m tbd.eval.compact does the same for older runs)
         response.json    the raw reply; response.md / thinking.md: its text
         prog.asm         the program extracted from the reply
         assemble.json    DASM's result
