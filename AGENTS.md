@@ -139,7 +139,10 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
 
 ## Architecture Overview
 
-- `src/tbd/tools/` — `assembler` (DASM) and `emulator` (stella-core, tests only).
+- `src/tbd/tools/` — `assembler` (DASM), `batari` (batari Basic compiler) and
+  `emulator` (stella-core, tests only). `output.py` — tool output without local
+  paths: every wrapper runs its tool with relative names and passes what it keeps
+  through `relative()`, so feedback and saved runs read the same on any machine.
 - `src/tbd/eval/grading.py` — task-agnostic: extract code, assemble, run a
   racer-check check file, categorize. `models.py` / `claude_client.py` — the
   model clients. `tasks.py` / `checks.py` — task specs and running their

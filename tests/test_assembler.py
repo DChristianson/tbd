@@ -61,3 +61,44 @@ def test_rom_runs_from_the_first_org_to_the_last_byte(tmp_path, org, after_vecto
     result = assemble(src)
     assert result.ok, result.errors
     assert len(result.rom) == size
+
+
+# ---------------------------------------------------------------- paths
+# Messages go to models as tool feedback and into published runs, so they must
+# name files relative to the source folder, the same on any machine.
+
+BROKEN = '''  processor 6502
+  include "vcs.h"
+  include "bad.h"
+  include "missing.h"
+  org $F000
+  BOGUS
+'''
+
+
+def _broken(folder):
+    folder.mkdir(parents=True)
+    (folder / "vcs.h").write_text((HEADERS / "vcs.h").read_text())
+    (folder / "bad.h").write_text(" NOTANOP 3\n")
+    src = folder / "prog.asm"
+    src.write_text(BROKEN)
+    return src
+
+
+def test_messages_name_files_relative_to_the_source_folder(tmp_path):
+    result = assemble(_broken(tmp_path / "attempt-1"))
+    assert "prog.asm (6): error: Unknown Mnemonic 'BOGUS'." in result.errors
+    assert "bad.h (1): error: Unknown Mnemonic 'NOTANOP'." in result.errors
+    for m in result.errors + result.warnings:
+        assert str(tmp_path) not in m and not m.startswith("/"), m
+
+
+def test_a_missing_include_is_kept_as_a_warning(tmp_path):
+    result = assemble(_broken(tmp_path / "a"))
+    assert "Warning: Unable to open 'missing.h'" in result.warnings
+
+
+def test_the_same_program_gives_the_same_messages_in_any_folder(tmp_path):
+    a = assemble(_broken(tmp_path / "one" / "attempt-1"))
+    b = assemble(_broken(tmp_path / "somewhere" / "much" / "deeper" / "attempt-7"))
+    assert (a.errors, a.warnings) == (b.errors, b.warnings)

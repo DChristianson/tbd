@@ -586,3 +586,17 @@ def test_an_interrupted_request_is_counted_at_its_ceiling(tmp_path, monkeypatch)
     assert not (job_dir / "inflight.json").exists()
     spent = case0.spend.Ledger(job_dir.parent.parent).spent()
     assert spent.usd == pytest.approx(1.0, rel=0.01) and spent.in_flight == 0.0
+
+
+def test_assemble_json_keeps_every_message_without_local_paths(tmp_path):
+    from tbd.eval.grading import assemble_program
+    code = "  processor 6502\n  include \"vcs.h\"\n  org $F000\n" + "".join(
+        f"  BOGUS{i}\n" for i in range(30))
+    asm_rec, grade = assemble_program(code, tmp_path / "attempt-1")
+    saved = json.loads((tmp_path / "attempt-1" / "assemble.json").read_text())
+    assert set(saved) == {"ok", "errors", "warnings", "rom_bytes"}      # no *_raw copies
+    assert len(saved["errors"]) == 30                                  # none cut off
+    assert not any(str(tmp_path) in m for m in saved["errors"] + saved["warnings"])
+    msg = case0.feedback(asm_rec, grade)
+    assert str(tmp_path) not in msg
+    assert msg.count("prog.asm (") == 10                               # the feedback's own cap

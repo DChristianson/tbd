@@ -13,6 +13,14 @@ Confirmed by hand against the installed `dasm` 2.20.14.1:
   - `include`/`incbin` paths are resolved relative to the *process's* cwd,
     not the source file's directory — so we run dasm with cwd set to the
     source file's own directory, which is what every fixture here assumes.
+  - Diagnostics name a file the way it was given: the source by the absolute
+    path we pass, an included file as its `include` line wrote it. A missing
+    include is a plain `Warning: Unable to open 'x.h'` line, outside the
+    format above (checked 2026-12-29).
+
+Messages are returned with the source, temporary and include folders' paths
+removed (tbd.tools.output.relative), so the same program gives the same
+messages on any machine.
 """
 
 from __future__ import annotations
@@ -24,10 +32,14 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tbd.tools.output import relative
+
 DASM_BIN = "dasm"
 
 # e.g. "red_background.asm (37): error: Unknown Mnemonic '$FFFA'."
 _DIAGNOSTIC_RE = re.compile(r"^.+\(\d+\):\s+(error|warning):\s+.*$")
+# e.g. "Warning: Unable to open 'missing.h'" (no file or line)
+_PLAIN_WARNING_RE = re.compile(r"^Warning:\s+.*$")
 
 
 @dataclass
@@ -63,13 +75,19 @@ def assemble(source_path: Path, include_dirs: list[Path] = ()) -> AssembleResult
             cwd=source_path.parent,
         )
 
+        def rel(line: str) -> str:
+            return relative(line, source_path.parent, Path(tmp), *include_dirs)
+
         errors: list[str] = []
         warnings: list[str] = []
         for line in proc.stdout.splitlines():
-            match = _DIAGNOSTIC_RE.match(line.strip())
+            line = line.strip()
+            match = _DIAGNOSTIC_RE.match(line)
             if match:
                 bucket = errors if match.group(1) == "error" else warnings
-                bucket.append(line.strip())
+                bucket.append(rel(line))
+            elif _PLAIN_WARNING_RE.match(line):
+                warnings.append(rel(line))
 
         rom = rom_path.read_bytes() if rom_path.exists() else None
 
@@ -77,6 +95,6 @@ def assemble(source_path: Path, include_dirs: list[Path] = ()) -> AssembleResult
             # Exit code 0 with no "error:"-formatted line but still no ROM
             # bytes — e.g. dasm printed a plain "Warning: Unable to open"
             # for the source itself. Don't silently report success.
-            errors.append(proc.stdout.strip() or f"dasm exited {proc.returncode}")
+            errors.append(rel(proc.stdout.strip()) or f"dasm exited {proc.returncode}")
 
         return AssembleResult(rom=rom, errors=errors, warnings=warnings)
