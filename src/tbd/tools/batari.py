@@ -47,6 +47,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from tbd.tools.output import relative, relative_all
+
 from tbd.paths import BATARI
 from tbd.tools.assembler import DASM_BIN
 
@@ -65,6 +67,8 @@ _IFCONST_RE = re.compile(r"^\s*ifn?const\s+([\w.]+)", re.IGNORECASE)
 _TAG_WINDOW = 8
 
 _BANNER_RE = re.compile(r"^batari Basic v|^2600 Basic compilation complete")
+# e.g. "Warning: Unable to open 'x.h'": DASM's warning with no file or line
+_PLAIN_WARNING_RE = re.compile(r"^Warning:\s+.*$")
 
 
 @dataclass
@@ -99,6 +103,7 @@ def compile_bas(source: str, *, optimize: bool = False, bb_dir: Path = BATARI) -
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
+        folders = (tmp, bb_dir / "includes", bb_dir)    # paths a message could name
         log: list[str] = []
 
         def run(prog: str, args: list[str], stdin: str) -> subprocess.CompletedProcess:
@@ -109,23 +114,23 @@ def compile_bas(source: str, *, optimize: bool = False, bb_dir: Path = BATARI) -
 
         pre = run("preprocess", [], source)
         if pre.returncode != 0:
-            return _failed(log, "preprocess", pre.returncode)
+            return _failed(log, "preprocess", pre.returncode, folders=folders)
 
         bas = run("2600basic", ["-i", str(bb_dir)], pre.stdout)
         messages = [line for line in bas.stderr.splitlines()
                     if line.strip() and not _BANNER_RE.match(line)]
         if bas.returncode != 0:
-            return _failed(log, "2600basic", bas.returncode, messages)
+            return _failed(log, "2600basic", bas.returncode, messages, folders=folders)
         (tmp / "bB.asm").write_text(bas.stdout)
 
         post = run("postprocess", ["-i", str(bb_dir)], "")
         if post.returncode != 0:
-            return _failed(log, "postprocess", post.returncode, messages)
+            return _failed(log, "postprocess", post.returncode, messages, folders=folders)
         asm = post.stdout
         if optimize:
             opt = run("optimize", [], asm)
             if opt.returncode != 0:
-                return _failed(log, "optimize", opt.returncode, messages)
+                return _failed(log, "optimize", opt.returncode, messages, folders=folders)
             asm = opt.stdout
 
         asm_path = tmp / "prog.asm"
@@ -146,6 +151,8 @@ def compile_bas(source: str, *, optimize: bool = False, bb_dir: Path = BATARI) -
         for line in dasm_lines:
             m = _DIAGNOSTIC_RE.match(line.strip())
             if not m:
+                if _PLAIN_WARNING_RE.match(line.strip()):
+                    warnings.append(line.strip())
                 continue
             text = line.strip()
             if m["file"] == asm_path.name:
@@ -174,14 +181,18 @@ def compile_bas(source: str, *, optimize: bool = False, bb_dir: Path = BATARI) -
                 fatal = [l.strip() for l in dasm_lines if "error" in l.lower()]
                 errors.extend(fatal or [f"dasm exited {proc.returncode} without a ROM"])
 
-        # DASM repeats an error on each pass; report it once.
-        return CompileResult(rom=rom, errors=list(dict.fromkeys(errors)),
-                             warnings=list(dict.fromkeys(warnings)),
-                             output="\n".join(log), asm=asm)
+        # DASM repeats an error on each pass; report it once. Paths go
+        # (tbd.tools.output): the same program reads the same on any machine.
+        return CompileResult(rom=rom, errors=relative_all(dict.fromkeys(errors), *folders),
+                             warnings=relative_all(dict.fromkeys(warnings), *folders),
+                             output=relative("\n".join(log), *folders), asm=asm)
 
 
-def _failed(log: list[str], step: str, code: int, messages: list[str] = ()) -> CompileResult:
+def _failed(log: list[str], step: str, code: int, messages: list[str] = (),
+            folders: tuple = ()) -> CompileResult:
     errors = list(messages) or [f"{step} exited {code}"]
+    if folders:
+        errors, log = relative_all(errors, *folders), [relative(l, *folders) for l in log]
     return CompileResult(rom=None, errors=errors, output="\n".join(log))
 
 

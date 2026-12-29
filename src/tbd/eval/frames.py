@@ -41,6 +41,7 @@ from pathlib import Path
 from tbd.eval.designs import PNG_SIGNATURE, png_chunk, png_ihdr, png_rgb
 from tbd.eval.palette import PALETTES
 from tbd.paths import HEADERS, RACER_CHECK
+from tbd.tools.output import relative
 
 VISIBLE = 68          # first visible color clock
 WIDTH = 160           # visible clocks per line
@@ -82,9 +83,14 @@ def simulate(rom: Path, check_toml: str, frames: int) -> dict:
         path.write_text(frames_toml(check_toml, frames, str(Path(rom).resolve())))
         proc = subprocess.run([str(RACER_CHECK), "--frames", path.name], cwd=tmp,
                               capture_output=True, text=True, timeout=300)
-    runs = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+        # The ROM is named by absolute path in frames.toml; name it relative
+        # to its own folder in anything kept (tbd.tools.output).
+        folders = (tmp, Path(rom).parent)
+        stdout = relative(proc.stdout, *folders)
+        stderr = relative(proc.stderr, *folders)
+    runs = [json.loads(line) for line in stdout.splitlines() if line.strip()]
     if proc.returncode != 0 or not runs:
-        raise RuntimeError(f"racer-check --frames failed: {(proc.stderr or proc.stdout)[:500]}")
+        raise RuntimeError(f"racer-check --frames failed: {(stderr or stdout)[:500]}")
     run = runs[0]
     for i, f in enumerate(run["frames"]):
         f.setdefault("number", i + 1 + frame_skip(check_toml))

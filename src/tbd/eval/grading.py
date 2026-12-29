@@ -16,6 +16,7 @@ from pathlib import Path
 
 from tbd.paths import HEADERS, RACER_CHECK
 from tbd.tools.assembler import assemble
+from tbd.tools.output import relative
 
 CATEGORIES = ("pass", "timeout", "server_error", "truncated", "refusal", "no_code", "assemble_error",
               "unsupported_opcode", "crash", "timing", "output_mismatch")
@@ -157,19 +158,12 @@ def assemble_program(code: str, workdir: Path) -> tuple[dict, Grade | None]:
     src = workdir / "prog.asm"
     src.write_text(code)
     asm = assemble(src)
-    # Errors name the file by absolute path; the model only needs "prog.asm".
-    strip = [str(src.resolve()), str(src)]
-    def short(msgs):
-        out = []
-        for m in msgs[:20]:
-            for prefix in strip:
-                m = m.replace(prefix, "prog.asm")
-            out.append(m)
-        return out
-    asm_rec = {"ok": asm.ok, "errors": short(asm.errors), "warnings": short(asm.warnings)}
+    # The assembler names files relative to workdir, the same on any machine
+    # (tbd.tools.output.relative). Every message is kept here; the tool
+    # feedback shows only the first few (case0.feedback).
+    asm_rec = {"ok": asm.ok, "errors": asm.errors, "warnings": asm.warnings}
     (workdir / "assemble.json").write_text(json.dumps(
-        {**asm_rec, "rom_bytes": len(asm.rom) if asm.rom else 0,
-         "errors_raw": asm.errors, "warnings_raw": asm.warnings}, indent=2))
+        {**asm_rec, "rom_bytes": len(asm.rom) if asm.rom else 0}, indent=2))
     if not asm.ok:
         return asm_rec, Grade(False, "assemble_error", detail="; ".join(asm_rec["errors"][:5]))
     (workdir / PROG_ROM).parent.mkdir(exist_ok=True)
@@ -188,10 +182,13 @@ def run_racer_check(workdir: Path, check_toml: str, name: str) -> dict:
     (workdir / f"{name}.toml").write_text(check_toml)
     proc = subprocess.run([str(RACER_CHECK), "--json", f"{name}.toml"], cwd=workdir,
                           capture_output=True, text=True, timeout=300)
-    raw = {"returncode": proc.returncode, "stdout": proc.stdout, "stderr": proc.stderr}
-    if proc.returncode == 2 or not proc.stdout.strip():
-        report = {"passed": False, "error": (proc.stderr or proc.stdout).strip()}
+    # Run in workdir with relative names, racer-check's output is relative
+    # already; relative() is the backstop (tbd.tools.output).
+    stdout, stderr = relative(proc.stdout, workdir), relative(proc.stderr, workdir)
+    raw = {"returncode": proc.returncode, "stdout": stdout, "stderr": stderr}
+    if proc.returncode == 2 or not stdout.strip():
+        report = {"passed": False, "error": (stderr or stdout).strip()}
     else:
-        report = json.loads(proc.stdout.splitlines()[0])
+        report = json.loads(stdout.splitlines()[0])
     (workdir / f"{name}.result.json").write_text(json.dumps({"report": report, "raw": raw}, indent=2))
     return report

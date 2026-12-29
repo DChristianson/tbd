@@ -19,6 +19,7 @@ from tbd.eval.fixer import assemble_with_fixer
 from tbd.eval.grading import (Grade, assemble_program, categorize, parse_failures,
                               property_names, run_racer_check, with_rom)
 from tbd.paths import RACER_CHECK
+from tbd.tools.output import relative
 
 if TYPE_CHECKING:
     from tbd.eval.tasks import TaskSpec
@@ -228,11 +229,13 @@ class Racer:
         (self.workdir / f"{name}.toml").write_text(toml)
         proc = subprocess.run([str(RACER_CHECK), "--frames", f"{name}.toml"], cwd=self.workdir,
                               capture_output=True, text=True, timeout=300)
+        stdout = relative(proc.stdout, self.workdir)     # tbd.tools.output
         with gzip.open(self.workdir / f"{name}.jsonl.gz", "wt") as f:
-            f.write(proc.stdout)
-        runs = [json.loads(line) for line in proc.stdout.splitlines() if line.strip()]
+            f.write(stdout)
+        runs = [json.loads(line) for line in stdout.splitlines() if line.strip()]
         if proc.returncode != 0 or not runs:
-            raise RuntimeError(f"racer-check --frames failed: {(proc.stderr or proc.stdout)[:500]}")
+            err = relative(proc.stderr, self.workdir) or stdout
+            raise RuntimeError(f"racer-check --frames failed: {err[:500]}")
         return runs
 
 
