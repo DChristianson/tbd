@@ -7,8 +7,11 @@ the project's issue tracker). The files have to be trustworthy and readable
 without the code that wrote them.
 
 This page sets the rules every file TBD writes follows. It records which
-values are copied where today, which code reads each file, and which readers
-a planned change to the files would move.
+code reads each file, and which readers a planned change to the files would
+move. The schema of each file, field by field (what each field is, where it
+comes from, and whether and how it is derived) belongs in the archive
+review page, where each field's publishing decision is made (bead
+tbd-kip.18, in progress).
 
 **Terms.** An *experiment* is one run of a YAML definition from
 `experiments.d/`, by the experiment runner (`tbd.eval.experiment`). It holds
@@ -65,10 +68,13 @@ publish, on 30 December 2026:
   `runpod_client.runpod_chat`), so provider
   keys and TBD keys share one namespace. Ollama's own `message` is already
   silently overwritten by TBD's.
-- The whole reply text is stored ten times in an Anthropic attempt folder:
-  once as the stream's deltas, and again in each copy listed in rows 1, 2,
-  6–9, 12, 13 and 33 of the table of copies. The job's `attempts.jsonl` holds
-  an eleventh. Nothing records which copy is the source.
+- The whole reply text is stored ten times in an Anthropic attempt folder.
+  The stream holds it five times: as deltas, as text events, as a running
+  snapshot, as each finished block and in the final message the SDK builds.
+  `response.json` holds it three times (`message.content`, `final_message`,
+  `assistant_content`), and `response.md` and `attempt.json`'s `response`
+  hold the rest. The job's `attempts.jsonl` holds an eleventh. Nothing
+  records which copy is the source.
 
 None of this broke a score. It does make the files hard to trust, to publish
 and to change. Bead tbd-kip.24, "Bring the attempt files in line with the
@@ -121,125 +127,6 @@ before the work starts. The section "What a layout change would move" lists
 the cases known today. Readers that already handle older runs keep their
 fallbacks: for streams saved before compaction, for config keys older jobs
 lack, and for task ids whose folders moved to `tasks/archive/`.
-
-## Where the attempt files stand today
-
-Every value copied from one place to another in one attempt folder, as of
-30 December 2026: reply text, prompt, stop reason, model, token counts,
-assembler errors and the attempt record. The archive schema uses this table
-to mark copies as derived. Each row was checked against saved attempts from
-Anthropic, OpenRouter and Ollama runs, and against the code. RunPod runs are
-not covered here. Their client follows the Ollama client's layout,
-including the spread, with an extra `runpod` object; 238 attempts were saved
-from them.
-
-Some terms used in the table: the *fixer* (`--fix-syntax on`) rewrites
-common syntax mistakes and assembles the program again. `chunks` counts the
-streamed chunks received. For every provider, TBD names token counts with
-Ollama's names: `prompt_eval_count` (prompt tokens) and `eval_count` (output
-tokens).
-
-Paths are relative to one attempt folder,
-`experiments/<experiment>/jobs/<job>/sample-NN/attempt-N/`. JSON paths are
-JSONPath. For a `.jsonl` file, a path applies to each line, and a
-`[?(...)]` filter selects lines. "Created by" names the function that writes
-the source file. For Anthropic's `stream.jsonl.gz`, it also says whether a
-line is the SDK's copy of a server event or an object the SDK built itself.
-
-Rows 1–7 are copies inside the stream. Rows 8–32 are copies into the reply
-files, mostly from the stream (rows 14–18 are inside `response.json`). Rows
-33–51 are copies from the reply and grader files into the attempt record,
-`prog.asm` and the job log. Rows 52–56 are copies into the next attempt's
-request.
-
-| # | Source file | Created by | Source JSON path | File with a copy | JSON path in that file |
-|---|---|---|---|---|---|
-| 1 | stream.jsonl.gz | `claude_client.claude_chat` (source line: the SDK's copy of a server event; copy: built by the Anthropic SDK) | `$[?(@.type=="content_block_delta" && @.delta.type=="text_delta")].delta.text` | stream.jsonl.gz | `$[?(@.type=="text")].text` |
-| 2 | stream.jsonl.gz | same as 1 | `$[?(@.type=="content_block_delta" && @.delta.type=="text_delta")].delta.text` | stream.jsonl.gz | `$[?(@.type=="text")].snapshot` |
-| 3 | stream.jsonl.gz | same as 1 | `$[?(@.type=="content_block_delta" && @.delta.type=="thinking_delta")].delta.thinking` | stream.jsonl.gz | `$[?(@.type=="thinking")].thinking` |
-| 4 | stream.jsonl.gz | same as 1 | `$[?(@.type=="content_block_delta" && @.delta.type=="thinking_delta")].delta.thinking` | stream.jsonl.gz | `$[?(@.type=="thinking")].snapshot` |
-| 5 | stream.jsonl.gz | same as 1 | `$[?(@.type=="content_block_delta" && @.delta.type=="signature_delta")].delta.signature` | stream.jsonl.gz | `$[?(@.type=="signature")].signature` |
-| 6 | stream.jsonl.gz | same as 1 | `$[?(@.type=="content_block_delta")].delta` | stream.jsonl.gz | `$[?(@.type=="content_block_stop")].content_block` |
-| 7 | stream.jsonl.gz | `claude_client.claude_chat` (source and copy: built by the Anthropic SDK) | `$[?(@.type=="content_block_stop")].content_block` | stream.jsonl.gz | `$[?(@.type=="message_stop")].message` |
-| 8 | stream.jsonl.gz | `claude_client.claude_chat` (the SDK's copy of a server event) | `$[?(@.type=="content_block_delta" && @.delta.type=="text_delta")].delta.text` | response.json | `$.message.content` |
-| 9 | stream.jsonl.gz | `claude_client.claude_chat` (the SDK's copy of a server event) | `$[?(@.type=="content_block_delta" && @.delta.type=="text_delta")].delta.text` | response.md | (whole file; not JSON) |
-| 10 | stream.jsonl.gz | `claude_client.claude_chat` (the SDK's copy of a server event) | `$[?(@.type=="content_block_delta" && @.delta.type=="thinking_delta")].delta.thinking` | response.json | `$.message.thinking` |
-| 11 | stream.jsonl.gz | `claude_client.claude_chat` (the SDK's copy of a server event) | `$[?(@.type=="content_block_delta" && @.delta.type=="thinking_delta")].delta.thinking` | thinking.md | (whole file; not JSON) |
-| 12 | stream.jsonl.gz | `claude_client.claude_chat` (source and copy: built by the Anthropic SDK) | `$[?(@.type=="message_stop")].message` | response.json | `$.final_message` |
-| 13 | stream.jsonl.gz | `claude_client.claude_chat` (source and copy: built by the Anthropic SDK) | `$[?(@.type=="content_block_stop")].content_block` | response.json | `$.assistant_content` |
-| 14 | response.json | `claude_client.claude_chat` (SDK object, copied) | `$.final_message.content` | response.json | `$.assistant_content` |
-| 15 | response.json | `claude_client.claude_chat` | `$.final_message.stop_reason` | response.json | `$.done_reason` |
-| 16 | response.json | `claude_client.claude_chat` | `$.final_message.model` | response.json | `$.served_model` |
-| 17 | response.json | `claude_client.claude_chat` | `$.final_message.usage.input_tokens` | response.json | `$.prompt_eval_count` |
-| 18 | response.json | `claude_client.claude_chat` | `$.final_message.usage.output_tokens` | response.json | `$.eval_count` |
-| 19 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.choices[*].delta.content` | response.json | `$.message.content` |
-| 20 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.choices[*].delta.content` | response.md | (whole file; not JSON) |
-| 21 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.choices[*].delta.reasoning` | response.json | `$.message.thinking` |
-| 22 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.choices[*].delta.reasoning` | thinking.md | (whole file; not JSON) |
-| 23 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.model` | response.json | `$.served_model` |
-| 24 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.provider` | response.json | `$.served_provider` |
-| 25 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.usage` | response.json | `$.usage` |
-| 26 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.system_fingerprint` | response.json | `$.system_fingerprint` |
-| 27 | stream.jsonl.gz | `openai_compat_client.openai_chat` (server chunk) | `$.choices[*].finish_reason` | response.json | `$.done_reason` |
-| 28 | stream.jsonl.gz | `models.ollama_chat` (server chunk) | `$.message.content` | response.json | `$.message.content` |
-| 29 | stream.jsonl.gz | `models.ollama_chat` (server chunk) | `$.message.content` | response.md | (whole file; not JSON) |
-| 30 | stream.jsonl.gz | `models.ollama_chat` (server chunk) | `$.message.thinking` | response.json | `$.message.thinking` |
-| 31 | stream.jsonl.gz | `models.ollama_chat` (server chunk) | `$.message.thinking` | thinking.md | (whole file; not JSON) |
-| 32 | stream.jsonl.gz | `models.ollama_chat` (server chunk) | `$[?(@.done==true)]` | response.json | `$` |
-| 33 | response.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.message.content` | attempt.json | `$.response` |
-| 34 | response.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.message.thinking` | attempt.json | `$.thinking` |
-| 35 | response.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.message.content` | attempt.json | `$.code` |
-| 36 | response.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.message.content` | prog.asm | (whole file; not JSON) |
-| 37 | response.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.done_reason` | attempt.json | `$.done_reason` |
-| 38 | response.json | `claude_chat` / `openai_chat` | `$.served_model` | attempt.json | `$.served_model` |
-| 39 | response.json | `openai_chat` | `$.served_provider` | attempt.json | `$.served_provider` |
-| 40 | response.json | `claude_chat` / `openai_chat` | `$.cost_usd` | attempt.json | `$.cost_usd` |
-| 41 | response.json | `openai_chat` | `$.usage` | attempt.json | `$.usage` |
-| 42 | response.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.prompt_eval_count` | attempt.json | `$.tokens.prompt` |
-| 43 | response.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.eval_count` | attempt.json | `$.tokens.output` |
-| 44 | response.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.chunks` | attempt.json | `$.tokens.chunks_received` |
-| 45 | request.json | `claude_chat` / `openai_chat` / `ollama_chat` | `$.messages[-1].content` | attempt.json | `$.prompt` |
-| 46 | assemble.json | `grading.assemble_program` | `$.ok` | attempt.json | `$.assemble.ok` |
-| 47 | assemble.json | `grading.assemble_program` | `$.errors` | attempt.json | `$.assemble.errors` |
-| 48 | assemble.json | `grading.assemble_program` | `$.warnings` | attempt.json | `$.assemble.warnings` |
-| 49 | assemble.orig.json | `grading.assemble_program` (renamed by `fixer.assemble_with_fixer`) | `$.errors` | attempt.json | `$.fix.errors_as_written` |
-| 50 | error.txt | `case0.run_job` | (whole file; not JSON) | attempt.json | `$.grade.detail` |
-| 51 | attempt.json | `case0.run_job` | `$` | ../../attempts.jsonl | `$` |
-| 52 | response.json (attempt n) | `claude_chat` | `$.assistant_content` | request.json (attempt n+1) | `$.messages[-2].content` |
-| 53 | response.json (attempt n) | `openai_chat` / `ollama_chat` | `$.message.content` | request.json (attempt n+1) | `$.messages[-2].content` |
-| 54 | request.json (attempt n) | `claude_chat` / `openai_chat` / `ollama_chat` | `$.messages` | request.json (attempt n+1) | `$.messages[0:-2]` |
-| 55 | assemble.json (attempt n) | `grading.assemble_program` | `$.errors[0:10]` | request.json (attempt n+1) | `$.messages[-1].content` |
-| 56 | attempt.json (attempt n) | `case0.run_job` | `$.grade.detail` | request.json (attempt n+1) | `$.messages[-1].content` |
-
-Notes, by row:
-
-- **2, 4:** each `snapshot` holds the deltas so far, joined.
-- **6:** one block's deltas, assembled into the finished block.
-- **7:** every finished block, with the fields from `message_start` and
-  `message_delta`.
-- **8–11, 19–22, 28–31:** the values from every line, joined in order.
-  Rows 21–22 read `delta.reasoning_content` when the server sends that.
-- **12:** the SDK's `get_final_message()`.
-- **32:** every key of the last chunk except `message`, spread into the root
-  of response.json, with TBD's `message` and `chunks` written over the top.
-- **33–36:** the text comes from the client's buffer. A failed request
-  (timeout or server error) writes no `response.json`; then `response.md`
-  and `thinking.md`, written from the same buffer, are the only files with
-  the text.
-- **35–36:** the asm code block (`grading.extract_code`). With
-  `--fix-syntax on`, `prog.asm` holds the fixed program and `prog.orig.asm`
-  the extracted one.
-- **38, 40:** for Ollama, `response.json` has no `served_model` or
-  `cost_usd`. `attempt.json`'s `served_model` falls back to the requested model
-  (`case0.run_job`), and its `cost_usd` is null. Ollama's own report of the
-  model is at `response.json` `$.model`, from the spread chunk.
-- **45:** with images, request.json's last content is a list of blocks;
-  `attempt.json` holds the text.
-- **52–53:** a truncated reply longer than 2,000 characters
-  (`TRUNCATED_ECHO_CHARS`) is sent back cut short, with a note
-  (`case0.echoed_reply`).
-- **55, 56:** embedded in the feedback text: DASM's errors when the program
-  failed to assemble, the grade detail for any other failure.
 
 ## Who reads each file
 
