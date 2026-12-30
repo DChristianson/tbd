@@ -61,7 +61,8 @@ publish, on 30 December 2026:
   4,471-character reply.
 - `response.json` holds SDK objects whole (`final_message`,
   `assistant_content`). For Ollama and RunPod runs, it spreads Ollama's last chunk
-  into its own root (`{**final, ...}` in `models.ollama_chat`), so provider
+  into its own root (`{**final, ...}` in `models.ollama_chat` and
+  `runpod_client.runpod_chat`), so provider
   keys and TBD keys share one namespace. Ollama's own `message` is already
   silently overwritten by TBD's.
 - The whole reply text is stored ten times in an Anthropic attempt folder:
