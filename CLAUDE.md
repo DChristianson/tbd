@@ -115,6 +115,23 @@ python -m pytest              # racer-check / stella-core tests skip if not buil
   optional reference emulator (GPL).
 - `experiments/` — eval output, gitignored. Runs are never deleted or overwritten.
 
+## Data Records
+
+Every file TBD writes follows [docs/design/data-records.md](docs/design/data-records.md):
+
+- **Raw is raw:** what a model server or tool sends is stored once, as the bytes it
+  sent, by TBD code. A library's objects (SDK events, `model_dump()`) don't go into
+  TBD's files.
+- **TBD owns its records:** each file has a declared schema. Outside data enters only
+  through an explicit field-by-field mapping. Never spread a foreign dict (`{**x}`) or
+  pass a provider object through whole.
+- **One copy of each fact:** other places derive from it, and the schema names the
+  source.
+- **Normalize at the boundary:** no local paths, machine names or addresses, process
+  ids, or pod, worker and endpoint ids in a record (`tbd.tools.output.relative`).
+- **Tests enforce the schemas** of TBD's records: an undeclared field fails a test.
+  Raw files are exempt.
+
 ## Conventions & Patterns
 
 - New work goes on a branch; PRs target `main`.
